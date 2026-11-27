@@ -179,6 +179,7 @@ JOURNAL §50으로 옮겼다(2026-11-22).
 | BM25 레버 | `keyword_top_k`·`weight_keyword`는 **작동하는데 한 번도 sweep하지 않았고 어떤 레시피에도 없다** — 근거 없이 100/1.0 고정 | JOURNAL §25 |
 | **semantic view의 입력** | **행의 원문 질의로 고정**(`SEMANTIC_USES_ROW_TEXT`). 변환은 BM25에만 — 두 레버의 존재 이유가 어휘적이고, semantic에는 **끄는 효과만** 있었다. 선계산 0으로 semantic이 온전해진다. swap의 semantic 절반은 중복 기여를 막으려 0 고정 = **은퇴**. **단 §44의 "rewrite가 +0.0161"은 기각됐다** — 그 측정은 카드 트리거 기반이 아닌 임의 120건이었고, 트리거 기반 재측정은 **+0.0009 CI[-0.0021,+0.0037]**(noise floor 0.0050 미달). D가 semantic을 원문에 고정하므로 rewrite는 BM25에만 닿고, 거기서는 0과 구분되지 않는다 — **D와 rewrite는 같은 통로를 다툰다** | JOURNAL §44·§46 |
 | **semantic view의 조용한 소실** | 질의 벡터가 **질의 텍스트를 키로** 미리 계산돼 있어, 텍스트가 바뀌면 `semantic_search`가 빈 결과를 돌려준다. `enable_query_rewrite`는 주 경로를, party-strip은 자기 semantic 절반을 **전부** 끈다(40/40, 182/182). 그래서 rewrite 카드의 +0.0088은 묶음이고, `entity_swap_semantic_k`의 "무효"는 구조적 원인이다. 지금은 명명·계수하고 프롬프트에 찍는다 — **파생 질의 벡터 선계산이 남았다** | JOURNAL §43 |
+| **Rule 실측 — 네 데이터셋 (2026-11-27)** | **카드의 "+1.3 pp"는 어디에서도 재현되지 않았다.** `strip_normalize`를 train에서 재측정: COLIEE +0.0054 CI[+0.0030,+0.0081] **수용(+0.54pp)** / LEGAR +0.0040 CI[+0.0027,+0.0055] **수용(+0.40pp)** / LeCaRDv2 +0.0040 CI[−0.0002,+0.0084] **거절(ci)** / LeCaRD −0.0055 CI[−0.0188,+0.0080] **거절(ci,size)**. 통과한 두 곳에서도 광고값의 **1/3**이다. **LeCaRDv2와 LEGAR의 Δ가 소수 네 자리까지 같은 +0.0040인데 판정이 갈린다** — n이 576 대 4,228이라 CI 폭이 0.0086 대 0.0028이고 floor가 0.0023 대 0.0011이다. 효과 크기가 아니라 **해상도**가 가른 것이므로, 정직한 서술은 "LeCaRDv2에서 재작성은 듣지 않는다"가 아니라 **"아직 판정할 수 없다"**다. 네 행 모두 `coverage`를 함께 기록한다(R4) | §3, JOURNAL §55 |
 
 #### 측정 — 무엇을 어떻게 재는가
 
@@ -197,6 +198,7 @@ JOURNAL §50으로 옮겼다(2026-11-22).
 | 비용 | 모든 비교는 사실 **비용 비교**인데 계측이 없었다. 지금은 `(쿼리,설정)` 채점 횟수를 센다. 축 하나 전수 grid ≈55,500 vs 진화 7라운드×4데이터셋 ≈84,400 — **축이 하나면 grid가 이긴다** | JOURNAL §28 |
 | 실험의 전제 | LLM self-evolution 엔진은 **검증 대상이 아니라 전제**다. 보여야 할 것은 **데이터셋마다 다른 값에 스스로 도달하는가**이고, 정답지(`weight_semantic` 전수 sweep)는 채점용으로만 쓴다 — 프롬프트·카드에 넣으면 순환이다 | JOURNAL §28 |
 | **이득의 귀속** | 사람이 내린 ① 결정 하나(색인 절 + 임베딩 길이)가 COLIEE θ₀를 **+31%**, LEGAR를 **+42%** 올렸다. 루프가 찾은 최대는 LeCaRDv2 val **+1.9%**. **한 자리 차이다.** 올바른 주장은 "루프가 ① 고정 아래에서 ②를 진화시킨다"이고, 분모를 함께 적어야 한다 | §10.0, JOURNAL §26 |
+| **커버리지 게이트 (2026-11-27)** | **부분 생성된 캐시는 live로 보여서는 안 된다.** 판정자가 "`load_rewrites()`가 비어 있지 않은가"였고, 1,650/5,803(28%)짜리 캐시가 이것을 통과했다 — 놓친 4,153건에서 `expand_query`가 원문을 그대로 돌려주므로 규칙의 효과가 **규칙이 돌지 않은 라운드와 함께 평균되어** 희석된 값으로 보고된다(R3). 이제 **커버리지**로 판정한다(`MIN_REWRITE_COVERAGE = 0.95`). 분모는 캐시의 키가 아니라 **실제로 채점되는 쿼리 id**다 — `evaluate.labeled_qids()` 하나를 네 곳이 공유한다(액션스페이스·게이트·`measure.py rules`·벡터 검사). 판정자가 둘이면 게이트가 자기를 속인다: 실제로 `drop_dead_cards`만 낡은 프록시를 쓰고 있어서 39%에서 **필드는 떨어지고 카드는 남는** 분열이 났고, 기존 교차검사(4a)가 그것을 잡았다. 지금은 카드 드롭도 **액션스페이스에서 파생**되므로 필드가 공간을 떠나는 모든 이유(캐시 없음·부분·규칙 거절)가 카드까지 따라간다 | §3, JOURNAL §55 |
 | `max_context` | **자유도가 아니다.** `search()`가 `max_context >= top_n`을 검사하고 아니면 `ValueError` — 채점 창이 조용히 짧아지는 것을 막는다 | JOURNAL §42 |
 
 #### 구조 — 무엇이 어디에 사는가
@@ -1284,7 +1286,7 @@ party-strip "죽었다"(깊이 30 = 옛 코퍼스 잔존), `weight_structured` 0
 | semantic | 원문 | 임베딩 | view | `semantic_top_k`, `weight_semantic` | 유일하게 일관된 양수 레버 |
 | metadata | 원문 | 메타데이터 | view | `structured_top_k`, `weight_structured` | 보완재. `weight_structured` sweep 중 |
 | party-strip | 이름삭제 | BM25 | view | `enable_entity_swap`, `entity_swap_keyword_k` | 깊이 100에서 중립. **가중치는 `weight_semantic`과 공유**(아래) |
-| rewrite | 이름삭제+압축 | BM25 | **in-place** | `enable_query_rewrite`, `query_rewrite_repeat` | **R2 위반** — party-strip과 입력 좌표가 겹친다. LeCaRDv2에만 캐시 |
+| rewrite | 이름삭제+압축 | BM25 | **in-place** | `enable_query_rewrite`, `query_rewrite_repeat` | **R2 면제**(party-strip과 입력 좌표가 겹치는 기지既知 중복, `coord_waiver`). **캐시는 네 데이터셋 전부 완결**(2026-11-25, gpt-oss-120b): 커버리지 100% / 99.9% / 99.8% / 100%. 실측 판정은 **COLIEE·LEGAR 수용, LeCaRD·LeCaRDv2 거절**이고, 거절된 두 곳에서는 필드와 카드가 함께 내려간다 |
 | — | 이름삭제 | 임베딩 | view | `entity_swap_semantic_k` | **은퇴**(0 고정) — 주 semantic과 중복(§44) |
 | — | 확장 | BM25 | ? | 없음 | **빈칸.** 법률 요소(죄명·조문·유의어)를 질의에 **더하는** 레버가 없다 |
 
@@ -1503,6 +1505,57 @@ bootstrap이 그 분산을 이미 재고 있다.
 (구성된 데이터로 자체 검사한다 — 여기서 bootstrap이 깨지면 모든 번들이 조용히 승인되고
 어느 데이터셋에서도 드러나지 않는다), **거부된 규칙의 레버가 아직 제안 가능하면 실패**.
 
+#### 커버리지 게이트 — 캐시가 레버의 전제다 (2026-11-27)
+
+Rule은 재작성 캐시를 읽는다. 그래서 **캐시의 상태가 레버의 상태**인데, 판정자가
+`load_rewrites(dataset)`의 truthiness였다 — 1,650/5,803(28%)짜리 부분 캐시가 이것을
+통과한다. 놓친 4,153건에서 `expand_query`는 원문을 그대로 돌려주므로, 그 상태로 규칙을
+재면 **규칙이 돌지 않은 라운드와 함께 평균**되어 희석된 값이 효과로 기록된다. R3("측정되지
+않은 기본값 위에서 판정 금지")이 바로 이 모양이다.
+
+판정을 커버리지로 바꿨다 — `legal_retriever.MIN_REWRITE_COVERAGE = 0.95`.
+
+```python
+def rewrite_coverage(dataset, qids) -> tuple[int, int, float]:
+    """(covered, asked, fraction) — 값이 빈 키도 미커버로 센다."""
+```
+
+**분모는 캐시의 키가 아니라 실제로 채점되는 쿼리 id다.** 캐시가 다른 fold의 id를 들고
+있어도 여기서는 아무것도 덮지 않는다. 그리고 그 분모를 **하나로 모았다** —
+`evaluate.labeled_qids(dataset, split=None)`(= `load_fold`에서 인덱스 빌드만 뺀 것)을 네
+곳이 공유한다: 액션스페이스(`legal_evolve`), 게이트(`verify.py` 4d), `measure.py rules`,
+벡터 검사. `split=None`이 **전 fold**를 뜻하는 것은 캐시가 전 fold로 생성되기 때문이고,
+`in_split`의 test 가드는 *채점*을 막는 장치이지 *세는* 것을 막을 이유가 없다.
+
+판정자가 둘이면 게이트가 자기를 속인다. 실제로 그랬다 — `drop_dead_cards`만 낡은 프록시를
+쓰고 있어서 39%에서 **필드는 떨어지고 카드는 남았고**, 프롬프트가 제안 불가한 필드의
+이름을 계속 말했다. 잡아낸 것은 기존 교차검사(4a: "제안 가능 ⟺ 프롬프트에 서술")다.
+고친 방식은 조건을 하나 더 쓰는 것이 아니라 **액션스페이스에서 파생시키는 것**이다:
+
+```python
+dead = [f for f in r.proposal if not _DIAG._in_action_space(f)]
+```
+
+이러면 필드가 공간을 떠나는 **모든** 이유(캐시 없음·부분 커버리지·규칙 거절·장래의 레버)가
+두 번째 목록 없이 카드까지 따라간다. `measure.py rules`에도 같은 게이트가 걸리는데 그쪽은
+분모가 **측정이 실제로 채점하는 split의 행**이라 더 엄격하고, 각 행에 `coverage: [n, tot]`
+를 적는다 — R4, 99.5%는 100%가 아니고 캐시 완성 후의 재측정이 이번 값을 조용히 덮으면
+안 된다.
+
+실측(2026-11-27, 네 데이터셋 캐시 완결 후):
+
+| | 커버리지 | rewrite | 액션스페이스 | 카드 | 내려간 이유 |
+|---|---|---|---|---|---|
+| COLIEE | 1673/1673 = 100% | live | 12 | 5 | — |
+| LEGAR_stricter | 5799/5803 = 99.9% | live | 12 | 5 | — |
+| LeCaRDv2 | 798/800 = 99.8% | inert | 11 | 4 | **규칙 거절**(커버리지 아님) |
+| LeCaRD | 107/107 = 100% | inert | 11 | 4 | **규칙 거절**(커버리지 아님) |
+
+중국어 두 곳은 캐시가 온전한데 내려갔다 — 재어 봤고 통과하지 못한 것이다. 게이트 출력이
+커버리지와 liveness를 한 문장에 담아 `coverage 100.0% -> lever inert`로 찍히던 것은
+원인을 뒤섞어 읽히므로, 두 사실을 분리하고 **원인을 명시**하도록 고쳤다
+(`... 100.0% (enough) | lever inert; refused rule`).
+
 #### 마이그레이션 — 손으로 쓴 5장
 
 | 지금 | 분리 후 |
@@ -1689,7 +1742,7 @@ pool (손 5장 / 학습된 n장 / 둘 다 / 빈 pool — `--recipes`)
 
 | 필드 | 측정 |
 |---|---|
-| ★`enable_query_rewrite` | **+1.3 pp** (repeat=1) |
+| ★`enable_query_rewrite` | ~~+1.3 pp~~ → **네 데이터셋 재측정으로 대체 (2026-11-27)**: COLIEE +0.54pp·LEGAR +0.40pp 수용, LeCaRD·LeCaRDv2 거절. 옛 값은 다른 코퍼스·다른 모델의 것이고 이 데이터셋들에 대한 증거가 아니었다 |
 | ★`query_rewrite_repeat` | ×1 최적, ×4 → −3.1 pp |
 | `enable_query_decomposition` · `decomposition_max_subqs` · `decomposition_merge_top_k` | 판례엔 쪼갤 "홉"이 없다 |
 | `enable_intent_planning` · `intent_max_subqs` · `intent_merge_top_k` · `intent_final_context` | **−8.8 pp ~ +0.6 pp로 불안정** |
@@ -1762,10 +1815,13 @@ pool (손 5장 / 학습된 n장 / 둘 다 / 빈 pool — `--recipes`)
 | 차원 | 내용 | 실측 |
 |---|---|---|
 | `enable_chapter_filter` | 쿼리와 다른 형법 장의 판례를 점수 계산 전에 제외 | **−8.3 pp** (해로움) |
-| `enable_query_rewrite` + `query_rewrite_repeat` | LLM 재작성본을 원쿼리 뒤에 n회 덧붙임 | **+1.3 pp** (repeat=1) |
+| `enable_query_rewrite` + `query_rewrite_repeat` | LLM 재작성본을 원쿼리 뒤에 n회 덧붙임 | ~~+1.3 pp~~ → **재측정 (2026-11-27)**: 수용 둘(+0.54/+0.40pp)·거절 둘. `rule_lifts.json` 참조 |
 
-재작성은 **사전 계산해 캐시**하므로 진화 중 LLM 호출이 추가로 들지 않는다. 이것이 없으면
-우리 최고 레버를 진화 엔진이 도달할 수 없다.
+재작성은 **사전 계산해 캐시**하므로 진화 중 LLM 호출이 추가로 들지 않는다. 대신 캐시가
+전제가 된다 — 캐시가 그 쿼리를 덮지 않으면 `expand_query`는 원문을 그대로 돌려주므로
+레버는 그 쿼리에서 아무 일도 하지 않는다. 그래서 **커버리지 95%가 레버의 생존 조건**이다
+(위 "커버리지 게이트"). "우리 최고 레버"라는 옛 서술은 철회한다 — 네 데이터셋 재측정에서
+수용은 둘이고 그 크기도 +0.54pp·+0.40pp다.
 
 ## 4. 도메인 적응 — 무엇을 왜 바꿨나
 

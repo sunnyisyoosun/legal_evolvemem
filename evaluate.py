@@ -166,6 +166,23 @@ def load_index(dataset: str, *, emb_tag: str = "m3", suffix: str = ""):
     return L.build_index(dataset, cases, qs, emb_tag=emb_tag), labels
 
 
+def labeled_qids(dataset: str, split: str | None = None,
+                 suffix: str = "") -> list[str]:
+    """The query ids a run scores: labelled, in this split, corpus order.
+
+    `load_fold` without the index. Coverage gates need the denominator, not
+    the corpus; building an index to count ids costs a BM25 build per call.
+    """
+    qs = json.load(open(f"{CASE_DIR}/{dataset}_queries{suffix}.json",
+                        encoding="utf-8"))
+    labels = L.MBR.load_qrels(QRELS.format(ds=dataset))
+    # `split=None` means EVERY fold here, which is what a coverage
+    # denominator wants: the cache is generated over all folds, and the
+    # train/val/test guard in `in_split` protects scoring, not counting.
+    return [q["query_id"] for q in qs if q["query_id"] in labels
+            and (split is None or in_split(q, split))]
+
+
 def load_fold(dataset: str, split: str | None = None, *, emb_tag: str = "m3",
               suffix: str = ""):
     """(index, rows, labels) for one dataset+split. One copy, not six.

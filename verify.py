@@ -45,7 +45,7 @@ import recipe_learning as RL
 import legal_retriever as L
 import registry as REG
 import query_rewrite as QR
-from evaluate import CASE_DIR, weak_config, in_split
+from evaluate import CASE_DIR, labeled_qids, weak_config, in_split
 from legal_meta import LANG_OF
 from evolvemem import diagnosis as DIAG, evolution_cookbook as CB
 from evolvemem.multi_retriever import RetrievalConfig
@@ -146,6 +146,33 @@ def check_prompt(dataset: str) -> list[str]:
     if _refused_rules and not _ok_rules and "enable_query_rewrite" in fields:
         fail("every measured rule is refused here, but enable_query_rewrite "
              "is still proposable: " + "; ".join(n for n, _ in _refused_rules))
+
+    # 4d. a PARTIALLY generated rewrite cache must not look live
+    #
+    # The earlier check was `load_rewrites(dataset)` truthiness, which a cache
+    # holding 1650 of 5803 queries passes. On the 4153 it misses,
+    # `expand_query` hands back the untouched query, so `rewrite_on` measures
+    # the rule on 28% of the corpus and the mean it reports is diluted by the
+    # rest -- a verdict resting on an unmeasured default (R3). The two sides
+    # must agree: proposable iff covered.
+    _cov_n, _cov_tot, _cov = L.rewrite_coverage(
+        dataset, labeled_qids(dataset))
+    _live = "enable_query_rewrite" in fields
+    if _live and _cov < L.MIN_REWRITE_COVERAGE:
+        fail(f"enable_query_rewrite is proposable but the rewrite cache "
+             f"covers only {_cov_n}/{_cov_tot} = {_cov:.1%} of {dataset} "
+             f"(floor {L.MIN_REWRITE_COVERAGE:.0%})")
+    # Print the coverage and the liveness as two facts, with the CAUSE of
+    # inertness named. One arrow between them read as "100% coverage, so
+    # inert", which is the opposite of the reason: on the Chinese pair the
+    # cache is complete and the RULE was refused. Coverage and refusal are
+    # different verdicts and must not share a sentence.
+    _why = ("" if _live else
+            "; refused rule" if _cov >= L.MIN_REWRITE_COVERAGE
+            else "; under the coverage floor")
+    print(f"  {dataset:16s} rewrite coverage {_cov_n}/{_cov_tot} = {_cov:.1%} "
+          f"({'enough' if _cov >= L.MIN_REWRITE_COVERAGE else 'short'})  |  "
+          f"lever {'live' if _live else 'inert'}{_why}", flush=True)
 
     # 5. no marker left unsubstituted, no LoCoMo residue
     for marker in (DP.ACTION_SPACE_MARKER, DP.PRIORITY_MARKER):
@@ -371,7 +398,8 @@ def check_vectors(dataset: str) -> list[str]:
     # Everything that can change the query text, at once.
     cfg = replace(weak_config(), fusion_mode="rrf", semantic_top_k=100,
                   enable_entity_swap=True, entity_swap_semantic_k=15,
-                  enable_query_rewrite=bool(L.load_rewrites(dataset)))
+                  enable_query_rewrite=L.rewrite_coverage(
+                      dataset, labeled_qids(dataset))[0] > 0)
     asked: list[str] = []
     original = index.semantic_search
     try:

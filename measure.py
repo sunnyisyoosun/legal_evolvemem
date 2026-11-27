@@ -99,12 +99,27 @@ def _load_table(path: str) -> dict:
 
 
 def _save(table: dict, path: str) -> None:
-    """Called after EVERY dataset, not once at the end. The first run of the
-    floor estimator was killed during the third of four and lost the two that
-    had finished -- hours of scoring for nothing. A long job that keeps its
-    results only in memory is a job that has to be run twice."""
+    """Called after EVERY dataset, not once at the end -- and it RE-READS
+    before writing.
+
+    Two failures, two lessons. The first run of the floor estimator was
+    killed during the third of four datasets and lost the two that had
+    already finished, so the write moved inside the per-dataset loop. That
+    fixed the crash but not the second failure: two of these processes
+    running at once each load the table at startup and write the whole
+    thing back, so whichever finishes last silently deletes the other's
+    rows. LEGAR_stricter's floor was computed, written, and then erased by a
+    concurrent LeCaRDv2+COLIEE run about an hour later.
+
+    So the merge happens at write time, against what is on disk NOW, and
+    only the rows this process actually measured are replaced. It is not
+    atomic -- two writers inside the same instant can still interleave --
+    but the realistic race here is two hour-long jobs, not two microseconds.
+    """
+    on_disk = _load_table(path)
+    on_disk.update(table)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(table, f, ensure_ascii=False, indent=1)
+        json.dump(on_disk, f, ensure_ascii=False, indent=1)
 
 
 def run_floor(a) -> None:
@@ -171,12 +186,23 @@ def _cache_provenance(ds: str) -> tuple[str, str]:
 def run_rules(a) -> None:
     table = _load_table(a.out)
     for ds in a.datasets:
-        if not L.load_rewrites(ds):
-            print(f"[{ds}] no rewrite cache -- the rule cannot act here, so "
-                  f"there is nothing to measure", flush=True)
-            continue
         stamp, note = _cache_provenance(ds)
         index, rows, labels = load_fold(ds, a.split)
+        # Coverage, not existence. `expand_query` hands back the untouched
+        # query for every id the cache misses, so measuring a rule on a
+        # partly generated cache averages the rule's effect together with
+        # rounds where the rule never ran, and reports the diluted mean as
+        # the effect (R3). The denominator is THIS split's rows -- the
+        # queries the measurement actually scores -- which is stricter than
+        # the all-folds figure the action-space gate uses.
+        cov_n, cov_tot, cov = L.rewrite_coverage(
+            ds, [r["query_id"] for r in rows])
+        if cov < L.MIN_REWRITE_COVERAGE:
+            print(f"[{ds}] rewrite cache covers {cov_n}/{cov_tot} = "
+                  f"{cov:.1%} of the {a.split} rows, under "
+                  f"{L.MIN_REWRITE_COVERAGE:.0%} -- the rule cannot be "
+                  f"measured here yet, so nothing is written", flush=True)
+            continue
         floor, floor_src = RL.noise_floor(ds)
         t0cfg = weak_config()
         base_cfg = replace(t0cfg, **FUSED)
@@ -189,8 +215,14 @@ def run_rules(a) -> None:
 
         rows_out, base_scores = {}, None
         for rule in REG.RULES:
+            # Compare the RULE identity only (rules|lang|prompt-hash); the
+            # trailing model field is provenance, printed rather than
+            # enforced -- a cache from another model is a different
+            # condition, not an invalid one.
             expected = QR.cache_stamp(LANG_OF[ds])
-            if stamp and stamp != expected:
+            if stamp:
+                print(f"  cache stamp: {stamp}", flush=True)
+            if stamp and not stamp.startswith(expected):
                 print(f"  {rule.name}: SKIPPED -- cache was built by {stamp!r}, "
                       f"not {expected!r}", flush=True)
                 continue
@@ -211,6 +243,11 @@ def run_rules(a) -> None:
                 "vs_theta0": round(m["after"] - t0mean, 4),
                 "claim_pp": claim, "measured_from": FUSED,
                 "cache_stamp": stamp or "(unstamped)",
+                # R4: a delta carries its conditions. 99.5% is not 100%, and
+                # a later re-measurement on a completed cache must be
+                # distinguishable from this one rather than overwrite it
+                # silently.
+                "coverage": [cov_n, cov_tot],
                 "zero_reason": why.strip(" []"),
             }
             print(f"  {rule.name:24s} {m['delta']:+.4f}  CI95 "

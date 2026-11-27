@@ -32,7 +32,8 @@ import evolvemem.evolution as EV
 from evolvemem.benchmarks import BenchmarkAdapter, BenchmarkSample, register_adapter
 from evolvemem.evolution import EvolutionConfig, EvolutionEngine
 from evolvemem.multi_retriever import RetrievalConfig
-from evaluate import CASE_DIR, QRELS, load_pool, EVAL_K, weak_config, in_split
+from evaluate import (CASE_DIR, QRELS, load_pool, EVAL_K, weak_config,
+                      in_split, labeled_qids)
 from legal_meta import LANG_OF           # dataset -> corpus language
 
 PRIMARY = "NDCG@30"
@@ -454,24 +455,38 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
     import recipe_learning as _RLF
     # Per-dataset, not global. `enable_query_rewrite` reads a precomputed
     # rewrite per query from cache/rewrite/<dataset>.json; where that file
-    # does not exist, `legal_retriever.expand_query` returns the query
-    # unchanged, so the field cannot move the ranking at all. Only
-    # LeCaRDv2.json exists -- the lever is dead on LeCaRD, COLIEE and
-    # LEGAR_stricter. Offering a dead field is what section 26 removed 33
+    # does not cover this query, `legal_retriever.expand_query` returns the
+    # query unchanged, so on an uncovered query the field cannot move the
+    # ranking at all. Offering a dead field is what section 26 removed 33
     # other fields for: every proposal of it spends a step-cap slot on a
     # round that can only measure +0.0000, and `inert_report` can then only
     # explain the waste after the fact.
     fields = list(_RLF.EFFECTIVE_FIELDS)
     dropped = []
-    # The predicate is `load_rewrites(dataset)` itself, not "does the file
-    # exist": `expand_query` returns the query unchanged when the dict is
-    # empty, so an existing but empty cache/rewrite/<ds>.json is exactly as
-    # inert as a missing one and a file-existence proxy would pass it.
-    if not L.load_rewrites(dataset):
+    # The predicate is the cache's CONTENT, not "does the file exist": an
+    # existing but empty cache/rewrite/<ds>.json is exactly as inert as a
+    # missing one and a file-existence proxy would pass it.
+    # ...and not "is the dict non-empty" either: see
+    # `legal_retriever.MIN_REWRITE_COVERAGE`. A partially generated cache
+    # leaves `expand_query` returning the untouched query for every id it
+    # misses, so the lever acts on a fraction of the corpus and reports the
+    # diluted mean as the rule's effect.
+    # The denominator is the dataset's labelled ids, NOT ids read off
+    # `qa_pairs`: those pairs carry a query id in some shapes and not in
+    # others, and the shape that carries none made a fully covered cache
+    # read as 0/0 -- the gate reporting the opposite of the truth. One
+    # selection, shared with the cache generator and with verify.py.
+    _cov_n, _cov_tot, _cov = L.rewrite_coverage(dataset, labeled_qids(dataset))
+    if _cov < L.MIN_REWRITE_COVERAGE:
         if "enable_query_rewrite" in fields:
             fields.remove("enable_query_rewrite")
-            dropped.append(f"enable_query_rewrite (no rewrites for {dataset} "
-                           f"in {L.REWRITE_DIR})")
+            dropped.append(
+                f"enable_query_rewrite (rewrite cache covers {_cov_n}/"
+                f"{_cov_tot} = {_cov:.1%} of {dataset}, under "
+                f"{L.MIN_REWRITE_COVERAGE:.0%}; {L.REWRITE_DIR})"
+                if _cov_n else
+                f"enable_query_rewrite (no rewrites for {dataset} "
+                f"in {L.REWRITE_DIR})")
     else:
         # The cache exists, so the lever CAN act -- but a Rule that was
         # measured and refused should not be offered either. Refused means

@@ -520,6 +520,28 @@ def load_rewrites(dataset: str) -> dict:
     return _REWRITES[dataset]
 
 
+# A rewrite cache that covers only part of the corpus is not a live lever.
+# `expand_query` falls back to the untouched query whenever this query's id is
+# missing or its value is empty, so a 28%-covered cache measures the rule on
+# 28% of the queries and reports the diluted mean as the rule's effect -- a
+# judgement on top of an unmeasured default (R3). The gate is coverage, not
+# existence: 1650 of 5803 is as unjudgeable as 0 of 5803, and only a
+# file-existence proxy cannot tell them apart.
+MIN_REWRITE_COVERAGE = 0.95
+
+
+def rewrite_coverage(dataset: str, qids) -> tuple[int, int, float]:
+    """(covered, asked, fraction) of these query ids with a non-empty rewrite.
+
+    `qids` is the ids actually being evaluated, not the cache's own keys: a
+    cache may hold ids from another fold, and those cover nothing here.
+    """
+    rw = load_rewrites(dataset)
+    asked = [str(q) for q in qids]
+    covered = sum(1 for q in asked if str(rw.get(q, "")).strip())
+    return covered, len(asked), (covered / len(asked) if asked else 0.0)
+
+
 def expand_query(text: str, query_row: dict, cfg: RetrievalConfig,
                  dataset: str) -> str:
     """Append this query's rewrite when the dimension is on and one exists."""

@@ -1205,20 +1205,24 @@ def localize(recipes, lang: str):
 def drop_dead_cards(cookbook, dataset: str, key: str = "legal_retrieval") -> list:
     """Remove cards whose proposal cannot act on `dataset`. Returns names.
 
-    `query_rewrite_append_once` sets `enable_query_rewrite`, which reads
-    cache/rewrite/<dataset>.json. Only LeCaRDv2 has one, so on the other
-    three the card is a slot the LLM can spend for a guaranteed +0.0000 --
-    and a card is worth a slot only when it can move something. Section 28
-    removed `undo_query_decomposition` for the same reason, by hand; this
-    does it from the condition instead of from a list.
+    A card is worth a step-cap slot only when it can move something.
+    `query_rewrite_append_once` sets `enable_query_rewrite`; where that
+    lever cannot act, the card is a slot the LLM can spend for a guaranteed
+    +0.0000. Section 28 removed `undo_query_decomposition` for the same
+    reason, by hand; this does it from the condition instead of from a list.
+
+    The condition is the ACTION SPACE, not a cache test of its own. The two
+    had drifted: this function asked "is the rewrite dict non-empty" while
+    `legal_evolve` asked for 95% coverage, so a 39%-covered dataset dropped
+    the field and kept the card -- a card naming a field the prompt says is
+    not proposable, which is exactly the split check 4a fails on. Deriving
+    it from `ACTION_FIELDS` also covers every OTHER reason a field leaves
+    the space (a refused rule, a future lever) without a second list.
     """
-    # Same predicate the retriever uses, not a file-existence proxy: an
-    # existing but empty cache/rewrite/<ds>.json leaves expand_query a no-op.
-    import legal_retriever as _L
-    need = {"enable_query_rewrite": bool(_L.load_rewrites(dataset))}
+    from evolvemem import diagnosis as _DIAG
     pool, keep, gone = cookbook.RECIPE_POOLS.get(key) or [], [], []
     for r in pool:
-        dead = [f for f in r.proposal if f in need and not need[f]]
+        dead = [f for f in r.proposal if not _DIAG._in_action_space(f)]
         (gone if dead else keep).append(r.name if dead else r)
     cookbook.RECIPE_POOLS[key] = keep
     return gone
