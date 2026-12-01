@@ -1056,13 +1056,32 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
     """
     import recipe_learning as RL
     import subprocess
-    try:
-        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
-                                capture_output=True, text=True,
-                                cwd=os.path.dirname(os.path.abspath(__file__))
-                                ).stdout.strip() or None
-    except OSError:
-        commit = None
+
+    def _commit(path, dirty_ok=True):
+        """Short HEAD of the repo holding `path`, with a -dirty marker."""
+        try:
+            h = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                               capture_output=True, text=True, cwd=path
+                               ).stdout.strip()
+            if not h:
+                return None
+            st = subprocess.run(["git", "status", "--porcelain"],
+                                capture_output=True, text=True, cwd=path).stdout
+            # A dirty tree means the commit does not describe what ran. Said
+            # in the record rather than left to be assumed.
+            return h + ("-dirty" if st.strip() else "")
+        except OSError:
+            return None
+
+    commit = _commit(os.path.dirname(os.path.abspath(__file__)))
+    # The engine is a SECOND repository and the run is the two of them
+    # together. `evolve_legal` alone does not describe it: our seams live in
+    # the vendor tree (1,153 lines as of 2026-12-01 -- `set_action_fields`,
+    # the `INT_RANGES` class attribute the range seam swaps, `update_rule`,
+    # `resume`, `config_scored`, our config fields). An engine without them
+    # runs the same command to a different result, and until now that
+    # difference was absent from the record.
+    engine_commit = _commit(os.path.dirname(os.path.abspath(EV.__file__)))
     cov_n, cov_tot, cov = L.rewrite_coverage(a.dataset, labeled_qids(a.dataset))
     ok_rules, refused_rules = RL.admitted_rules(a.dataset)
     doc = {
@@ -1070,6 +1089,7 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
             "started": time.strftime("%Y-%m-%d %H:%M:%S"),
             "folder": cfg.results_dir,
             "git_commit": commit,
+            "engine_commit": engine_commit,
             "metric": PRIMARY,
             "label": a.label or None,
         },
