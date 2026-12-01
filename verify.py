@@ -72,6 +72,10 @@ def assemble(dataset: str) -> tuple[str, list, float, list]:
                            semantic_top_k=100)
     prompt = DIAG._filtered_prompt().format(
         benchmark="legal_retrieval", total_memories=1000, total_questions=100,
+        # The template's own placeholder name (diagnosis_prompts uses
+        # `{overall_f1}`), not a field we choose. The text beside it already
+        # reads "Score (NDCG@30)"; renaming the key would need the engine's
+        # format call to pass the new one.
         overall_f1=0.3, zero_count=10, current_config="{}",
         failure_summary="(summary)", category_breakdown="(breakdown)",
         sample_failures="(samples)", attempt_history="(none)",
@@ -557,9 +561,9 @@ def check_seams(dataset: str) -> list[str]:
     # ORDER of a ranked list), and in the round record it is a trap for
     # whoever reads `best_f1` out of the JSON later. The relabel is a
     # class-attribute seam, which a vendor bump silently undoes.
-    _sum = DIAG.DiagnosisReport(
-        total_questions=10, overall_f1=0.4, zero_f1_count=1,
-        low_f1_count=2, category_f1={1: 0.4}).summary()
+    _sum = LE.diagnosis_report(
+        total_questions=10, score=0.4, zero=1, low=2,
+        category_f1={1: 0.4}).summary()
     for _stale in ("Overall F1", "Zero-F1", "Low-F1", "Category F1"):
         if _stale in _sum:
             fail(f"DiagnosisReport.summary() still writes {_stale!r} over a "

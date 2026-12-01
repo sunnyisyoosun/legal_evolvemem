@@ -143,6 +143,36 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
         with open(os.path.splitext(cache_path)[0] + ".stamp", "w",
                   encoding="utf-8") as f:
             f.write(cache_stamp(lang, model, max_chars) + "\n")
+        # The one-line stamp carries identity only. The rest of the
+        # condition -- temperature, how long the values are, how many are
+        # empty -- goes beside it, because those decide what the cache can
+        # support: a cache with 30% empties measures the rule on 70% of the
+        # corpus and reports the diluted mean (the coverage gate exists for
+        # exactly that).
+        import statistics as _st
+        import legal_retriever as _L
+        vals = [str(v) for v in cache.values()]
+        full = [v for v in vals if v.strip()]
+        _L.write_cache_meta(
+            cache_path, "query_rewrite",
+            stamp=cache_stamp(lang, model, max_chars),
+            produced_by={"model": model or "(unrecorded)",
+                         "temperature": 0.0,
+                         "max_completion_tokens": MAX_COMPLETION,
+                         "note": "temperature 0 does not make a hosted "
+                                 "endpoint reproducible; see sigma_run"},
+            rule={"names": [r.name for r in REG.RULES],
+                  "lang": lang,
+                  "prompt_sha256_12": cache_stamp(lang).split("|")[2],
+                  "max_chars_of_query": max_chars},
+            content={"entries": len(cache), "empty": len(vals) - len(full),
+                     "median_chars": (round(_st.median([len(v) for v in full]))
+                                      if full else 0),
+                     "min_chars": min((len(v) for v in full), default=0),
+                     "max_chars": max((len(v) for v in full), default=0)},
+            how_used="legal_retriever.expand_query appends the value to the "
+                     "BM25 query text; the semantic view is pinned to the "
+                     "row text and never sees it")
     return cache
 
 

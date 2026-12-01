@@ -1,0 +1,27 @@
+{
+ "kind": "query_rewrite",
+ "written": "2026-12-01 16:24:23",
+ "stamp": "strip_normalize|zh|a6f52e2653df|openai/gpt-oss-120b|chars3000",
+ "backfilled": "2026-12-01. 이 캐시는 provenance 작성기보다 먼저 생성됐다. 모델/언어/프롬프트 해시는 .stamp 에서, 개수와 길이는 파일에서 복원했다",
+ "produced_by": {
+  "model": "openai/gpt-oss-120b",
+  "temperature": 0.0,
+  "note": "temperature 0 은 호스팅 엔드포인트를 재현 가능하게 만들지 않는다"
+ },
+ "rule": {
+  "names": [
+   "strip_normalize"
+  ],
+  "lang": "zh",
+  "prompt_sha256_12": "a6f52e2653df",
+  "max_chars_of_query": 3000
+ },
+ "content": {
+  "entries": 800,
+  "empty": 2,
+  "median_chars": 87,
+  "min_chars": 25,
+  "max_chars": 284
+ },
+ "how_used": "legal_retriever.expand_query 가 BM25 질의 뒤에 덧붙인다; semantic view 는 행 원문에 고정돼 이 값을 보지 않는다"
+}

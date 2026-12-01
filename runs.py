@@ -133,7 +133,7 @@ def show_evolution(run_dir: str, ds: str):
             dv = d["f1"] - best
             delta = f"{dv:+.4f}"
             verdict = "ACCEPT" if dv > 0.003 else "revert"
-        print(f"  {d['round']:>2} {d['f1']:7.4f} {delta:>8}  {verdict:8s} "
+        print(f"  {d['round']:>2} {metric_of(d):7.4f} {delta:>8}  {verdict:8s} "
               f"{str(d.get('invoked_recipe') or '-'):34s} {sorted(moved)}")
         best = d["f1"] if best is None else max(best, d["f1"])
         prev_cfg = cfg
@@ -232,9 +232,10 @@ def replay(run_dir: str, threshold: float) -> dict:
     best owe anything to sub-floor steps", not "where would the run have
     ended up". The second question needs a re-run.
 
-    The scores are NDCG@30 (see legal_evolve.PRIMARY); the round files spell
-    the key "f1" because the engine does, and that name is read here and
-    nowhere else carried forward.
+    The scores are NDCG@30 (see legal_evolve.PRIMARY). Runs from 2026-12-01
+    on name the key for the metric; earlier folders kept the engine's `f1`,
+    and `metric_of` takes either -- the old folders are the only record of
+    those runs.
 
     Round N was scored with the config in round_{N-1}.json (`round_configs`
     says so), and each round file also carries the config it was scored with,
@@ -244,7 +245,8 @@ def replay(run_dir: str, threshold: float) -> dict:
     for p in sorted(glob.glob(f"{run_dir}/round_*.json"),
                     key=lambda x: int(x.split("_")[-1].split(".")[0])):
         d = json.load(open(p, encoding="utf-8"))
-        rounds.append((d["round"], d["f1"],   # vendor key, our NDCG@30
+        from legal_evolve import metric_of
+        rounds.append((d["round"], metric_of(d),
                        d.get("config_scored") or d["config"]))
     if not rounds:
         return {}
@@ -285,6 +287,8 @@ def _cli_replay():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--dir", default="evolution_postgate")
+    ap.add_argument("--label", default="", help="the label folder, if the "
+                                               "runs were labelled")
     ap.add_argument("--threshold", default="auto",
                     help="'auto' (default) uses this dataset's measured "
                          "noise floor; a float pins it")
@@ -295,16 +299,38 @@ def _cli_replay():
         thr, why = RL.noise_floor(a.dataset)
     else:
         thr, why = float(a.threshold), "set on the command line"
-    run_dir = resolve_run_dir(a.dir, a.dataset)
+    from legal_evolve import _slug
+    base = a.dir + (f"/{a.dataset}/{_slug(a.label)}" if a.label else "")
+    # A label folder holds several runs, a run folder holds the rounds. Take
+    # either: replaying one run of five and calling it "the" verdict is how
+    # a single run's drift gets read as the arm's.
+    if a.label:
+        targets = sorted(d for d in glob.glob(f"{base}/*")
+                         if glob.glob(f"{d}/round_*.json"))
+        if not targets:
+            print(f"no run folders under {base}")
+            return
+    else:
+        targets = [resolve_run_dir(a.dir, a.dataset)]
+    for i, run_dir in enumerate(targets):
+        if len(targets) > 1:
+            print(f"\n########## {os.path.basename(run_dir)}")
+        _replay_one(run_dir, a.dataset, thr, why)
+    return
+
+
+def _replay_one(run_dir, dataset, thr, why):
+    from legal_evolve import PRIMARY, metric_of
     out = replay(run_dir, thr)
     if not out:
         print(f"no round files in {run_dir}")
         return
-    print(f"{a.dataset}  threshold {thr:.5f} -- {why}")
+    print(f"{dataset}  threshold {thr:.5f} -- {why}")
     for rid, score, delta, verdict in out["rounds"]:
         print(f"  r{rid}  {PRIMARY}={score:.4f}  delta={delta:+.4f}  {verdict}")
     engine = json.load(open(f"{run_dir}/evolution_final.json", encoding="utf-8"))
-    e_round, e_score = engine["best_round"], engine["best_f1"]  # vendor keys
+    from legal_evolve import metric_of
+    e_round, e_score = engine["best_round"], metric_of(engine, best=True)
     r_round, r_score = out["replay_best_round"], out["replay_best_score"]
     print(f"\nengine verdict: best = r{e_round}  {PRIMARY}={e_score:.4f}")
     print(f"replay verdict: best = r{r_round}  {PRIMARY}={r_score:.4f}")
