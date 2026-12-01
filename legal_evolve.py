@@ -682,6 +682,37 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
                            "refused on this dataset: "
                            + "; ".join(f"{n} -- {why}" for n, why in _refused)
                            + ")")
+    # Reranking: same two gates as the rewrite lever, in the same order.
+    # A cache that does not cover a query leaves `apply_rerank` returning
+    # the fused order untouched, so an uncovered fold measures the lever on
+    # a fraction of the corpus (R3); and a depth the measurement refused
+    # must not stay proposable.
+    _rk_n, _rk_tot, _rk_cov = L.rerank_coverage(dataset, labeled_qids(dataset))
+    _rk_fields = ("enable_rerank", "rerank_top_k")
+    if _rk_cov < L.MIN_REWRITE_COVERAGE:
+        if any(f in fields for f in _rk_fields):
+            for f in _rk_fields:
+                if f in fields:
+                    fields.remove(f)
+            dropped.append(
+                f"enable_rerank, rerank_top_k (rerank cache covers "
+                f"{_rk_n}/{_rk_tot} = {_rk_cov:.1%} of {dataset}, under "
+                f"{L.MIN_REWRITE_COVERAGE:.0%}; {L.RERANK_DIR})"
+                if _rk_n else
+                f"enable_rerank, rerank_top_k (no rerank cache for "
+                f"{dataset} in {L.RERANK_DIR})")
+    else:
+        _rk_ok, _rk_ref = _RLF.admitted_rerank(dataset)
+        if _rk_ref and not _rk_ok:
+            for f in _rk_fields:
+                if f in fields:
+                    fields.remove(f)
+            dropped.append("enable_rerank, rerank_top_k (every measured "
+                           "depth was refused on this dataset: "
+                           + "; ".join(f"top_k {d} -- {w}" for d, w in _rk_ref)
+                           + ")")
+        print(_RLF.rerank_status(dataset), flush=True)
+
     print(_RLF.rule_status(dataset), flush=True)
     DIAG.set_action_fields(fields)
     print(f"action space: {len(fields)} measured-effective "
@@ -1777,8 +1808,12 @@ def _qid_of(pair: dict):
 
 
 def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
-                  seed: int | None = 0):
+                  seed: int | None = 0, repair_json: bool = True):
     """OpenAI-compatible call in the (messages, max_tokens, temperature) shape.
+
+    `repair_json` is for callers that expect a JSON object back (diagnosis,
+    recipe learning). Rewrite generation must pass False: its answer is
+    plain text, and repairing it means asking the model for JSON instead.
 
     `seed` is passed through because temperature=0 alone did not reproduce:
     two runs whose round-1 state was identical to six decimals produced
@@ -1819,7 +1854,14 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
             # perfectly good object is sitting inside it. So the repair is to
             # hand back exactly one balanced object: then the engine's greedy
             # regex can only match that.
-            if max_tokens >= 1024 and text:
+            # `repair_json`, not a max_tokens threshold. The first version
+            # of this used `max_tokens >= 1024` to mean "this is a diagnosis
+            # call", and the rewrite generator asks for 2000 -- so a plain
+            # Chinese rewrite was treated as malformed JSON and the model was
+            # asked to "reply again with the JSON object only". It corrupts
+            # the thing it was meant to protect. The caller knows what shape
+            # it expects; the budget does not.
+            if repair_json and text:
                 fixed = _extract_json(text)
                 if fixed is None:
                     print("  [llm] response carried no parseable JSON object; "

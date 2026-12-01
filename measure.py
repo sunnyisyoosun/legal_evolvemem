@@ -53,6 +53,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FLOOR_OUT = os.path.join(RL.MEASURE_DIR, "noise_floor.json")
 RULE_OUT = os.path.join(RL.MEASURE_DIR, "rule_lifts.json")
 BUNDLE_OUT = os.path.join(RL.MEASURE_DIR, "bundle_lifts.json")
+RERANK_OUT = os.path.join(RL.MEASURE_DIR, "rerank_lifts.json")
 
 # A fused state that is not theta_0. Half the floor pairs start here so the
 # estimate is not only "deltas away from the starting point", and the rule
@@ -181,6 +182,67 @@ def _cache_provenance(ds: str) -> tuple[str, str]:
             return (f.read().strip(), "")
     except OSError:
         return ("", f"no {ds}.stamp: cache predates stamping, assumed seed rule")
+
+
+RERANK_DEPTHS = (30, 100, 200)
+
+
+def run_rerank(a) -> None:
+    """Measure reranking at each depth, one row per depth.
+
+    "Reranking helps" is not one claim: depth 30 and depth 200 hand the
+    model different candidates, and the ceiling differs by a factor of four
+    (oracle +0.0921 at 30 against +0.3319 at 200 on LeCaRDv2 train). So the
+    row is keyed by depth and `admitted_rerank` reads it that way.
+
+    The gate is the Rule's -- a reranker claims an effect, not an
+    interaction: CI over zero, mean over this dataset's noise floor,
+    endpoint above theta_0.
+    """
+    table = _load_table(a.out)
+    for ds in a.datasets:
+        index, rows, labels = load_fold(ds, a.split)
+        cov_n, cov_tot, cov = L.rerank_coverage(ds, [r["query_id"] for r in rows])
+        if cov < L.MIN_REWRITE_COVERAGE:
+            print(f"[{ds}] rerank cache covers {cov_n}/{cov_tot} = {cov:.1%} "
+                  f"of the {a.split} rows, under "
+                  f"{L.MIN_REWRITE_COVERAGE:.0%} -- nothing measurable yet",
+                  flush=True)
+            continue
+        floor, floor_src = RL.noise_floor(ds)
+        t0cfg = weak_config()
+        base_cfg = replace(t0cfg, **{**FUSED, "max_context": max(RERANK_DEPTHS)})
+        t0mean = st.fmean(per_query(index, rows, labels, t0cfg))
+        print(f"[{ds}] {a.split} n={len(rows)}  theta_0 {t0mean:.4f}  "
+              f"floor {floor:.5f}\n  floor source: {floor_src}", flush=True)
+        out, base_scores = {}, None
+        for k in RERANK_DEPTHS:
+            t = time.time()
+            m = RL.measure_pair(index, rows, labels, base_cfg,
+                                {"enable_rerank": True, "rerank_top_k": k},
+                                base_scores=base_scores)
+            base_scores = m["base_scores"]
+            ok = (("ci", m["ci95"][0] > 0), ("size", m["delta"] > floor),
+                  ("<t0", m["after"] > t0mean))
+            claim = round(m["delta"] * 100, 2) if all(v for _, v in ok) else 0.0
+            why = "" if claim else " [" + ",".join(n for n, v in ok if not v) + "]"
+            out[str(k)] = {
+                "delta": round(m["delta"], 5),
+                "ci95": [round(m["ci95"][0], 5), round(m["ci95"][1], 5)],
+                "base": round(m["base"], 4), "after": round(m["after"], 4),
+                "theta0": round(t0mean, 4),
+                "vs_theta0": round(m["after"] - t0mean, 4),
+                "claim_pp": claim, "measured_from": FUSED,
+                "coverage": [cov_n, cov_tot],
+                "zero_reason": why.strip(" []"),
+            }
+            print(f"  top_k={k:<5d} {m['delta']:+.4f}  CI95 "
+                  f"[{m['ci95'][0]:+.4f},{m['ci95'][1]:+.4f}]  "
+                  f"claim {claim:+.2f}pp{why}  ({time.time() - t:.0f}s)",
+                  flush=True)
+        table[ds] = {"n": len(rows), "split": a.split, "depths": out}
+        _save(table, a.out)
+    print(f"{a.out}: {', '.join(sorted(table))}", flush=True)
 
 
 def run_rules(a) -> None:
@@ -355,7 +417,8 @@ def _cli_measure() -> int:
     sub = ap.add_subparsers(dest="what", required=True)
     for name, out, fn in (("floor", FLOOR_OUT, run_floor),
                           ("rules", RULE_OUT, run_rules),
-                          ("bundles", BUNDLE_OUT, run_bundles)):
+                          ("bundles", BUNDLE_OUT, run_bundles),
+                          ("rerank", RERANK_OUT, run_rerank)):
         p = sub.add_parser(name)
         p.add_argument("--datasets", nargs="+",
                        default=["LeCaRDv2", "LeCaRD", "COLIEE", "LEGAR_stricter"])
@@ -863,6 +926,7 @@ def _one(ds: str, n_spans: int) -> None:
 
 # ── one entry point ───────────────────────────────────────────────────────
 STAGES = {"floor": None, "rules": None, "bundles": None,
+          "rerank": None,
           "grid": _cli_sweep, "strip": _cli_strip_components}
 
 
@@ -871,7 +935,7 @@ def main() -> int:
         print(__doc__)
         return 2
     stage, rest = sys.argv[1], sys.argv[2:]
-    if stage in ("floor", "rules", "bundles"):
+    if stage in ("floor", "rules", "bundles", "rerank"):
         sys.argv = [f"measure.py {stage}", stage] + rest
         return _cli_measure()
     sys.argv = [f"measure.py {stage}"] + rest

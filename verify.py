@@ -34,6 +34,7 @@ import argparse
 import importlib
 import json
 import glob
+import io
 import os
 import sys
 from dataclasses import replace
@@ -172,6 +173,26 @@ def check_prompt(dataset: str) -> list[str]:
             fail(f"bundle(s) declined on this dataset are installed anyway: "
                  f"{', '.join(_up)} -- the step cap would widen for an "
                  f"interaction the measurement refused")
+
+    # 4c3. a REFUSED rerank depth must not stay proposable, and an
+    #      uncovered cache must not look live
+    #
+    # The reranker went in with no admission path while rules and bundles
+    # had one. That asymmetry is exactly how `bundle_lifts.json` went
+    # unread: a claim the measurement refused stayed in the action space
+    # because nothing connected the verdict to the loop.
+    _rk_ok, _rk_ref = RL.admitted_rerank(dataset)
+    _rk_live = [f for f in ("enable_rerank", "rerank_top_k") if f in fields]
+    _rk_n, _rk_tot, _rk_cov = L.rerank_coverage(dataset, labeled_qids(dataset))
+    if _rk_live and _rk_ref and not _rk_ok:
+        fail(f"every measured rerank depth is refused here, but "
+             f"{', '.join(_rk_live)} is still proposable: "
+             + "; ".join(f"top_k {d}" for d, _ in _rk_ref))
+    if _rk_live and _rk_cov < L.MIN_REWRITE_COVERAGE:
+        fail(f"{', '.join(_rk_live)} is proposable but the rerank cache "
+             f"covers only {_rk_n}/{_rk_tot} = {_rk_cov:.1%} of {dataset}")
+    print(f"  {dataset:16s} rerank cache {_rk_n}/{_rk_tot} = {_rk_cov:.1%} "
+          f"-> lever {'live' if _rk_live else 'inert'}", flush=True)
 
     # 4d. a PARTIALLY generated rewrite cache must not look live
     #
@@ -619,6 +640,34 @@ def check_seams(dataset: str) -> list[str]:
                 fail(f"JSON repair: {_name!r} parses but not after the "
                      f"engine's greedy regex, which is the parse that runs")
     print("    json repair      6 response shapes, 4 repaired, 2 left honest")
+
+    # 3. the JSON repair must not reach a caller that expects plain text
+    #
+    # The repair was gated on `max_tokens >= 1024` as a proxy for "this is a
+    # diagnosis call". Rewrite generation asks for 2000, so a plain Chinese
+    # rewrite was read as malformed JSON and the model was asked to "reply
+    # again with the JSON object only" -- the repair corrupting the thing it
+    # exists to protect. Caught by reading a generation log, not by this
+    # file: the 6-shape self-test above exercises `_extract_json` directly
+    # and says nothing about WHICH callers receive it.
+    #
+    # The discriminator is now an explicit `repair_json` flag. What this
+    # checks is that the flag exists, defaults to on for the diagnosis path,
+    # and that a plain-text answer survives when a caller turns it off.
+    import inspect as _insp
+    _sig = _insp.signature(LE.make_llm_call)
+    if "repair_json" not in _sig.parameters:
+        fail("make_llm_call has no `repair_json`: the JSON repair is gated on "
+             "a budget threshold again, which cannot tell a diagnosis call "
+             "from a rewrite call")
+    elif _sig.parameters["repair_json"].default is not True:
+        fail("make_llm_call(repair_json=) must default to True: the vendor "
+             "diagnosis call passes its arguments positionally and cannot "
+             "ask for the repair")
+    _qr = io.open("query_rewrite.py", encoding="utf-8").read()
+    if "repair_json=False" not in _qr:
+        fail("query_rewrite does not turn the JSON repair off; its answer is "
+             "plain text and repairing it asks the model for JSON")
 
     # The proposal seam, on constructed data. `can_change` and the
     # per-category block refuse for several different reasons and record

@@ -206,7 +206,8 @@ def main():
             and q["split"] == a.split][:a.limit]
 
     t0 = time.time()
-    rw = rewrite_all(make_llm_call(a.base_url, a.model, api_key=a.api_key),
+    rw = rewrite_all(make_llm_call(a.base_url, a.model, api_key=a.api_key,
+                               repair_json=False),
                      a.dataset, rows, lang,
                      cache_path=f"{CACHE}/{a.dataset}.json", model=a.model)
     print(f"  rewrite {time.time()-t0:.0f}s", flush=True)

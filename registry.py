@@ -77,8 +77,12 @@ from dataclasses import dataclass, field
 # measured apart from the deletion. It stays `strip` -- colliding, waived and
 # printed on every gate run -- until someone measures compression alone.
 INPUTS = ("original", "strip", "expand")
-SCORERS = ("bm25", "embedding", "metadata")
-COMBINES = ("view", "in-place")
+# `cross-encoder` is a fourth way to score, not a fourth view: it reads the
+# (query, document) pair jointly and produces no candidates of its own.
+SCORERS = ("bm25", "embedding", "metadata", "cross-encoder")
+# `rerank` is a third way to combine: it reorders a ranking that fusion has
+# already produced. `mmr_diversity_weight` belongs to the same layer.
+COMBINES = ("view", "in-place", "rerank")
 
 # Lifecycle. `vacant` rows carry no implementation: they are cells of the grid
 # that nothing fills, kept here because an empty cell is a finding (the
@@ -168,6 +172,30 @@ LEVERS: tuple[Lever, ...] = (
              "rewrite it can introduce no term the original lacks: it is a "
              "term-frequency reweighting of a subset. Cached for LeCaRDv2 "
              "only; dropped from the action space elsewhere.",
+    ),
+    Lever(
+        name="cross-encoder rerank", input="original", scorer="cross-encoder",
+        combine="rerank",
+        status="active",
+        fields=("enable_rerank", "rerank_top_k"),
+        note=("Reorders the FUSED ranking, so it is not a view: it adds no "
+              "candidate and its ceiling is the candidate set it is handed. "
+              "A separate coordinate because RRF cannot do this work -- its "
+              "weight is 1/(60+rank), so a document deep in every view "
+              "(500th: 4/560 = 0.0071) cannot outrank one first in any "
+              "single view (1/61 = 0.0164); `keyword_top_k` above 100 being "
+              "inert is that discount (JOURNAL 42). A cross-encoder has no "
+              "such discount. "
+              "Scores come from `cache/rerank/<dataset>.json`, which depends "
+              "on the (query, document) pair and NOTHING in the config -- so "
+              "one pass up front makes every `rerank_top_k` free and the "
+              "inner loop keeps its zero GPU calls per round. The model is "
+              "trained outside this repo (`train_bert_aux.py`); the engine "
+              "reads its output, never loads it. Inert without a cache. "
+              "Admission is measured separately (`measure.py rerank` -> "
+              "`rerank_lifts.json`): the first checkpoint we tried, trained "
+              "on another candidate distribution, measured -0.0238 on our "
+              "top-30."),
     ),
 )
 
