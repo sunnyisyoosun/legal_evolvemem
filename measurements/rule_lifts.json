@@ -1,0 +1,134 @@
+{
+ "LeCaRD": {
+  "n": 79,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": -0.00553,
+    "ci95": [
+     -0.01881,
+     0.00797
+    ],
+    "base": 0.6862,
+    "after": 0.6807,
+    "theta0": 0.6637,
+    "vs_theta0": 0.017,
+    "claim_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|zh|a6f52e2653df|openai/gpt-oss-120b",
+    "coverage": [
+     79,
+     79
+    ],
+    "zero_reason": "ci,size"
+   }
+  }
+ },
+ "LeCaRDv2": {
+  "n": 576,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": 0.00404,
+    "ci95": [
+     -0.00017,
+     0.00837
+    ],
+    "base": 0.4058,
+    "after": 0.4099,
+    "theta0": 0.3885,
+    "vs_theta0": 0.0214,
+    "claim_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|zh|a6f52e2653df|openai/gpt-oss-120b|chars3000",
+    "coverage": [
+     573,
+     576
+    ],
+    "zero_reason": "ci"
+   }
+  }
+ },
+ "COLIEE": {
+  "n": 1148,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": 0.00539,
+    "ci95": [
+     0.00299,
+     0.00808
+    ],
+    "base": 0.247,
+    "after": 0.2524,
+    "theta0": 0.2413,
+    "vs_theta0": 0.0111,
+    "claim_pp": 0.54,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|en|048ac4067552|openai/gpt-oss-120b|chars12000",
+    "coverage": [
+     1148,
+     1148
+    ],
+    "zero_reason": ""
+   }
+  }
+ },
+ "LEGAR_stricter": {
+  "n": 4228,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": 0.00404,
+    "ci95": [
+     0.00269,
+     0.0055
+    ],
+    "base": 0.059,
+    "after": 0.063,
+    "theta0": 0.0516,
+    "vs_theta0": 0.0114,
+    "claim_pp": 0.4,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|ko|6eb1d2258f9e|openai/gpt-oss-120b|chars8000",
+    "coverage": [
+     4226,
+     4228
+    ],
+    "zero_reason": ""
+   }
+  }
+ }
+}

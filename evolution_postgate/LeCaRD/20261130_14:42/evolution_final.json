@@ -1,0 +1,135 @@
+{
+  "best_round": 3,
+  "best_f1": 0.6724126129328484,
+  "final_config": {
+    "semantic_top_k": 200,
+    "keyword_top_k": 100,
+    "structured_top_k": 0,
+    "max_context": 100,
+    "enable_entity_swap": true,
+    "entity_swap_semantic_k": 15,
+    "entity_swap_keyword_k": 100,
+    "fusion_mode": "rrf",
+    "weight_semantic": 0.5,
+    "weight_keyword": 1.0,
+    "weight_structured": 0.5,
+    "enable_query_rewrite": false,
+    "query_rewrite_repeat": 1,
+    "enable_chapter_filter": false,
+    "time_decay_half_life_days": null,
+    "recency_weight": 0.0,
+    "reference_date": null,
+    "reflection_rounds": 0,
+    "answer_style": "concise",
+    "per_category_overrides": {},
+    "enable_query_decomposition": false,
+    "decomposition_max_subqs": 3,
+    "decomposition_merge_top_k": 10,
+    "enable_intent_planning": false,
+    "intent_max_subqs": 4,
+    "intent_merge_top_k": 15,
+    "intent_final_context": 25,
+    "enable_coverage_reflection": false,
+    "coverage_max_rounds": 2,
+    "coverage_gap_max_queries": 3,
+    "enable_kg_expansion": false,
+    "kg_expand_top_k": 10,
+    "kg_seed_top_k": 10,
+    "kg_min_score": 2.0,
+    "kg_keep_strategy": "replace_tail",
+    "enable_answer_verification": false,
+    "verification_style": "strict",
+    "locomo_cat5_mcq": false,
+    "locomo_cat1_single_fact": false,
+    "locomo_cat2_temporal_format": false,
+    "locomo_cat3_inferential_nuanced": false,
+    "locomo_cat4_verbatim_copy": false,
+    "answer_model": null,
+    "answer_model_ensemble": null,
+    "mmr_diversity_weight": 0.0,
+    "mmr_candidate_pool": 40
+  },
+  "trajectory": [
+    {
+      "round": 0,
+      "f1": 0.6637166369342921,
+      "zero": 0,
+      "mems": 9088,
+      "improvements": [
+        "fusion_mode: keyword_only -> rrf",
+        "semantic_top_k: 0 -> 100",
+        "weight_semantic: 1.0 -> 0.5"
+      ]
+    },
+    {
+      "round": 1,
+      "f1": 0.6564922639109133,
+      "zero": 0,
+      "mems": 9088,
+      "improvements": [
+        "ELITISM-REJECT: delta=-0.0072 \u2264 threshold, revert to round 0 (f1=0.6637)",
+        "fusion_mode: keyword_only -> weighted_sum",
+        "semantic_top_k: 0 -> 100",
+        "weight_semantic: 1.0 -> 2.0"
+      ]
+    },
+    {
+      "round": 2,
+      "f1": 0.49983422668960537,
+      "zero": 2,
+      "mems": 9088,
+      "improvements": [
+        "ELITISM-REJECT: delta=-0.1639 \u2264 threshold, revert to round 0 (f1=0.6637)",
+        "fusion_mode: keyword_only -> rrf",
+        "semantic_top_k: 0 -> 200",
+        "enable_entity_swap: False -> True",
+        "weight_semantic: 1.0 -> 0.5"
+      ]
+    },
+    {
+      "round": 3,
+      "f1": 0.6724126129328484,
+      "zero": 0,
+      "mems": 9088,
+      "improvements": [
+        "ELITISM-SOFT-ACCEPT: delta=+0.0087 (below +0.010 threshold, kept as new baseline)",
+        "per_category_overrides: {} -> {'3': {'semantic_top_k': 200}, '2': {'semantic_top_k': 200}}",
+        "weight_semantic: 0.5 -> 0.8"
+      ]
+    },
+    {
+      "round": 4,
+      "f1": 0.6540503860694218,
+      "zero": 0,
+      "mems": 9088,
+      "improvements": [
+        "ELITISM-REJECT: delta=-0.0184 \u2264 threshold, revert to round 3 (f1=0.6724)",
+        "per_category_overrides: {} -> {'5': {'semantic_top_k': 200}}",
+        "semantic_top_k: 200 -> 0"
+      ]
+    },
+    {
+      "round": 5,
+      "f1": 0.6686326853405138,
+      "zero": 0,
+      "mems": 9088,
+      "improvements": [
+        "ELITISM-REJECT: delta=-0.0038 \u2264 threshold, revert to round 3 (f1=0.6724)",
+        "fusion_mode: rrf -> weighted_sum",
+        "weight_semantic: 0.5 -> 2.0"
+      ]
+    },
+    {
+      "round": 6,
+      "f1": 0.568569612664304,
+      "zero": 0,
+      "mems": 9088,
+      "improvements": [
+        "ELITISM-REJECT: delta=-0.1038 \u2264 threshold, revert to round 3 (f1=0.6724)",
+        "per_category_overrides: {} -> {'5': {'structured_top_k': 100, 'weight_structured': 1.0}, '6': {'structured_top",
+        "enable_entity_swap: True -> False"
+      ]
+    }
+  ],
+  "total_duration": 62.248963594436646
+}

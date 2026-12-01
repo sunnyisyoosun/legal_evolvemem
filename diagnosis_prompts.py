@@ -713,6 +713,114 @@ BLOCKS = {
                             "ko": "semantic(의미)"},
     "state.view_swap": {"en": "party-strip", "zh": "party-strip",
                         "ko": "party-strip"},
+    # What the range clamp did to last round's proposal. The LLM is told
+    # because otherwise it re-proposes the same unreachable number -- it did
+    # so three rounds running on 2026-11-27.
+    # Why a proposal was not applied. `can_change` refuses for four
+    # different reasons and the round record shows all four as "the field is
+    # absent from improvements" -- see legal_evolve._record_refusals.
+    "refuse.badvalue": {
+        "en": ("- `{field}` (you asked {asked}): not a legal value for this "
+               "field, so it was dropped. Allowed: {allowed}."),
+        "zh": ("- `{field}`（你提出 {asked}）：该字段不接受此值，已被丢弃。"
+               "允许的值：{allowed}。"),
+        "ko": ("- `{field}` ({asked} 제안): 이 필드가 받지 않는 값이라 "
+               "버려졌다. 허용되는 값: {allowed}."),
+    },
+    "refuse.unknown": {
+        "en": ("- `{field}` (you asked {asked}): no such field. Check the "
+               "action space list above for the exact name."),
+        "zh": ("- `{field}`（你提出 {asked}）：没有这个字段。"
+               "请对照上面的 action space 列表确认名称。"),
+        "ko": ("- `{field}` ({asked} 제안): 그런 필드가 없다. 위의 "
+               "액션스페이스 목록에서 정확한 이름을 확인하라."),
+    },
+    # The per-category block is applied or skipped as ONE unit, so when the
+    # cap is full every category proposal disappears together.
+    "refuse.cat_block": {
+        "en": ("- `per_category_overrides` ({cats}): the whole block was "
+               "dropped because this round's change budget ({cap}) was "
+               "already full. It counts as ONE change however many "
+               "categories it touches, so proposing it in a round with a "
+               "free slot is enough -- but nothing in it was tested."),
+        "zh": ("- `per_category_overrides`（{cats}）：因本轮变更预算（{cap}）已满，"
+               "整个块被丢弃。无论涉及多少类别它都只算**一次**变更，"
+               "因此在还有空位的一轮提出即可——但其中没有任何内容被测试。"),
+        "ko": ("- `per_category_overrides` ({cats}): 이 라운드의 변경 "
+               "예산({cap})이 차서 **블록 전체**가 버려졌다. 몇 개 카테고리를 "
+               "건드리든 **한 번**의 변경으로 계산되므로 빈 칸이 있는 라운드에 "
+               "제안하면 된다 — 다만 이번에 그 안의 어느 것도 측정되지 "
+               "않았다."),
+    },
+    "refuse.heading": {
+        "en": "### Proposals that were NOT applied last round, and why",
+        "zh": "### 上一轮未被应用的提案及原因",
+        "ko": "### 지난 라운드에 적용되지 않은 제안과 그 이유",
+    },
+    "refuse.dead": {
+        "en": ("- `{field}` (you asked {asked}): this field is not in the "
+               "action space -- it was measured not to change the ranking in "
+               "this pipeline. Proposing it spends nothing and teaches "
+               "nothing."),
+        "zh": ("- `{field}`（你提出 {asked}）：该字段不在 action space 内——"
+               "已测得它在本管线中不会改变排序。提出它既无代价也无收获。"),
+        "ko": ("- `{field}` ({asked} 제안): 이 필드는 액션스페이스에 없다 — "
+               "이 파이프라인에서 순위를 바꾸지 않는다고 측정됐다. 제안해도 "
+               "아무것도 배울 수 없다."),
+    },
+    "refuse.nochange": {
+        "en": ("- `{field}` (you asked {asked}): that is the value already in "
+               "force, so nothing changed and the round measured nothing "
+               "here. Propose a different value or a different field."),
+        "zh": ("- `{field}`（你提出 {asked}）：这正是当前已生效的值，"
+               "因此没有任何变化，本轮在此处什么也没测到。"
+               "请提出不同的值或不同的字段。"),
+        "ko": ("- `{field}` ({asked} 제안): 이미 쓰고 있는 값이다. 그래서 "
+               "아무것도 바뀌지 않았고 이 라운드는 여기서 아무것도 재지 "
+               "못했다. 다른 값이나 다른 필드를 제안하라."),
+    },
+    "refuse.cap": {
+        "en": ("- `{field}` (you asked {asked}): dropped because this round's "
+               "change budget ({cap}) was already full. It was NOT tested and "
+               "NOT refused -- propose it again next round, on its own if it "
+               "is the one you most want measured."),
+        "zh": ("- `{field}`（你提出 {asked}）：因本轮变更预算（{cap}）已满而被丢弃。"
+               "它既未被测试也未被否决——下一轮请再次提出；"
+               "若它是你最想测量的，就单独提出。"),
+        "ko": ("- `{field}` ({asked} 제안): 이 라운드의 변경 예산({cap})이 이미 "
+               "차서 버려졌다. **측정된 것도 거절된 것도 아니다** — 다음 "
+               "라운드에 다시 제안하라. 가장 재고 싶은 것이라면 그것만 "
+               "제안하라."),
+    },
+    "clamp.heading": {
+        "en": "### What the action space could not express last round",
+        "zh": "### 上一轮 action space 无法表达的提案",
+        "ko": "### 지난 라운드에 액션스페이스가 표현할 수 없었던 제안",
+    },
+    "clamp.clamped": {
+        "en": ("- `{field}`: you asked for {asked}; {applied} was applied. "
+               "The allowed range is {lo}..{hi}. Propose inside it."),
+        "zh": ("- `{field}`: 你提出 {asked}，实际应用的是 {applied}。"
+               "允许范围为 {lo}..{hi}。请在该范围内提出。"),
+        "ko": ("- `{field}`: {asked}을 제안했고 {applied}이 적용됐다. "
+               "허용 범위는 {lo}..{hi}이다. 그 안에서 제안하라."),
+    },
+    "clamp.unreachable": {
+        "en": ("- `{field}`: you asked for {asked}, which the allowed range "
+               "{lo}..{hi} turned into {applied} -- the value the config "
+               "ALREADY has, so the change was dropped and the round tested "
+               "nothing on this field. It is not that your proposal failed; "
+               "the action space cannot express it."),
+        "zh": ("- `{field}`: 你提出 {asked}，允许范围 {lo}..{hi} 将其变为 "
+               "{applied}，即配置当前**已经**在用的值，因此该变更被丢弃，"
+               "本轮在该字段上什么也没测到。这不是你的提案失败，"
+               "而是 action space 无法表达它。"),
+        "ko": ("- `{field}`: {asked}을 제안했으나 허용 범위 {lo}..{hi}가 그것을 "
+               "{applied}으로 바꿨고, 그 값은 설정이 **이미** 쓰고 있는 값이다. "
+               "그래서 변경이 버려지고 이 라운드는 이 필드에서 아무것도 재지 "
+               "못했다. 제안이 실패한 것이 아니라 액션스페이스가 그것을 표현할 "
+               "수 없다."),
+    },
     "inert.heading": {
         "en": "### Levers that were ON but never acted",
         "zh": "### 处于 ON 但从未实际生效的开关",
@@ -1085,13 +1193,13 @@ ZH = {
     "undo_structured_view": (
         "关掉 structured 视图。法条与罪名匹配被用五种方式测量过"
         "（分数加成、硬性章节过滤、查询扩展、抽取修复 36% -> 99.8%、属性学习），"
-        "在加权求和下混合时代价最高达 -9.0 pp：逐视图的 max 归一化把数千份只有一项元数据匹配的文书"
+        "在加权求和下混合时代价很大：逐视图的 max 归一化把数千份只有一项元数据匹配的文书"
         "映射到同一个值，压平了 BM25 排序。在 RRF 下符号反转——只用到排名，"
         "因此一个浅的 structured 视图（k<=10）实测 +0.002，并且是四个数据集上最佳配置的一部分。"
         "你会看到这张卡，是因为某个仍然成立的轮次把该视图打开了——本卡池里没有任何卡会提高 "
         "structured_top_k，而 theta_0 把它留在 0，所以那是你自己的提案被接受了（很可能是作为一对改动的一部分，收益来自另一个字段）。"),
     "undo_chapter_filter": (
-        "关掉刑法章节过滤。把候选限制在查询所属章节实测 -8.3 pp："
+        "关掉刑法章节过滤。把候选限制在查询所属章节实测为有害："
         "只有 61% 的相关案件与查询同章，所以这个过滤永久丢弃了其中 39%，"
         "而它移除的那些候选本来也不在争夺前列排名。你会看到这张卡，是因为过滤当前处于 ON，而 theta_0 把它关闭且没有任何卡会打开它——所以是你先前的提案设置了它并被接受，也可能是为了同一轮里另一个字段的收益。"),
 }
@@ -1138,14 +1246,14 @@ KO = {
     "undo_structured_view": (
         "structured 뷰를 끈다. 법조문과 죄명 매칭은 다섯 가지 방식으로 "
         "측정되었고(점수 가산, 강성 장 필터, 질의 확장, 추출 보정 36% -> 99.8%, 속성 학습), "
-        "가중합으로 섞을 때 최대 -9.0 pp를 치렀다: 뷰별 max 정규화가 메타데이터 일치 하나를 가진 "
+        "가중합으로 섞을 때 큰 대가를 치렀다: 뷰별 max 정규화가 메타데이터 일치 하나를 가진 "
         "수천 건의 문서를 같은 값으로 보내 BM25 순위를 평평하게 만든다. RRF에서는 부호가 뒤집힌다 — "
         "순위만 쓰이므로 얕은 structured 뷰(k<=10)는 +0.002가 측정되었고 네 데이터셋 모두에서 "
         "이 카드가 보이는 것은, 아직 유지되고 있는 어떤 라운드가 그 뷰를 켰기 때문이다. "
         "이 묶음의 어떤 카드도 structured_top_k를 올리지 않고 theta_0은 0으로 두므로, "
         "당신 자신의 제안이 수용된 것이다(이득은 같은 라운드의 다른 필드가 가져왔을 가능성이 높다)."),
     "undo_chapter_filter": (
-        "형법 장 필터를 끈다. 후보를 질의의 장으로 제한하면 -8.3 pp가 측정되었다: 관련 사건 중 "
+        "형법 장 필터를 끈다. 후보를 질의의 장으로 제한하면 해롭다고 측정되었다: 관련 사건 중 "
         "61%만이 질의와 같은 장을 공유하므로 이 필터는 그중 39%를 영구히 버리는데, "
         "그것이 제거하는 후보들은 애초에 상위 순위를 다투고 있지도 않았다. 이 카드가 보이는 "
         "것은 필터가 ON이기 때문이고, theta_0은 끈 상태로 두며 켜는 카드도 없으므로 "
@@ -1205,20 +1313,24 @@ def localize(recipes, lang: str):
 def drop_dead_cards(cookbook, dataset: str, key: str = "legal_retrieval") -> list:
     """Remove cards whose proposal cannot act on `dataset`. Returns names.
 
-    `query_rewrite_append_once` sets `enable_query_rewrite`, which reads
-    cache/rewrite/<dataset>.json. Only LeCaRDv2 has one, so on the other
-    three the card is a slot the LLM can spend for a guaranteed +0.0000 --
-    and a card is worth a slot only when it can move something. Section 28
-    removed `undo_query_decomposition` for the same reason, by hand; this
-    does it from the condition instead of from a list.
+    A card is worth a step-cap slot only when it can move something.
+    `query_rewrite_append_once` sets `enable_query_rewrite`; where that
+    lever cannot act, the card is a slot the LLM can spend for a guaranteed
+    +0.0000. Section 28 removed `undo_query_decomposition` for the same
+    reason, by hand; this does it from the condition instead of from a list.
+
+    The condition is the ACTION SPACE, not a cache test of its own. The two
+    had drifted: this function asked "is the rewrite dict non-empty" while
+    `legal_evolve` asked for 95% coverage, so a 39%-covered dataset dropped
+    the field and kept the card -- a card naming a field the prompt says is
+    not proposable, which is exactly the split check 4a fails on. Deriving
+    it from `ACTION_FIELDS` also covers every OTHER reason a field leaves
+    the space (a refused rule, a future lever) without a second list.
     """
-    # Same predicate the retriever uses, not a file-existence proxy: an
-    # existing but empty cache/rewrite/<ds>.json leaves expand_query a no-op.
-    import legal_retriever as _L
-    need = {"enable_query_rewrite": bool(_L.load_rewrites(dataset))}
+    from evolvemem import diagnosis as _DIAG
     pool, keep, gone = cookbook.RECIPE_POOLS.get(key) or [], [], []
     for r in pool:
-        dead = [f for f in r.proposal if f in need and not need[f]]
+        dead = [f for f in r.proposal if not _DIAG._in_action_space(f)]
         (gone if dead else keep).append(r.name if dead else r)
     cookbook.RECIPE_POOLS[key] = keep
     return gone

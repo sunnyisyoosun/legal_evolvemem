@@ -3,6 +3,8 @@
     python3 runs.py trace  --dataset LeCaRDv2 --qid 1       # one query through four views
     python3 runs.py select --dataset LeCaRDv2 --dir evolution_official --write
     python3 runs.py percat --dataset LeCaRDv2               # assemble per-class configs
+    python3 runs.py replay --dataset LeCaRDv2 --dir evolution_postgate  # floor-respecting verdict
+    python3 runs.py index  --dataset LeCaRDv2 --dir evolution_sigma     # rebuild index.txt
 
 Three scripts became one because all three read `evolution_*/<ds>/round_N.json`
 and nothing else writes them. They also carried two implementations of the
@@ -15,6 +17,12 @@ select  the loop maximises TRAIN; this re-scores every round's saved config
         on VAL and picks by the rule in METHODOLOGY 5 (beat theta_0 on both,
         then highest val). No re-search: the configs are on disk.
 percat  per-class configs assembled into one `per_category_overrides` map.
+index   rebuild `index.txt` beside the run folders: one line per run with its
+        label, settings and both verdicts. Runs write it themselves; this
+        regenerates it, including for folders that predate it.
+replay  re-decide every round under a threshold the engine does not apply to
+        the incumbent (ELITISM-SOFT-ACCEPT), and report how far the run's own
+        verdict drifted from it. Reads the saved rounds; no re-search.
 """
 from __future__ import annotations
 import sys, os
@@ -101,12 +109,13 @@ def show_query(ds: str, split: str, nth: int, top: int):
 def show_evolution(run_dir: str, ds: str):
     """One run's rounds, as the loop actually recorded them."""
     import glob
-    files = sorted(glob.glob(f"{run_dir}/{ds}/round_*.json"),
+    run_dir = resolve_run_dir(run_dir, ds)
+    files = sorted(glob.glob(f"{run_dir}/round_*.json"),
                    key=lambda p: int(p.rsplit("_", 1)[1].split(".")[0]))
     if not files:
-        print(f"no rounds under {run_dir}/{ds}")
+        print(f"no rounds under {run_dir}")
         return
-    print(f"\n{'='*74}\nEVOLUTION  {run_dir}/{ds}\n{'='*74}")
+    print(f"\n{'='*74}\nEVOLUTION  {run_dir}\n{'='*74}")
     print(f"  {'r':>2} {'score':>7} {'delta':>8}  {'verdict':8s} "
           f"{'recipe':34s} moved")
     # Elitism compares against the INCUMBENT BEST, not the previous round.
@@ -156,6 +165,32 @@ def _cli_trace():
 FIELDS = set(RetrievalConfig.__dataclass_fields__)
 
 
+def resolve_run_dir(base: str, dataset: str) -> str:
+    """The folder that holds `round_*.json`, under either layout.
+
+    Runs used to write straight into `{out}/{dataset}`, so a second run
+    overwrote the first. They now go to `{out}/{dataset}/{run_id}` with a
+    `latest` symlink. Readers must handle both: the old folders on disk are
+    the only record of runs from October and November, and silently finding
+    nothing in them would read as "that run never happened".
+
+    `base` may also BE a run folder (`--dir .../20261130-142837_...`), which
+    is how you read a run that is no longer the latest.
+    """
+    if glob.glob(f"{base}/round_*.json"):
+        return base                        # --dir pointed at a run folder
+    inner = f"{base}/{dataset}"
+    if glob.glob(f"{inner}/round_*.json"):
+        return inner                       # pre-2026-11-30 layout
+    # `--label` adds a level: `{out}/{dataset}/{label}/{run_id}`. So look one
+    # deeper as well, newest last by name at whichever depth holds the rounds.
+    found = sorted(d for d in glob.glob(f"{inner}/*")
+                   if glob.glob(f"{d}/round_*.json"))
+    found += sorted(d for d in glob.glob(f"{inner}/*/*")
+                    if glob.glob(f"{d}/round_*.json"))
+    return found[-1] if found else inner   # inner: lets the caller report it
+
+
 def as_config(d: dict) -> RetrievalConfig:
     return RetrievalConfig(**{k: v for k, v in d.items() if k in FIELDS})
 
@@ -172,6 +207,121 @@ def round_configs(run_dir: str) -> list[tuple[int, dict]]:
     return out
 
 
+def replay(run_dir: str, threshold: float) -> dict:
+    """Re-decide the run under a floor the INCUMBENT also has to clear.
+
+    The engine applies `acceptance_threshold` to the ACCEPT/REJECT label and
+    to the no-accept counter, but updates the incumbent on
+    `overall_f1 > best_f1` -- no threshold (evolution.py, ELITISM-SOFT-ACCEPT).
+    So a round whose gain is smaller than this dataset's measured noise floor
+    becomes the baseline every later round is judged against, and the
+    counter that would have stopped a wandering run is reset by it.
+
+    Why this is a replay and not a fix: the decision is inline in a single
+    ~430-line `evolve()`, so there is no class attribute to swap and no
+    method to wrap. Forking the file is possible but it is the one file whose
+    edits most directly produce the result, and the claim "the engine is a
+    premise, not something we modified" is worth more than the fix. So the
+    loop keeps its trajectory and we recompute the verdict the floor implies,
+    which also MEASURES the hole instead of asserting it.
+
+    What this does NOT do: re-run the search. It re-decides the SAME
+    trajectory. Under a real floor-respecting run, a rejected round is also
+    REVERTED, so the next round would have proposed from a different config
+    and the trajectory would diverge. So `drift` answers "does the reported
+    best owe anything to sub-floor steps", not "where would the run have
+    ended up". The second question needs a re-run.
+
+    The scores are NDCG@30 (see legal_evolve.PRIMARY); the round files spell
+    the key "f1" because the engine does, and that name is read here and
+    nowhere else carried forward.
+
+    Round N was scored with the config in round_{N-1}.json (`round_configs`
+    says so), and each round file also carries the config it was scored with,
+    so the pairing needs no guessing.
+    """
+    rounds = []
+    for p in sorted(glob.glob(f"{run_dir}/round_*.json"),
+                    key=lambda x: int(x.split("_")[-1].split(".")[0])):
+        d = json.load(open(p, encoding="utf-8"))
+        rounds.append((d["round"], d["f1"],   # vendor key, our NDCG@30
+                       d.get("config_scored") or d["config"]))
+    if not rounds:
+        return {}
+
+    best, best_round, best_cfg = rounds[0][1], rounds[0][0], rounds[0][2]
+    soft, verdicts = [], []
+    for rid, score, cfg in rounds[1:]:
+        delta = score - best
+        if delta > threshold:
+            verdicts.append((rid, score, delta, "ACCEPT"))
+            best, best_round, best_cfg = score, rid, cfg
+        else:
+            # The engine would have taken this one as the new baseline
+            # whenever delta > 0. Here it does not.
+            verdicts.append((rid, score, delta,
+                             "SOFT (engine kept it)" if delta > 0 else "REJECT"))
+            if delta > 0:
+                soft.append((rid, delta))
+    return {"threshold": threshold, "rounds": verdicts,
+            "replay_best_round": best_round, "replay_best_score": best,
+            "replay_best_config": best_cfg, "soft_accepts": soft}
+
+
+def _cli_index():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", required=True)
+    ap.add_argument("--dir", default="evolution_sigma")
+    ap.add_argument("--label", default="", help="the label folder to index, "
+                                               "if the runs were labelled")
+    a = ap.parse_args()
+    from legal_evolve import write_index, _slug
+    base = f"{a.dir}/{a.dataset}" + (f"/{_slug(a.label)}" if a.label else "")
+    out = write_index(base)
+    print(out or f"no run folders under {base}")
+
+
+def _cli_replay():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", required=True)
+    ap.add_argument("--dir", default="evolution_postgate")
+    ap.add_argument("--threshold", default="auto",
+                    help="'auto' (default) uses this dataset's measured "
+                         "noise floor; a float pins it")
+    a = ap.parse_args()
+    import recipe_learning as RL
+    from legal_evolve import PRIMARY
+    if a.threshold == "auto":
+        thr, why = RL.noise_floor(a.dataset)
+    else:
+        thr, why = float(a.threshold), "set on the command line"
+    run_dir = resolve_run_dir(a.dir, a.dataset)
+    out = replay(run_dir, thr)
+    if not out:
+        print(f"no round files in {run_dir}")
+        return
+    print(f"{a.dataset}  threshold {thr:.5f} -- {why}")
+    for rid, score, delta, verdict in out["rounds"]:
+        print(f"  r{rid}  {PRIMARY}={score:.4f}  delta={delta:+.4f}  {verdict}")
+    engine = json.load(open(f"{run_dir}/evolution_final.json", encoding="utf-8"))
+    e_round, e_score = engine["best_round"], engine["best_f1"]  # vendor keys
+    r_round, r_score = out["replay_best_round"], out["replay_best_score"]
+    print(f"\nengine verdict: best = r{e_round}  {PRIMARY}={e_score:.4f}")
+    print(f"replay verdict: best = r{r_round}  {PRIMARY}={r_score:.4f}")
+    print(f"drift: {e_score - r_score:+.4f}  -- how much the engine's "
+          f"reported best owes to steps below the floor")
+    if out["soft_accepts"]:
+        print("sub-floor steps the engine carried forward as the incumbent:")
+        for rid, d in out["soft_accepts"]:
+            print(f"  r{rid}  delta={d:+.4f}  (floor {thr:.5f})")
+        print("the trajectory rode on these; the reported best may or may "
+              "not -- read `drift` for that, and re-run to answer where a "
+              "floor-respecting search would have gone")
+    else:
+        print("no sub-floor step was carried forward: the two verdicts agree "
+              "for this run, and the hole did not bite here")
+
+
 def _cli_select_on_val():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True)
@@ -182,7 +332,7 @@ def _cli_select_on_val():
                     help="write the winner to best_config_val.json")
     a = ap.parse_args()
 
-    run_dir = f"{a.dir}/{a.dataset}"
+    run_dir = resolve_run_dir(a.dir, a.dataset)
     # No split: this re-scores saved run files per fold, so it needs the
     # index and the qrels, never a filtered row list.
     index, labels = load_index(a.dataset)
@@ -317,7 +467,7 @@ def _cli_assemble_percat():
     overrides: dict[str, dict] = {}
     skipped: list[str] = []
     for cl in sorted(os.listdir(PERCAT)) if os.path.isdir(PERCAT) else []:
-        run_dir = f"{PERCAT}/{cl}/{a.dataset}"
+        run_dir = resolve_run_dir(f"{PERCAT}/{cl}", a.dataset)
         if not os.path.isdir(run_dir):
             continue
         cfg = pick(run_dir)
@@ -361,7 +511,8 @@ def _cli_assemble_percat():
 
 # ── one entry point ───────────────────────────────────────────────────────
 STAGES = {"trace": _cli_trace, "select": _cli_select_on_val,
-          "percat": _cli_assemble_percat}
+          "percat": _cli_assemble_percat, "replay": _cli_replay,
+          "index": _cli_index}
 
 
 def main() -> int:

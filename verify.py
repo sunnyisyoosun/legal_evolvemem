@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import glob
 import os
 import sys
 from dataclasses import replace
@@ -45,7 +46,7 @@ import recipe_learning as RL
 import legal_retriever as L
 import registry as REG
 import query_rewrite as QR
-from evaluate import CASE_DIR, weak_config, in_split
+from evaluate import CASE_DIR, labeled_qids, weak_config, in_split
 from legal_meta import LANG_OF
 from evolvemem import diagnosis as DIAG, evolution_cookbook as CB
 from evolvemem.multi_retriever import RetrievalConfig
@@ -136,6 +137,96 @@ def check_prompt(dataset: str) -> list[str]:
     if "first_found" in RL.ENUMS.get("fusion_mode", ()):
         fail("first_found is still a legal recipe value in recipe_learning.ENUMS")
 
+    # 4c. a REFUSED rule must not still be proposable
+    #
+    # `measure.py rules` writes the verdict and `legal_evolve` acts on it;
+    # nothing checked that the two agree. A rule measured and refused, whose
+    # lever is still in the action space, is a step-cap slot the loop spends
+    # on a move already shown not to clear this corpus's bar.
+    _ok_rules, _refused_rules = RL.admitted_rules(dataset)
+    if _refused_rules and not _ok_rules and "enable_query_rewrite" in fields:
+        fail("every measured rule is refused here, but enable_query_rewrite "
+             "is still proposable: " + "; ".join(n for n, _ in _refused_rules))
+
+    # 4c2. a DECLINED bundle must not be installed as a shim
+    #
+    # `measure.py bundles` writes the 2x2 and `admitted_bundles` now reads
+    # it. Before that nothing did, so on LeCaRD -- where the interaction CI
+    # includes zero -- the shim went up anyway and widened the step cap on
+    # the strength of a claim the measurement had refused. A round with a
+    # wider cap changes more fields at once, so the loss is attribution, not
+    # just a wasted slot.
+    #
+    # Unmeasured bundles are expected in the pool; only a DECLINED one is a
+    # fault here.
+    _ok_b, _declined_b = RL.admitted_bundles(dataset)
+    if _declined_b:
+        _names = {n for n, _ in _declined_b}
+        _up = [r.name for r in CB.RECIPE_POOLS.get("legal_retrieval") or []
+               if r.name in _names]
+        if _up:
+            fail(f"bundle(s) declined on this dataset are installed anyway: "
+                 f"{', '.join(_up)} -- the step cap would widen for an "
+                 f"interaction the measurement refused")
+
+    # 4d. a PARTIALLY generated rewrite cache must not look live
+    #
+    # The earlier check was `load_rewrites(dataset)` truthiness, which a cache
+    # holding 1650 of 5803 queries passes. On the 4153 it misses,
+    # `expand_query` hands back the untouched query, so `rewrite_on` measures
+    # the rule on 28% of the corpus and the mean it reports is diluted by the
+    # rest -- a verdict resting on an unmeasured default (R3). The two sides
+    # must agree: proposable iff covered.
+    _cov_n, _cov_tot, _cov = L.rewrite_coverage(
+        dataset, labeled_qids(dataset))
+    _live = "enable_query_rewrite" in fields
+    if _live and _cov < L.MIN_REWRITE_COVERAGE:
+        fail(f"enable_query_rewrite is proposable but the rewrite cache "
+             f"covers only {_cov_n}/{_cov_tot} = {_cov:.1%} of {dataset} "
+             f"(floor {L.MIN_REWRITE_COVERAGE:.0%})")
+    # Print the coverage and the liveness as two facts, with the CAUSE of
+    # inertness named. One arrow between them read as "100% coverage, so
+    # inert", which is the opposite of the reason: on the Chinese pair the
+    # cache is complete and the RULE was refused. Coverage and refusal are
+    # different verdicts and must not share a sentence.
+    _why = ("" if _live else
+            "; refused rule" if _cov >= L.MIN_REWRITE_COVERAGE
+            else "; under the coverage floor")
+    print(f"  {dataset:16s} rewrite coverage {_cov_n}/{_cov_tot} = {_cov:.1%} "
+          f"({'enough' if _cov >= L.MIN_REWRITE_COVERAGE else 'short'})  |  "
+          f"lever {'live' if _live else 'inert'}{_why}", flush=True)
+
+    # 4e. every proposable numeric field must be able to reach theta_0's own
+    #     value and the measured knee
+    #
+    # The vendor clamps int proposals to `INT_RANGES` and floats to
+    # `FLOAT_RANGES`, and those are LoCoMo-era ceilings: `semantic_top_k`
+    # (0, 40) against a measured knee of 100, and `keyword_top_k` (0, 20)
+    # against a theta_0 that RUNS at 100. A cap below the baseline means a
+    # proposal can only degrade the baseline it is trying to beat, and the
+    # clamp is silent -- the round records the applied value, so the log
+    # reads as if the LLM had chosen it. Four rounds of the 2026-11-27 run
+    # were REJECT verdicts on values nobody proposed.
+    #
+    # Two things are checked, and theta_0 is the one that makes this a wall
+    # rather than a preference: a range that cannot express the baseline is
+    # wrong whatever we believe about the optimum.
+    _KNEE = 100  # measured view depth, JOURNAL 47 (k in {30, 100, 200})
+    _w0 = weak_config()
+    for f in sorted(fields):
+        _rng = (DIAG.MemoryDiagnostics.INT_RANGES.get(f)
+                or DIAG.MemoryDiagnostics.FLOAT_RANGES.get(f))
+        if not _rng:
+            continue
+        _lo, _hi = _rng
+        _t0 = getattr(_w0, f, None)
+        if _t0 is not None and not (_lo <= _t0 <= _hi):
+            fail(f"{f}: range {_rng} cannot express theta_0's own value "
+                 f"{_t0} -- a proposal can only move away from the baseline")
+        if f in DIAG.MemoryDiagnostics.INT_RANGES and _hi < _KNEE:
+            fail(f"{f}: range {_rng} cannot reach the measured knee "
+                 f"{_KNEE} (JOURNAL 47)")
+
     # 5. no marker left unsubstituted, no LoCoMo residue
     for marker in (DP.ACTION_SPACE_MARKER, DP.PRIORITY_MARKER):
         if marker in prompt:
@@ -143,6 +234,33 @@ def check_prompt(dataset: str) -> list[str]:
     for word in ("locomo", "LoCoMo", "abstention", "answer_style"):
         if word in prompt:
             fail(f"LoCoMo residue in the prompt: {word!r}")
+
+    # 5c. no figure from the contaminated test fold may reach the prompt
+    #
+    # Section 8 scored the TEST fold (JOURNAL 46), and its numbers went into
+    # the card text. JOURNAL 751 names them: -9.0 pp, -2.4 pp, +15.65 pp.
+    # Two of those were still printed to the diagnosis LLM every round until
+    # 2026-12-01 -- `undo_structured_view` carried -9.0 and
+    # `undo_chapter_filter` carried -8.3 -- so every run before that date,
+    # including the sigma repeats, was made under a prompt that handed the
+    # model test-derived evidence.
+    #
+    # Limits of this check, stated because a denylist invites the wrong
+    # conclusion: it catches the magnitudes JOURNAL 751 names and nothing
+    # else. A number is not contaminated because of its value; it is
+    # contaminated because of where it came from, and the text does not carry
+    # its provenance. The durable fix is for every figure in a card to name
+    # its split, which this does not enforce.
+    for _bad in ("-9.0 pp", "-8.3 pp", "-2.4 pp", "+15.65", "15.65 pp"):
+        if _bad in prompt:
+            fail(f"prompt carries {_bad!r}, a test-fold figure (JOURNAL 46, "
+                 f"751): the diagnosis LLM is being handed evidence from the "
+                 f"fold reserved for the final measurement")
+
+    # (The metric label is checked in check_levers, against
+    #  DiagnosisReport.summary() itself: verify's `assemble` substitutes
+    #  placeholders for the report blocks, so the summary string is not in
+    #  the prompt it builds and a check here would test nothing.)
     # 6. the prompt is in the corpus language -- a CJK dataset whose prompt
     #    has no CJK means a variant silently fell back to English
     lang = LANG_OF[dataset]
@@ -255,6 +373,25 @@ def check_levers() -> list[str]:
             if sh.name not in table:
                 fail(f"bundle shim {sh.name} has no {lang} text; "
                      f"install_recipe_text would raise mid-run")
+    # Two admission paths, and they must not collapse back into one. A
+    # Bundle has no delta, so testing it with the effect gates would ask a
+    # question its type cannot answer -- that is the error the split fixed.
+    for fn in ("admit_rule", "admit_bundle"):
+        if not hasattr(RL, fn):
+            fail(f"recipe_learning.{fn} is missing: the two admission paths "
+                 f"have collapsed back into one")
+    # Self-test the interaction gate on constructed data: a broken bootstrap
+    # here would admit every bundle silently, and no dataset would show it.
+    if hasattr(RL, "admit_bundle"):
+        add_ok, _ = RL.admit_bundle([0.02] * 60, [0.01] * 60, [0.03] * 60)
+        syn_ok, _ = RL.admit_bundle([0.0] * 60, [0.0] * 60, [0.02] * 60)
+        if add_ok:
+            fail("admit_bundle admitted a perfectly ADDITIVE pair -- the "
+                 "interaction test is not testing an interaction")
+        if not syn_ok:
+            fail("admit_bundle refused a pair that only works together -- "
+                 "the gate would reject every real edge")
+
     # The cap seam is what makes an empty shim mean anything. Without it the
     # vendor charges a slot for a card that set nothing, which is strictly
     # worse than having no bundle at all.
@@ -305,6 +442,29 @@ def check_levers() -> list[str]:
         if l.status == "vacant":
             print(f"    vacant cell: {l.name} "
                   f"({l.input}, {l.scorer}, {l.combine})")
+
+
+    # The engine's two whole-config trapdoors must stay shut.
+    #
+    # `maturation_round` replaces ret_config entirely with
+    # `evolution.evolved_config()` at the round it names -- a LoCoMo bundle
+    # whose depths are 15/12/7 against our measured knee of 100, which turns
+    # on `enable_intent_planning` (one LLM call per query, the structure
+    # METHODOLOGY 2 is built on) and five `locomo_*` flags. The run's whole
+    # search state is discarded and one log line says so. We never pass it,
+    # so this asserts the vendor default: the failure mode is a bump that
+    # gives it a value, not a mistake of ours.
+    from evolvemem.evolution import EvolutionConfig as _EC, evolved_config as _ec
+    if _EC().maturation_round is not None:
+        fail(f"EvolutionConfig.maturation_round now defaults to "
+             f"{_EC().maturation_round!r}: a run would overwrite its own "
+             f"config with the engine's LoCoMo bundle at that round")
+    _canned = _ec()
+    if getattr(_canned, "enable_intent_planning", False) is not True:
+        print("    note: evolved_config no longer sets enable_intent_planning; "
+              "the maturation guard's rationale needs re-reading")
+    print(f"    trapdoors        maturation_round={_EC().maturation_round} "
+          f"(must be None)")
     return bad
 
 
@@ -341,7 +501,8 @@ def check_vectors(dataset: str) -> list[str]:
     # Everything that can change the query text, at once.
     cfg = replace(weak_config(), fusion_mode="rrf", semantic_top_k=100,
                   enable_entity_swap=True, entity_swap_semantic_k=15,
-                  enable_query_rewrite=bool(L.load_rewrites(dataset)))
+                  enable_query_rewrite=L.rewrite_coverage(
+                      dataset, labeled_qids(dataset))[0] > 0)
     asked: list[str] = []
     original = index.semantic_search
     try:
@@ -370,11 +531,242 @@ def check_vectors(dataset: str) -> list[str]:
     return bad
 
 
+def check_seams(dataset: str) -> list[str]:
+    """Checks that need the per-dataset seams installed. One dataset is enough.
+
+    `check_levers` runs before any dataset context exists, so there
+    `ACTION_FIELDS` is None (every field passes) and `INT_RANGES` is still
+    the vendor's. The first version of the seam self-test lived there and
+    failed for that reason -- the gate caught it, which is the argument for
+    having written the self-test at all.
+    """
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"seams: {msg}")
+
+    LE._install_diagnosis_context(
+        [{"category": c, "meta": {"qtype": f"class{c}"}} for c in (1, 2)],
+        dataset)
+
+    # 1. the metric label, on `DiagnosisReport.summary()` itself
+    #
+    # The engine writes "Overall F1" over a number that is our NDCG@30. In
+    # the prompt that is a false statement to the model doing the reasoning
+    # (F1 trades precision against recall over a SET; NDCG@30 scores the
+    # ORDER of a ranked list), and in the round record it is a trap for
+    # whoever reads `best_f1` out of the JSON later. The relabel is a
+    # class-attribute seam, which a vendor bump silently undoes.
+    _sum = DIAG.DiagnosisReport(
+        total_questions=10, overall_f1=0.4, zero_f1_count=1,
+        low_f1_count=2, category_f1={1: 0.4}).summary()
+    for _stale in ("Overall F1", "Zero-F1", "Low-F1", "Category F1"):
+        if _stale in _sum:
+            fail(f"DiagnosisReport.summary() still writes {_stale!r} over a "
+                 f"number that is {LE.PRIMARY}: the relabel seam is gone")
+    if f"Overall {LE.PRIMARY}" not in _sum:
+        fail(f"DiagnosisReport.summary() never names the metric ({LE.PRIMARY})")
+
+    # 2. the JSON repair, on constructed responses
+    #
+    # A diagnosis whose JSON does not parse costs the whole round -- 1 of 8
+    # calls in the 2026-11-27 run. The engine locates the object with a
+    # greedy `\{.*\}`, so prose containing a brace, or a worked example
+    # before the answer, makes the span unparseable even when a good object
+    # is inside it. What must hold is not "we tried to fix it" but: the
+    # string handed back parses, AND it still parses after the engine's own
+    # greedy regex has had it.
+    #
+    # The last two cases are the ones worth a gate: a reply with no object
+    # and a reply with an unclosed one must come back None, so the round
+    # records "unparseable". Repairing those would mean guessing what the
+    # model meant and building a round on the guess.
+    import re as _re
+    for _name, _raw, _want in (
+            ("prose around it",
+             'Think: the depth {so to speak} matters.\n```json\n'
+             '{"parameter_suggestions": {"semantic_top_k": 150}}\n```', True),
+            ("example before the answer",
+             '{"example": {"a": 1}}\nAnswer:\n'
+             '{"parameter_suggestions": {"fusion_mode": "rrf"}}', True),
+            ("trailing commas",
+             '{"parameter_suggestions": {"semantic_top_k": 150,},}', True),
+            ("brace inside a string",
+             '{"priority_actions": ["use {rrf} here"]}', True),
+            ("no object at all", "I cannot propose anything.", False),
+            ("unclosed object", '{"parameter_suggestions": {"x": 1', False)):
+        _got = LE._extract_json(_raw)
+        if _want and _got is None:
+            fail(f"JSON repair: {_name!r} should have yielded an object")
+        elif not _want and _got is not None:
+            fail(f"JSON repair: {_name!r} must stay unparseable, got {_got!r} "
+                 f"-- a round built on a guess is worse than a round that "
+                 f"records it tested nothing")
+        elif _got is not None:
+            _m = _re.search(r"\{.*\}", _got, _re.DOTALL)
+            try:
+                json.loads(_m.group())
+            except Exception:
+                fail(f"JSON repair: {_name!r} parses but not after the "
+                     f"engine's greedy regex, which is the parse that runs")
+    print("    json repair      6 response shapes, 4 repaired, 2 left honest")
+
+    # The proposal seam, on constructed data. `can_change` and the
+    # per-category block refuse for several different reasons and record
+    # none of them, so legal_evolve classifies them after the vendor call.
+    # That classification is exactly the kind of thing that rots silently:
+    # if the vendor reorders `_impact_tier`, or a reason stops being
+    # reachable, nothing downstream complains -- the log just goes quiet and
+    # every refusal looks like "the LLM proposed nothing", which is the
+    # state this was built to end.
+    #
+    # Five reasons must come out DISTINCT, and the two that were wrong when
+    # first written are the point of the test: an illegal enum value read as
+    # "no budget" (which tells the LLM to re-propose the same illegal
+    # value), and a misspelled field read as "measured inert" (a false
+    # statement about a name that is not a field at all).
+    class _Rep:
+        invoked_recipe = None
+        parameter_suggestions = {
+            "semantic_top_k": 150,            # APPLIED (range seam: 0..200)
+            "weight_semantic": 0.4,           # APPLIED
+            "fusion_mode": "first_found",     # badvalue: we removed it
+            "semantic_topk": 50,              # unknown: not a field
+            "enable_intent_planning": True,   # dead: exists, not proposable
+            "structured_top_k": 80,           # cap: budget already full
+        }
+
+    _cur = {"semantic_top_k": 0, "weight_semantic": 1.0, "structured_top_k": 0,
+            "fusion_mode": "keyword_only", "enable_intent_planning": False}
+
+    class _Eng:
+        _install_bundle_cap_seam = LE.LegalEvolutionEngine._install_bundle_cap_seam
+
+        def __init__(self):
+            self.diagnostics = DIAG.MemoryDiagnostics()
+
+    LE._reset_clamps()
+    _e = _Eng()
+    _e._install_bundle_cap_seam()
+    _out = _e.diagnostics.suggest_config_update(
+        _Rep(), _cur, benchmark="legal_retrieval", max_changes=2)
+    _applied = {k for k, v in _out.items() if _cur.get(k) != v}
+    if _applied != {"semantic_top_k", "weight_semantic"}:
+        fail(f"proposal seam: expected semantic_top_k and weight_semantic to "
+             f"be applied, got {sorted(_applied)} -- a 150 that did not land "
+             f"means the INT_RANGES seam is not installed on this path")
+    _lines = LE.refusal_report()
+    for _field, _why, _must_say in (
+            ("structured_top_k", "cap", "budget"),
+            ("enable_intent_planning", "action space", "action space"),
+            ("fusion_mode", "illegal enum value", "Allowed"),
+            ("semantic_topk", "misspelled field", "no such field")):
+        _hit = [l for l in _lines.splitlines() if f"`{_field}`" in l]
+        if not _hit:
+            fail(f"proposal seam: {_field} was refused ({_why}) but no reason "
+                 f"was recorded -- refusals are invisible again")
+        elif _must_say not in _hit[0]:
+            fail(f"proposal seam: {_field} was refused as {_why} but the line "
+                 f"does not say so ({_hit[0][:80]!r})")
+    if len(_lines.splitlines()) != 4:
+        fail(f"proposal seam: expected 4 distinct refusal reasons, got "
+             f"{len(_lines.splitlines())}")
+
+    # The per-category block refuses as a UNIT when the cap is full, which
+    # is a reason the top level does not have and which hides every category
+    # proposal at once. METHODOLOGY 6 calls per-category a requirement, so
+    # this path will carry real work.
+    LE._reset_clamps()
+    class _RepCat:
+        invoked_recipe = None
+        parameter_suggestions = {
+            "semantic_top_k": 150, "weight_semantic": 0.4,
+            "per_category_overrides": {"c1": {"weight_structured": 0.3}},
+        }
+    _e.diagnostics.suggest_config_update(
+        _RepCat(), _cur, benchmark="legal_retrieval", max_changes=2)
+    _cat = LE.refusal_report()
+    if "per_category_overrides" not in _cat:
+        fail("per-category block was dropped by the step cap with no record: "
+             "every category proposal disappears together and silently")
+    LE._reset_clamps()
+    print(f"    proposal seam    applied={len(_applied)} "
+          f"refused=4 with distinct reasons, per-category block accounted")
+
+    return bad
+
+
+def check_main_wiring() -> list[str]:
+    """Run `main()` for one round against a dead endpoint. The gate had no
+    check that the program starts.
+
+    On 2026-11-30 a cleanup deleted `_run_dir`, `_write_run_config` and
+    `_seed_overrides` -- three functions `main()` calls and nothing else
+    does. `--only seams` passed, so the gate said the code was sound, and
+    two sigma repeats died with `NameError: _run_dir`. Every other check in
+    this file assembles pieces; none of them starts the program.
+
+    The endpoint is unreachable on purpose: the diagnosis call fails, the
+    round records that it tested nothing, and the run still has to produce a
+    folder, a config.yaml and a round file. Those three artifacts are
+    exactly what the missing functions produced, so their absence is the
+    failure this catches. No LLM, no API key, and the output goes to a
+    temporary directory that is removed afterwards.
+    """
+    import subprocess, tempfile, shutil
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"main(): {msg}")
+
+    out = tempfile.mkdtemp(prefix="verify_main_")
+    try:
+        env = dict(os.environ, OPENAI_API_KEY="unused")
+        r = subprocess.run(
+            [sys.executable, "legal_evolve.py",
+             "--dataset", "LeCaRD", "--split", "train", "--rounds", "1",
+             "--recipes", "bundles", "--max-queries", "20",
+             "--label", "gate smoke", "--out", out,
+             "--base-url", "http://127.0.0.1:1", "--model", "none"],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            capture_output=True, text=True, timeout=900, env=env)
+        tail = (r.stdout + r.stderr)[-600:]
+        for marker in ("Traceback", "NameError", "AttributeError", "TypeError"):
+            if marker in r.stdout + r.stderr:
+                fail(f"{marker} while starting a run:\n      ...{tail}")
+                return bad
+        runs_ = glob.glob(f"{out}/LeCaRD/*/*/config.yaml")
+        if not runs_:
+            fail(f"no run folder with a config.yaml under {out} -- the "
+                 f"wiring main() needs is missing:\n      ...{tail}")
+            return bad
+        import yaml as _y
+        with open(runs_[0], encoding="utf-8") as f:
+            doc = _y.safe_load(f) or {}
+        for section in ("run", "data", "loop", "decision_rule", "llm",
+                        "action_space", "theta_0"):
+            if section not in doc:
+                fail(f"config.yaml has no {section!r} section: the run folder "
+                     f"cannot say what produced it")
+        if not (doc.get("action_space") or {}).get("proposable"):
+            fail("config.yaml records no proposable fields")
+        if not glob.glob(f"{os.path.dirname(runs_[0])}/round_*.json"):
+            fail("the run wrote no round file")
+        print(f"    main() wiring    1 round on a dead endpoint, "
+              f"config.yaml with {len(doc)} sections")
+    except subprocess.TimeoutExpired:
+        fail("a one-round run did not finish in 900s")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return bad
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
-    ap.add_argument("--only", choices=["prompt", "vectors", "levers"],
-                    help="run one check instead of all three")
+    ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
+                                      "main"],
+                    help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
 
@@ -382,6 +774,10 @@ def main() -> int:
     print("verify: assembling the real prompt and the real retrieval path")
     if a.only in (None, "levers"):
         bad += check_levers()
+    if a.only in (None, "seams"):
+        bad += check_seams(targets[0])
+    if a.only in (None, "main"):
+        bad += check_main_wiring()
     for ds in targets:
         if a.only in (None, "prompt"):
             bad += check_prompt(ds)

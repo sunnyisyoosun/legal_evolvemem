@@ -1,0 +1,9 @@
+{
+ "dataset": "LeCaRDv2",
+ "split": "train",
+ "acceptance_threshold": 0.0023,
+ "acceptance_source": "median CI95 half-width over 12 config pairs on LeCaRDv2 train (n=576, measure.py (floor))",
+ "update_rule": "elitist",
+ "tau_rev": 0.01,
+ "tau_rev_source": "the CLI default at run time (2026-11-27); unused under elitist"
+}
