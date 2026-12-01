@@ -110,6 +110,39 @@ $V runs.py select --dataset LeCaRDv2 --dir evolution_official --write  # val 기
 GPU·포트를 건드리지 않는다. 키는 실행 시 `/home/yoosun/evolve/config.py`에서 읽고 **출력하지
 않는다**. `--recipes`는 `hand|learned|both|none|bundles` 중 하나다(§3의 2×2가 쓰는 축).
 
+## 재랭킹 (2026-12-01)
+
+융합과 **별개의 후처리 층**이다. view가 아니다 — 후보를 만들지 않고 순서만
+바꾼다.
+
+```
+view 4개 -> 융합(RRF) -> recency -> [재랭킹] -> top_n 자르기
+```
+
+RRF가 이 일을 못 하는 이유는 가중치가 `1/(60+rank)`라는 것이다: 네 view 모두
+500위인 문서(0.0071)는 어느 한 view에서 1위인 문서(0.0164)를 못 이긴다. 깊은
+정답을 끌어올릴 수 없다.
+
+- 점수는 `cache/rerank/<dataset>.json`에서 읽는다. `(질의, 문서)` 쌍에만
+  의존하고 **설정과 무관**하므로 한 번 뽑으면 모든 `rerank_top_k`가 공짜다
+- **엔진은 모델을 로드하지 않는다.** `evolve_legal`에 `torch` 의존이 없고,
+  두 프로젝트의 결합은 JSON 파일 하나다. 모델은 `/home/yoosun/legal`의
+  `train_bert_aux.py` 등이 학습한다
+- `enable_rerank`·`rerank_top_k` 기본값이 꺼짐이고 **캐시가 없으면 즉시
+  inert**다
+
+## 캐시의 provenance
+
+캐시마다 두 파일이 옆에 있다:
+
+| | 내용 |
+|---|---|
+| `<ds>.stamp` | 한 줄 식별 문자열. `measure.py`가 `startswith`로 검사한다 |
+| `<ds>.meta.json` | 나머지 조건 — 모델, temperature, 길이 분포, 빈 값 수, 그리고 재랭킹은 체크포인트 지문·학습 분포·선택 기준 |
+
+캐시 본문은 `.gitignore` 대상이고 **provenance는 아니다**: 본문은 재생성
+가능하지만 "어느 체크포인트에서 나왔나"는 그 파일이 유일한 기록이다.
+
 ## 평가 규약
 
 - **NDCG@30**을 `multilingual_bm25_recall.compute_query_metrics`에서 **그대로 import**한다
