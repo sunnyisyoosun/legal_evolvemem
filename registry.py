@@ -215,7 +215,7 @@ NON_LEVER_FIELDS: dict[str, str] = {
         "comparing run files, not by scoring."),
     "enable_chapter_filter": (
         "A candidate-set filter applied before scoring, not a view. Measured "
-        "harmful (-8.3 pp); the default was already False, which JOURNAL 48 "
+        "harmful; the default was already False, which JOURNAL 48 "
         "misread as a finding (R3)."),
     "mmr_diversity_weight": (
         "Post-fusion diversity rerank. Operates on the fused ranking, so it "

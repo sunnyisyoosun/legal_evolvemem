@@ -1,0 +1,80 @@
+run:
+  started: '2026-11-30 14:42:50'
+  folder: evolution_postgate/LeCaRD/20261130_14:42
+  git_commit: ffe2d9b
+  metric: NDCG@30
+data:
+  dataset: LeCaRD
+  split: train
+  queries: 79
+  use_pool: false
+  emb_tag: m3
+  legal_class: null
+loop:
+  rounds: 7
+  step_cap: 2
+  recipes: bundles
+  seed: 0
+  update_rule: elitist
+decision_rule:
+  acceptance_threshold: 0.01033
+  acceptance_source: median CI95 half-width over 11 config pairs on LeCaRD train (n=79,
+    measure.py (floor))
+  tau_rev: 0.01033
+  tau_rev_source: median CI95 half-width over 11 config pairs on LeCaRD train (n=79,
+    measure.py (floor))
+  known_gap: 'ELITISM-SOFT-ACCEPT: the engine updates the incumbent on delta > 0,
+    without the threshold. Use `runs.py replay` on this folder.'
+llm:
+  model: openai/gpt-oss-120b
+  base_url: https://openrouter.ai/api/v1
+  min_completion_tokens: 8192
+action_space:
+  proposable:
+  - enable_chapter_filter
+  - enable_entity_swap
+  - entity_swap_keyword_k
+  - fusion_mode
+  - keyword_top_k
+  - mmr_diversity_weight
+  - per_category_overrides
+  - semantic_top_k
+  - structured_top_k
+  - weight_keyword
+  - weight_semantic
+  - weight_structured
+  count: 12
+  of_total_fields: 46
+  int_ranges:
+    entity_swap_keyword_k:
+    - 0
+    - 200
+    keyword_top_k:
+    - 0
+    - 200
+    semantic_top_k:
+    - 0
+    - 200
+    structured_top_k:
+    - 0
+    - 200
+rule:
+  admitted: []
+  refused:
+  - name: strip_normalize
+    why: ci,size (delta -0.0055, CI95 [-0.01881, 0.00797])
+  rewrite_coverage: 107/107 = 100.0%
+per_category_seed: null
+theta_0:
+  enable_chapter_filter: false
+  enable_entity_swap: false
+  entity_swap_keyword_k: 100
+  fusion_mode: keyword_only
+  keyword_top_k: 100
+  mmr_diversity_weight: 0.0
+  per_category_overrides: {}
+  semantic_top_k: 0
+  structured_top_k: 0
+  weight_keyword: 1.0
+  weight_semantic: 1.0
+  weight_structured: 0.5

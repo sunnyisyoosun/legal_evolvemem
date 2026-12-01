@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import argparse
 import logging
-import json, os, sys, time
+import glob, json, os, sys, time
+from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import legal_retriever as L               # patches analyze_query on import
@@ -108,6 +109,47 @@ class LegalEvolutionEngine(EvolutionEngine):
         super().__init__(*a, **kw)
         self.index = index
         self._install_bundle_cap_seam()
+        self._install_history_seam()
+
+    def _install_history_seam(self) -> None:
+        """Make `attempt_history`'s delta the quantity the rule actually used.
+
+        The engine records `delta = overall_f1 - best_f1` for every round,
+        including under `--update-rule paper`, where the accept decision is
+        `(prev_f1 - overall_f1) <= tau_rev` -- a drop against the PREVIOUS
+        round, not a gain against the best. So in paper mode the history the
+        LLM reads reports a different quantity from the one that decided the
+        round it is reading about. A round kept because it barely dropped
+        from the previous one can appear in the history as `delta=-0.0400`,
+        and the LLM's reasonable conclusion ("that move failed badly") is
+        about a number the rule never consulted.
+
+        `attempt_history` reaches the model only when `elitist` is set, and
+        paper mode branches INSIDE the elitist block, so this is live
+        whenever that rule is chosen -- not a dormant path.
+
+        Under the default `elitist` rule the recorded delta is already the
+        deciding quantity, so this seam does nothing and says nothing.
+        """
+        inner = self.diagnostics.diagnose
+
+        def wrapper(*a, attempt_history=None, **kw):
+            if (attempt_history
+                    and getattr(self.config, "update_rule", "") == "paper"):
+                prev = None
+                for entry in attempt_history:
+                    after = entry.get("f1_after")
+                    if prev is not None and after is not None:
+                        # The deciding quantity, with the engine's own number
+                        # kept beside it rather than overwritten: the round
+                        # record and this history must stay reconcilable.
+                        entry["delta_vs_best"] = entry.get("delta")
+                        entry["delta"] = after - prev
+                        entry["delta_is"] = "drop from the previous round (tau_rev rule)"
+                    prev = after if after is not None else prev
+            return inner(*a, attempt_history=attempt_history, **kw)
+
+        self.diagnostics.diagnose = wrapper
 
     def _install_bundle_cap_seam(self) -> None:
         """A Bundle widens this round's step cap instead of spending a slot.
@@ -124,6 +166,11 @@ class LegalEvolutionEngine(EvolutionEngine):
         original cap, which is what stops an invoked bundle from becoming a
         free-for-all round that no later diagnosis can attribute.
 
+        The same hook also records what the vendor's range clamp did to the
+        LLM's numbers, because this is the one place where the raw proposal
+        (`report.parameter_suggestions`) and the applied value are both in
+        hand -- see `_record_clamps`.
+
         Wrapping the bound method on our own diagnostics object rather than
         editing `evolvemem.diagnosis`: same seam policy as the rest of this
         module (METHODOLOGY 2 "seam"). `invoked_recipe` is cleared only for
@@ -135,24 +182,32 @@ class LegalEvolutionEngine(EvolutionEngine):
 
         def wrapper(report, current_config, benchmark="locomo",
                     max_changes=None):
+            unreachable = _record_clamps(report, current_config)
             name = getattr(report, "invoked_recipe", None)
             bundle = REG.bundle_by_name(name)
-            if bundle is None:
-                return inner(report, current_config, benchmark=benchmark,
-                             max_changes=max_changes)
-            proposed = set(report.parameter_suggestions or {})
-            free = proposed & set(bundle.fields)
-            widened = (None if max_changes is None
-                       else max_changes + len(free))
-            print(f"  bundle {name}: cap {max_changes} -> {widened} "
-                  f"(free: {', '.join(sorted(free)) or 'none proposed'})",
-                  flush=True)
+            cap = max_changes
+            if bundle is not None:
+                proposed = set(report.parameter_suggestions or {})
+                free = proposed & set(bundle.fields)
+                cap = None if max_changes is None else max_changes + len(free)
+                print(f"  bundle {name}: cap {max_changes} -> {cap} "
+                      f"(free: {', '.join(sorted(free)) or 'none proposed'})",
+                      flush=True)
             try:
-                report.invoked_recipe = None   # no slot for a card that sets nothing
-                return inner(report, current_config, benchmark=benchmark,
-                             max_changes=widened)
+                if bundle is not None:
+                    report.invoked_recipe = None  # no slot for a card that sets nothing
+                out = inner(report, current_config, benchmark=benchmark,
+                            max_changes=cap)
             finally:
-                report.invoked_recipe = name   # keep it in the round history
+                if bundle is not None:
+                    report.invoked_recipe = name  # keep it in the round history
+            # AFTER the vendor call, because which proposals the step cap
+            # dropped depends on the vendor's own impact ordering. Predicting
+            # it here would mean reimplementing `_impact_tier` and drifting
+            # from it silently -- the very fault being fixed.
+            _record_refusals(report, current_config, out, cap, unreachable)
+            _record_category_fates(report, current_config, out, cap)
+            return out
 
         self.diagnostics.suggest_config_update = wrapper
 
@@ -387,6 +442,11 @@ def _cat_key(key: str):
 _CAT_NAMES: dict = {}
 
 
+# "measured" (the seam above) or "engine" (the vendor's LoCoMo caps, as a
+# control arm). Set from --int-ranges before the context is installed.
+INT_RANGE_MODE = "measured"
+
+
 def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
     """Tell the diagnosis LLM what our categories actually are.
 
@@ -444,6 +504,91 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
     DIAG.MemoryDiagnostics.ENUM_VALUES = {
         **_EV, "fusion_mode": set(_EV["fusion_mode"]) - {"first_found"},
     }
+    # Every "F1" in the engine's own summary is our NDCG@30.
+    #
+    # `DiagnosisReport.summary()` writes "Overall F1", "Zero-F1", "Low-F1"
+    # and "Category F1", and that string goes into TWO places: the prompt the
+    # diagnosis LLM reads, and `diagnosis_summary` in the round record. The
+    # number is right -- `overall_f1` averages what our adapter's `score()`
+    # returned, which is NDCG@30 (the run log's "Round 0: F1=0.3885" and an
+    # independent NDCG@30 re-score of the same config agree to four places).
+    # The NAME is a LoCoMo leftover, and it is not cosmetic in either place.
+    #
+    # In the prompt it is a false statement to the model doing the reasoning:
+    # F1 balances precision against recall over a SET, NDCG@30 scores the
+    # ORDER of a ranked list, and advice that makes sense for one can be
+    # wrong for the other ("raise recall, F1 will follow" is not how a
+    # ranking metric moves). In the record it is a trap for whoever reads
+    # `best_f1` out of the JSON a month from now.
+    #
+    # Relabelled by wrapping the bound method on the class -- same seam
+    # policy as ENUM_VALUES and INT_RANGES, no vendor edit. The label is
+    # built from PRIMARY rather than typed, so it cannot drift from the
+    # metric actually being scored.
+    _summary = DIAG.DiagnosisReport.summary
+    _RELABEL = (("Overall F1:", f"Overall {PRIMARY}:"),
+                ("Zero-F1:", f"Zero-{PRIMARY}:"),
+                ("Low-F1 (", f"Low-{PRIMARY} ("),
+                ("Category F1:", f"Category {PRIMARY}:"))
+
+    def _summary_in_our_metric(self) -> str:
+        out = _summary(self)
+        for old, new in _RELABEL:
+            out = out.replace(old, new)
+        return out
+
+    DIAG.DiagnosisReport.summary = _summary_in_our_metric
+    # And the INTEGER ranges, for the same reason one layer down: the enum
+    # override says which VALUES of a str field are legal, this says which
+    # values of an int field are reachable at all.
+    #
+    # The vendor's are LoCoMo-era ceilings and every one of them sits BELOW
+    # the region we measured. `semantic_top_k` was capped at 40 while the
+    # measured knee is 100 (JOURNAL 47), and `keyword_top_k` at 20 while
+    # theta_0 itself runs at 100 -- a cap below the baseline, so a proposal
+    # could only degrade the baseline it was trying to beat.
+    #
+    # This was not a dormant defect. In the 2026-11-27 LeCaRDv2 run the
+    # diagnosis LLM asked for `semantic_top_k` 200, 200, 150 and 80 across
+    # four rounds and was handed 40 every time; `keyword_top_k` 200 and 150
+    # became 20, which is why round 2 scored 0.3210 against theta_0's 0.3885.
+    # Four REJECT verdicts were verdicts on values nobody proposed -- R3 in
+    # its largest form, and every loop run before this one (16 of them, plus
+    # the five sigma_run repeats) was inside the same box.
+    #
+    # The new ceiling is 200, not unbounded: k in {30, 100, 200} is what we
+    # measured, so 200 is the edge of the evidence rather than an
+    # extrapolation. Letting the LLM reach it matters even where the answer
+    # is "no" -- `keyword_top_k` above 100 is inert under RRF's 1/(60+rank)
+    # discount (JOURNAL 42), and a loop that cannot propose 150 cannot
+    # discover that inertness, it can only be prevented from trying.
+    # `--int-ranges engine` keeps the vendor's caps instead, which is the
+    # ONLY way to measure what this seam is worth. The 11-22 runs and the
+    # 11-30 runs differ in the ranges AND in four other things that reach
+    # the prompt (the refused rule dropping a field, the clamp and refusal
+    # blocks, the JSON repair), so the +0.0090 -> +0.0182 gap between them
+    # cannot be attributed here. Reproducing the old ceiling as a CHOICE,
+    # with everything else held at today's code, is what isolates it.
+    #
+    # The gate refuses this range (verify.py 4e: it cannot express theta_0's
+    # own keyword_top_k). That is correct and is the point -- so the run
+    # says so out loud and records it, or a control arm becomes
+    # indistinguishable from a broken run six weeks from now.
+    if INT_RANGE_MODE == "engine":
+        print("!! --int-ranges engine: keeping the vendor's LoCoMo caps "
+              "(semantic 40, keyword 20, structured 15, swap 20). The "
+              "measured knee is 100 and theta_0 runs keyword_top_k at 100, "
+              "so this range cannot express the baseline. CONTROL ARM ONLY.",
+              flush=True)
+    else:
+        _VIEW_DEPTH = (0, 200)
+        DIAG.MemoryDiagnostics.INT_RANGES = {
+            **DIAG.MemoryDiagnostics.INT_RANGES,
+            "semantic_top_k": _VIEW_DEPTH,
+            "keyword_top_k": _VIEW_DEPTH,
+            "structured_top_k": _VIEW_DEPTH,
+            "entity_swap_keyword_k": _VIEW_DEPTH,
+        }
     # Restrict the action space to the fields MEASURED to change the ranking
     # in this pipeline (recipe_learning.EFFECTIVE_FIELDS: 12 of 45; see that
     # module for the probe). Before this, 37% of the field changes the loop
@@ -573,6 +718,16 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
         notes = state_notes()
         if notes:
             body += "\n\n" + notes
+        # Last round's clamps, then cleared. This block exists so the LLM is
+        # not left re-proposing a number the action space cannot express --
+        # which is what happened for three rounds straight on 2026-11-27.
+        clamps = clamp_report()
+        if clamps:
+            body += "\n\n" + _DP.t("clamp.heading") + "\n" + clamps
+        refused = refusal_report()
+        if refused:
+            body += "\n\n" + _DP.t("refuse.heading") + "\n" + refused
+        _reset_clamps()
         return body
     DIAG.set_extra_context(_block)
     # Lets the diagnosis layer name WHY a round has no proposal instead of
@@ -603,6 +758,561 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
 # Measured in the retrieve seam rather than inferred from the config, because
 # the question is not "is the flag set" but "did anything happen".
 _LEVER_STATS: dict[str, list[int]] = {}      # name -> [acted, on]
+
+
+# What happened to each thing the LLM proposed this round.
+#
+# The vendor applies a proposal, or silently does not. `suggest_config_update`
+# clamps ints to `INT_RANGES` and floats to `FLOAT_RANGES` and records only
+# the APPLIED value, and `can_change` refuses for four different reasons
+# without recording any of them -- so a round reads as if the LLM had chosen
+# the clamped number, or had proposed nothing at all.
+#
+# Both cost real rounds. In the 2026-11-27 LeCaRDv2 run the diagnosis asked
+# for `semantic_top_k` 200, 200, 150 and 80 over four rounds and was handed
+# 40 every time; the log -- and my own reading of it -- said the LLM kept
+# choosing 40. Four REJECT verdicts were verdicts on values nobody proposed.
+#
+# The ranges are fixed now (the `INT_RANGES` seam in setup), but a
+# substitution that cannot be seen is a defect independent of where the
+# ceiling sits, so it is recorded rather than assumed away. Everything here
+# is written for the NEXT round's prompt as much as for the log: a model that
+# is never told its number was unreachable re-proposes it, which is what
+# happened for three rounds straight.
+_CLAMPS: list[str] = []
+_REFUSALS: list[str] = []
+
+
+def _range_of(key):
+    """(lo, hi, cast) for a numeric field, or None where no range applies."""
+    D = DIAG.MemoryDiagnostics
+    if key in D.INT_RANGES:
+        return (*D.INT_RANGES[key], int)
+    if key in D.FLOAT_RANGES:
+        return (*D.FLOAT_RANGES[key], float)
+    return None
+
+
+def _clamped_value(key, val):
+    """`val` after the vendor's range clamp, or `val` where none applies."""
+    rng = _range_of(key)
+    if rng is None or val is None:
+        return val
+    lo, hi, cast = rng
+    try:
+        return max(lo, min(cast(val), hi))
+    except (TypeError, ValueError):
+        return val
+
+
+def _RLF_FIELDS() -> frozenset[str]:
+    """Every name `RetrievalConfig` actually has (45), cached.
+
+    The authority is `recipe_learning._FIELD_TYPE`, which is also what the
+    action-space probe counts, so "exists" and "is proposable" cannot drift
+    apart into two different lists.
+    """
+    global _FIELDS_CACHE
+    if _FIELDS_CACHE is None:
+        import recipe_learning as _RL
+        _FIELDS_CACHE = frozenset(_RL._FIELD_TYPE)
+    return _FIELDS_CACHE
+
+
+_FIELDS_CACHE: frozenset[str] | None = None
+
+
+def _refusal_kind(key, val, current, cap):
+    """Why this unapplied proposal did not land. Five reasons, in precedence.
+
+    One cascade, used for top-level fields and for the fields inside a
+    per-category block -- it was written twice and the two copies had to
+    agree about an order that is not obvious:
+
+    - existence BEFORE membership, because `dead` ("measured not to change
+      the ranking") is a false statement about a name that is not a field at
+      all: a typo would be told its field had been measured.
+    - a value equal to the one in force is reported as such even when the
+      cap had also run out, because that proposal could not have changed
+      anything either way and "no budget" would invite a re-proposal.
+    - an out-of-set enum before the cap, because the vendor drops it with
+      `valid = False`, which looks exactly like a cap drop from out here.
+      Reporting it as "no budget" would be wrong twice: the budget was not
+      the reason, and the advice it implies sends the LLM back with the same
+      illegal value. `first_found` is the live case -- we removed it from
+      the set on purpose.
+    """
+    D = DIAG.MemoryDiagnostics
+    if key not in _RLF_FIELDS():
+        return "unknown", {}
+    if not DIAG._in_action_space(key):
+        return "dead", {}
+    if _clamped_value(key, val) == current:
+        return "nochange", {}
+    if key in D.ENUM_VALUES and val not in D.ENUM_VALUES[key]:
+        return "badvalue", {
+            "allowed": ", ".join(sorted(map(str, D.ENUM_VALUES[key])))}
+    return "cap", {"cap": cap}
+
+
+def _note(bucket, kind, field, asked, extra, tail=""):
+    """One refusal/clamp, into the prompt block and the log."""
+    import diagnosis_prompts as _DP
+    bucket.append(_DP.t(f"{'clamp' if bucket is _CLAMPS else 'refuse'}.{kind}")
+                  .format(field=field, asked=asked, **extra))
+    print(f"  {'clamp' if bucket is _CLAMPS else 'refused'} {field}={asked}: "
+          f"{kind}{tail}", flush=True)
+
+
+def _record_clamps(report, current_config) -> set[str]:
+    """Note every proposal the range clamp altered, before it is applied.
+
+    Returns the fields whose clamp collapsed onto the current value, so
+    `_record_refusals` does not report the same field twice under a vaguer
+    reason. That collapse is the case that disappears without this: the
+    vendor drops it as "no change", which is not the LLM proposing nothing
+    but the LLM proposing something the action space cannot express.
+    """
+    collapsed: set[str] = set()
+    for key, val in (getattr(report, "parameter_suggestions", None) or {}).items():
+        rng = _range_of(key)
+        if rng is None or val is None:
+            continue
+        lo, hi, cast = rng
+        try:
+            asked = cast(val)
+        except (TypeError, ValueError):
+            continue
+        applied = max(lo, min(asked, hi))
+        if applied == asked:
+            continue
+        cur = (current_config or {}).get(key)
+        kind = "unreachable" if applied == cur else "clamped"
+        if kind == "unreachable":
+            collapsed.add(key)
+        _note(_CLAMPS, kind, key, asked,
+              {"applied": applied, "lo": lo, "hi": hi},
+              f" -> {applied} (range {lo}..{hi})"
+              + (" == current, change dropped"
+                 if kind == "unreachable" else ""))
+    return collapsed
+
+
+def _record_refusals(report, current_config, new_config, cap,
+                     already_reported: set[str]) -> None:
+    """Name WHY each unapplied top-level proposal was refused.
+
+    Called AFTER the vendor call, because which proposals the step cap
+    dropped depends on the vendor's own impact ordering. Predicting it here
+    would mean reimplementing `_impact_tier` and drifting from it silently --
+    the very fault being fixed.
+
+    The step-cap case is the one that can corrupt an experiment rather than
+    just a reading. Proposals are filled in `_impact_tier` order and the
+    remainder is dropped with no record, so a 2-slot round that proposed
+    three fields loses one invisibly. The planned `{bundles, none} x
+    {step_cap}` 2x2 compares an arm whose cap the bundle widens against one
+    pinned at 2 -- if only the pinned arm silently loses proposals, that
+    loss is read as the bundle's contribution.
+    """
+    for key, val in (getattr(report, "parameter_suggestions", None) or {}).items():
+        if key in already_reported or key in ("per_category_overrides",
+                                              "per_category_proposals"):
+            continue
+        if (new_config or {}).get(key) != (current_config or {}).get(key):
+            continue                      # it was applied; nothing to explain
+        kind, extra = _refusal_kind(key, val, (current_config or {}).get(key), cap)
+        _note(_REFUSALS, kind, key, val, extra,
+              f" (cap {cap})" if kind == "cap" else "")
+
+
+def _record_category_fates(report, current_config, new_config, cap) -> None:
+    """Same accounting for `per_category_overrides`, which had none.
+
+    METHODOLOGY 6 calls per-category settings a REQUIREMENT, not a finding --
+    real case retrieval is entered by offence type and the categories differ
+    per dataset. So this path will be used, and it was the one path with no
+    instrumentation: `_record_refusals` skips the `per_category_*` keys.
+
+    It also refuses in a way the top level does not: the WHOLE block is
+    skipped when the step cap is already full, so every category proposal
+    disappears together for one reason.
+    """
+    import diagnosis_prompts as _DP
+    sug = getattr(report, "parameter_suggestions", None) or {}
+    incoming = (sug.get("per_category_overrides")
+                or sug.get("per_category_proposals") or {})
+    if not isinstance(incoming, dict) or not incoming:
+        return
+    was = (current_config or {}).get("per_category_overrides") or {}
+    now = (new_config or {}).get("per_category_overrides") or {}
+    if now == was and any(DIAG._in_action_space(k)
+                          for fs in incoming.values()
+                          if isinstance(fs, dict) for k in fs):
+        # Nothing landed although something could have: the vendor skipped
+        # the block as a unit for want of a slot.
+        _REFUSALS.append(_DP.t("refuse.cat_block").format(
+            cats=", ".join(sorted(map(str, incoming))), cap=cap))
+        print(f"  refused per_category_overrides ({len(incoming)} "
+              f"category/ies): cap {cap}", flush=True)
+        return
+    for cat, fields in incoming.items():
+        if not isinstance(fields, dict):
+            continue
+        applied = now.get(str(cat)) or {}
+        before = was.get(str(cat)) or {}
+        for k, v in fields.items():
+            if k in applied and applied[k] != before.get(k):
+                continue                              # it landed
+            kind, extra = _refusal_kind(k, v, before.get(k), cap)
+            _note(_REFUSALS, kind, f"{cat}.{k}", v, extra)
+
+
+def clamp_report() -> str:
+    """Prompt block: what the action space could not express last round."""
+    return "\n".join(_CLAMPS)
+
+
+def refusal_report() -> str:
+    """Prompt block: proposals that were not applied, and why."""
+    return "\n".join(_REFUSALS)
+
+
+def _slug(text: str) -> str:
+    """A label as a directory name: spaces to dashes, nothing surprising."""
+    keep = [c if (c.isalnum() or c in "-_.") else "-"
+            for c in text.strip().replace(" ", "-")]
+    return "".join(keep).strip("-").lower() or "run"
+
+
+def _run_dir(a) -> str:
+    """`{out}/{dataset}/{run_id}`, created fresh unless resuming.
+
+    The run id leads with a sortable timestamp and then names the settings
+    that most often differ between runs, so `ls` answers "which run was
+    which" without opening anything. `latest` is a symlink for the readers
+    (`runs.py`) and for habit; the real answer is always in config.yaml.
+
+    `--resume` has to land in an EXISTING folder or it would resume into an
+    empty one and silently restart from round 0. With `--run-dir` it is the
+    folder named; without, the newest one.
+    """
+    # The label is a directory level, not just a note. Five reps of one
+    # attempt have to sit together or the comparison is not there the next
+    # time someone opens the folder -- which is the only reason the index
+    # exists at all.
+    base = f"{a.out}/{a.dataset}" + (f"/{_slug(a.label)}" if a.label else "")
+    if a.run_dir:
+        path = a.run_dir if os.path.isabs(a.run_dir) or os.sep in a.run_dir \
+            else os.path.join(base, a.run_dir)
+        if a.resume and not os.path.isdir(path):
+            print(f"!! --resume --run-dir {a.run_dir}: {path} does not exist",
+                  flush=True)
+            sys.exit(2)
+        os.makedirs(path, exist_ok=True)
+        return path
+    if a.resume:
+        existing = sorted(d for d in glob.glob(f"{base}/*")
+                          if os.path.isdir(d) and os.path.basename(d)
+                          not in ("cache", "latest"))
+        if not existing:
+            print(f"!! --resume: no run folder under {base}. Drop --resume "
+                  f"to start one.", flush=True)
+            sys.exit(2)
+        path = existing[-1]
+        print(f"resuming the newest run folder: {path}", flush=True)
+        return path
+    # Time only. The settings used to be in the name and it read worse the
+    # longer it got; config.yaml inside the folder is the place that answers
+    # "which settings", and it answers it completely rather than in the four
+    # fields a name has room for.
+    run_id = time.strftime("%Y%m%d_%H:%M")
+    # Two runs inside one minute would otherwise share a folder, and repeat
+    # runs of one setting are exactly what sigma_run needs. `_2` sorts after
+    # the base name, keeping "newest last" true for `--resume` and readers.
+    path = os.path.join(base, run_id)
+    n = 1
+    while os.path.isdir(path):
+        n += 1
+        path = os.path.join(base, f"{run_id}_{n}")
+    os.makedirs(path)
+    print(f"run folder: {path}", flush=True)
+    return path
+
+
+def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
+    """Everything needed to say what this run was, beside its rounds.
+
+    One file, not several: the earlier `thresholds.json` held the two
+    thresholds alone, and the rest of the settings lived only in the shell
+    history. A run folder has to answer "what produced these numbers" on its
+    own -- including the parts that are NOT command-line arguments, like
+    which fields were proposable, whether the rewrite lever could act, and
+    what the rule verdict was, because those decide what the run could
+    possibly have found.
+
+    The API key is never written. The model and endpoint are, because they
+    are part of the condition.
+    """
+    import recipe_learning as RL
+    import subprocess
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                                capture_output=True, text=True,
+                                cwd=os.path.dirname(os.path.abspath(__file__))
+                                ).stdout.strip() or None
+    except OSError:
+        commit = None
+    cov_n, cov_tot, cov = L.rewrite_coverage(a.dataset, labeled_qids(a.dataset))
+    ok_rules, refused_rules = RL.admitted_rules(a.dataset)
+    doc = {
+        "run": {
+            "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "folder": cfg.results_dir,
+            "git_commit": commit,
+            "metric": PRIMARY,
+            "label": a.label or None,
+        },
+        "data": {"dataset": a.dataset, "split": a.split,
+                 "queries": len(labeled_qids(a.dataset, a.split)),
+                 "use_pool": a.use_pool, "emb_tag": a.emb_tag,
+                 "legal_class": a.legal_class},
+        "loop": {"rounds": a.rounds, "step_cap": a.max_changes,
+                 "recipes": a.recipes, "seed": a.seed,
+                 "update_rule": a.update_rule},
+        "decision_rule": {
+            "acceptance_threshold": accept_thr, "acceptance_source": thr_why,
+            "tau_rev": tau_rev, "tau_rev_source": tau_why,
+            # Stated in every run folder because it is the one hole we chose
+            # to measure rather than patch: the engine updates the incumbent
+            # on any positive delta, so a sub-floor round can become the
+            # baseline. `runs.py replay` re-decides this folder under the
+            # threshold above.
+            "known_gap": "ELITISM-SOFT-ACCEPT: the engine updates the "
+                         "incumbent on delta > 0, without the threshold. "
+                         "Use `runs.py replay` on this folder.",
+        },
+        "llm": {"model": a.model or "(env EVOLVE_MODEL)",
+                "base_url": a.base_url,
+                # Part of the condition, and it was missing. The diagnosis
+                # call site passes 0.0 explicitly (vendor diagnosis.py), and
+                # the rewrite cache was generated at 0.0 too.
+                "temperature": 0.0,
+                "seed": a.seed,
+                "min_completion_tokens": MIN_COMPLETION_TOKENS,
+                # Said out loud because the obvious reading of temperature 0
+                # is wrong here: two runs at seed 0 took different
+                # trajectories on 2026-11-22 (one accepted a 4-field bundle
+                # in R0, one never accepted). Continuous batching and MoE
+                # routing make a greedy decode order-dependent on a hosted
+                # endpoint, so temperature 0 sets the search width to zero
+                # without making the run reproducible. Repeats are the only
+                # way to tell a difference from noise.
+                "determinism": "temperature 0 and a fixed seed do NOT "
+                               "reproduce on a hosted endpoint; see "
+                               "sigma_run in METHODOLOGY 5"},
+        "action_space": {
+            "proposable": sorted(DIAG.ACTION_FIELDS or ()),
+            "count": len(DIAG.ACTION_FIELDS or ()),
+            "of_total_fields": len(RL._FIELD_TYPE),
+            "int_range_mode": INT_RANGE_MODE,
+            "int_ranges": {k: list(v) for k, v in
+                           sorted(DIAG.MemoryDiagnostics.INT_RANGES.items())
+                           if k in (DIAG.ACTION_FIELDS or ())},
+        },
+        "rule": {"admitted": list(ok_rules),
+                 "refused": [{"name": n, "why": w} for n, w in refused_rules],
+                 "rewrite_coverage": f"{cov_n}/{cov_tot} = {cov:.1%}"},
+        # A hand-seeded tier-(2) start is not something the loop found.
+        "per_category_seed": (cfg.initial_retrieval_config.per_category_overrides
+                              or None),
+        "theta_0": {k: v for k, v in
+                    sorted(vars(cfg.initial_retrieval_config).items())
+                    if k in (DIAG.ACTION_FIELDS or ())},
+    }
+    path = os.path.join(cfg.results_dir, "config.yaml")
+    if a.resume and os.path.exists(path):
+        import yaml as _y
+        with open(path, encoding="utf-8") as f:
+            was = _y.safe_load(f) or {}
+        old, new = was.get("decision_rule") or {}, doc["decision_rule"]
+        changed = [k for k in ("acceptance_threshold", "tau_rev")
+                   if old.get(k) != new[k]]
+        if (was.get("loop") or {}).get("update_rule") != doc["loop"]["update_rule"]:
+            changed.append("update_rule")
+        if changed:
+            print(f"!! --resume with a different decision rule than the "
+                  f"rounds already in this folder: {', '.join(changed)}",
+                  flush=True)
+            print(f"   The rounds in {cfg.results_dir} were judged under the "
+                  f"old value and the incumbent carries it forward. Pass the "
+                  f"old value explicitly, or start a new run folder.",
+                  flush=True)
+            sys.exit(2)
+        # A resume may legitimately EXTEND the run (the decision rule may
+        # not -- that is the check above). But the round budget is in the
+        # prompt every round ("round r of total"), so rounds 0..n ran under
+        # a different stated budget and overwriting the number would erase
+        # that. Keep the history instead of the latest value alone.
+        # Keep the ORIGINAL start time: `started` is when this folder's
+        # round 0 ran, and overwriting it with the resume time loses the
+        # only record of that.
+        if (was.get("run") or {}).get("started"):
+            doc["run"]["started"] = was["run"]["started"]
+        _at = None
+        _rs = os.path.join(cfg.results_dir, "resume_state.json")
+        if os.path.exists(_rs):
+            with open(_rs, encoding="utf-8") as _f:
+                _at = (json.load(_f).get("round") or 0) + 1
+        hist = list((was.get("run") or {}).get("resumes") or [])
+        hist.append({"at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                     "resumed_at_round": _at,
+                     "rounds_was": (was.get("loop") or {}).get("rounds"),
+                     "rounds_now": doc["loop"]["rounds"]})
+        doc["run"]["resumes"] = hist
+    import yaml as _y
+    with open(path, "w", encoding="utf-8") as f:
+        _y.safe_dump(doc, f, allow_unicode=True, sort_keys=False)
+    print(f"run config -> {path}", flush=True)
+
+
+def write_index(base: str) -> str:
+    """Rebuild `index.txt`: one line per run folder under `{out}/{dataset}`.
+
+    Five folders named only by time tell you nothing about which attempt
+    they belonged to, which is the whole problem this solves. The table is
+    REBUILT from each folder's own config.yaml and evolution_final.json
+    rather than appended to, so it cannot drift from them, it heals after a
+    folder is deleted by hand, and it can be generated for runs that
+    predate it (`runs.py index`).
+
+    `replay` is this repo's verdict, not the engine's: the engine updates
+    the incumbent on any positive delta, so its `best` can sit below the
+    dataset's noise floor. Both columns are printed because the difference
+    between them IS the measurement (METHODOLOGY, ELITISM-SOFT-ACCEPT).
+    """
+    import yaml as _y
+    import runs as _R
+    import recipe_learning as _RL
+    rows = []
+    for d in sorted(glob.glob(f"{base}/*")):
+        if not os.path.isdir(d) or not glob.glob(f"{d}/round_*.json"):
+            continue
+        cfg_p, fin_p = f"{d}/config.yaml", f"{d}/evolution_final.json"
+        c = _y.safe_load(open(cfg_p, encoding="utf-8")) if os.path.exists(cfg_p) else {}
+        run, loop = (c.get("run") or {}), (c.get("loop") or {})
+        rule = c.get("decision_rule") or {}
+        ds = (c.get("data") or {}).get("dataset") or os.path.basename(base)
+        thr = rule.get("acceptance_threshold")
+        if thr is None:
+            thr = _RL.noise_floor(ds)[0]
+        eng = rep = None
+        if os.path.exists(fin_p):
+            eng = json.load(open(fin_p, encoding="utf-8")).get("best_f1")
+        try:
+            rep = _R.replay(d, thr).get("replay_best_score")
+        except Exception:
+            pass
+        rows.append({
+            "folder": os.path.basename(d),
+            "label": run.get("label") or "-",
+            "rounds": len(glob.glob(f"{d}/round_*.json")),
+            "recipes": loop.get("recipes") or "?",
+            "seed": loop.get("seed"),
+            "rule": loop.get("update_rule") or "?",
+            "thr": thr,
+            "engine": eng, "replay": rep,
+        })
+    if not rows:
+        return ""
+    head = (f"{'folder':<18} {'label':<22} {'rnds':>4} {'recipes':<9} "
+            f"{'seed':>4} {'rule':<8} {'thr':>8} {'engine':>8} {'replay':>8} "
+            f"{'drift':>8}")
+    out = [f"# runs under {base}", "# engine: the engine's own best. replay: "
+           "re-decided with the threshold applied to the incumbent too.", head,
+           "-" * len(head)]
+    for r in rows:
+        drift = (r["engine"] - r["replay"]
+                 if r["engine"] is not None and r["replay"] is not None else None)
+        def _f(x, w=8):
+            return f"{x:>{w}.4f}" if isinstance(x, float) else f"{'-':>{w}}"
+        out.append(f"{r['folder']:<18} {r['label'][:22]:<22} {r['rounds']:>4} "
+                   f"{str(r['recipes']):<9} {str(r['seed']):>4} "
+                   f"{str(r['rule']):<8} {_f(r['thr'])} {_f(r['engine'])} "
+                   f"{_f(r['replay'])} {_f(drift)}")
+    text = "\n".join(out) + "\n"
+    with open(f"{base}/index.txt", "w", encoding="utf-8") as f:
+        f.write(text)
+    return text
+
+
+def _seed_overrides(cfg, spec: str | None):
+    """Put a hand-written `per_category_overrides` into the starting config.
+
+    Why this is allowed: per-category settings are tier (2) -- the layer the
+    loop is supposed to search -- so seeding them is choosing a starting
+    point, the same kind of act as theta_0 itself, not opening tier (1).
+    What it must not do is look like a discovery: the sidecar records that
+    the run was seeded and with what, and the line below says it out loud.
+
+    Everything is validated against the SAME authorities the LLM's proposals
+    go through -- `_RLF_FIELDS` for existence, the action space for
+    proposability, our INT/FLOAT ranges for size. A typo or an out-of-range
+    value here would otherwise be a setting that silently did nothing, which
+    is the whole class of defect this file spent the week removing.
+    """
+    if not spec:
+        return cfg
+    raw = spec
+    if os.path.exists(spec):
+        with open(spec, encoding="utf-8") as f:
+            raw = f.read()
+    try:
+        parsed = json.loads(raw)
+    except ValueError as e:
+        print(f"!! --per-category is not JSON: {e}", flush=True)
+        sys.exit(2)
+    if not isinstance(parsed, dict) or not parsed:
+        print("!! --per-category must be a non-empty object "
+              "{category: {field: value}}", flush=True)
+        sys.exit(2)
+
+    clean, notes = {}, []
+    for cat, fields in parsed.items():
+        if not isinstance(fields, dict):
+            notes.append(f"{cat}: not an object, dropped")
+            continue
+        keep = {}
+        for k, v in fields.items():
+            if k not in _RLF_FIELDS():
+                notes.append(f"{cat}.{k}: no such field, dropped")
+            elif not DIAG._in_action_space(k):
+                notes.append(f"{cat}.{k}: outside the action space "
+                             f"(measured not to change the ranking), dropped")
+            else:
+                c = _clamped_value(k, v)
+                if c != v:
+                    notes.append(f"{cat}.{k}: {v} -> {c} (range)")
+                keep[k] = c
+        if keep:
+            clean[str(cat)] = keep
+        else:
+            notes.append(f"{cat}: nothing survived, category dropped")
+    if not clean:
+        print("!! --per-category: nothing survived validation. "
+              + "; ".join(notes), flush=True)
+        sys.exit(2)
+    print(f"per-category seed (HAND-WRITTEN, not a finding): "
+          f"{len(clean)} categor{'y' if len(clean) == 1 else 'ies'} "
+          f"-- {json.dumps(clean, ensure_ascii=False)}", flush=True)
+    for n in notes:
+        print(f"  seed: {n}", flush=True)
+    return replace(cfg, per_category_overrides=clean)
+
+
+def _reset_clamps() -> None:
+    _CLAMPS.clear()
+    _REFUSALS.clear()
 
 
 def _note_lever(name: str, acted: bool) -> None:
@@ -979,12 +1689,53 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
         # buys nothing and slows a round that already runs thousands of them.
         if max_tokens >= 1024:
             max_tokens = max(max_tokens, MIN_COMPLETION_TOKENS)
-        try:
+        def _ask(msgs):
             r = client.chat.completions.create(
-                model=model, messages=messages,
+                model=model, messages=msgs,
                 max_tokens=max_tokens, temperature=temperature,
                 **({"seed": seed} if seed is not None else {}))
-            text = r.choices[0].message.content or ""
+            return r.choices[0].message.content or ""
+
+        try:
+            text = _ask(messages)
+            # A diagnosis whose JSON does not parse costs the WHOLE round:
+            # the engine records `error:JSONDecodeError` and that round tests
+            # nothing. It happened on 1 of 8 calls in the 2026-11-27 run --
+            # 14% of a seven-round budget, thrown away because of punctuation.
+            #
+            # The engine finds the object with `re.search(r'\{.*\}', DOTALL)`,
+            # which spans from the FIRST brace to the LAST one in the whole
+            # response. A reasoning model that writes prose around the JSON,
+            # or emits two objects, makes that span unparseable even when a
+            # perfectly good object is sitting inside it. So the repair is to
+            # hand back exactly one balanced object: then the engine's greedy
+            # regex can only match that.
+            if max_tokens >= 1024 and text:
+                fixed = _extract_json(text)
+                if fixed is None:
+                    print("  [llm] response carried no parseable JSON object; "
+                          "retrying once with a format-only instruction",
+                          flush=True)
+                    text = _ask(list(messages) + [{
+                        "role": "user",
+                        "content": "Your previous reply could not be parsed. "
+                                   "Reply again with the JSON object only: "
+                                   "no prose before or after it, no code "
+                                   "fence, no comments, no trailing commas.",
+                    }])
+                    fixed = _extract_json(text) if text else None
+                    LLM_STATUS.append("ok_after_retry" if fixed else "unparseable")
+                    if fixed:
+                        print("  [llm] retry parsed", flush=True)
+                        return fixed
+                    print("  [llm] retry also unparseable; the round will "
+                          "record that it tested nothing", flush=True)
+                    return text
+                if fixed != text.strip():
+                    print("  [llm] repaired the response to one JSON object "
+                          f"({len(text)} -> {len(fixed)} chars)", flush=True)
+                LLM_STATUS.append("ok")
+                return fixed
             LLM_STATUS.append("ok" if text else "empty_content")
             return text
         except Exception as e:
@@ -993,6 +1744,57 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
             return ""                   # engine reads the status, not the ""
 
     return llm_call
+
+
+def _extract_json(text: str) -> str | None:
+    """The one JSON object the engine should see, or None if there is none.
+
+    Scans for balanced top-level `{...}` spans, ignoring braces inside
+    strings, and returns the LAST one that parses -- last because a
+    reasoning model that shows its work tends to put the answer at the end,
+    and a worked example earlier in the reply is not the answer.
+
+    Only two repairs are attempted, both for things LLMs do and neither of
+    which can change what the object MEANS: a ```json fence around it, and
+    trailing commas before a closing brace or bracket. Anything that would
+    guess at intent (quoting bare keys, closing an unclosed object) is left
+    alone -- a round that records "unparseable" is honest, and a round built
+    from a guess about what the model meant is not.
+    """
+    import re as _re
+    candidates: list[str] = []
+    depth = 0
+    start = -1
+    in_str = False
+    esc = False
+    for i, ch in enumerate(text):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}":
+            if depth:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    candidates.append(text[start:i + 1])
+    for cand in reversed(candidates):
+        for attempt in (cand, _re.sub(r",(\s*[}\]])", r"\1", cand)):
+            try:
+                json.loads(attempt)
+                return attempt
+            except ValueError:
+                continue
+    return None
 
 
 # Every LLM outcome, newest last. The engine is handed "" on failure because
@@ -1076,9 +1878,17 @@ def main():
                          "it. Eq. 4's random-perturbation branch is not "
                          "implemented -- the anti-plateau recipe rule stands "
                          "in for it")
-    ap.add_argument("--tau-rev", type=float, default=0.01,
-                    help="regression tolerance for --update-rule paper; "
-                         "0.01 is the value the paper's case study reports")
+    ap.add_argument("--tau-rev", default="auto",
+                    help="regression tolerance for --update-rule paper: how "
+                         "big a DROP is still kept rather than reverted. "
+                         "'auto' (default) uses this dataset's measured noise "
+                         "floor, on the same argument that sets the "
+                         "acceptance threshold -- a drop that cannot be "
+                         "distinguished from noise is not a regression. "
+                         "'paper' pins 0.01, the value the paper's case study "
+                         "reports, which on LeCaRDv2 is 4.3x the measured "
+                         "floor and 1.4x sigma_run: use it only to reproduce "
+                         "the paper's setting. A float pins it.")
     ap.add_argument("--max-changes", type=int, default=2,
                     help="step cap: how many RetrievalConfig fields one round "
                          "may move. A recipe counts as 1 slot however many "
@@ -1108,6 +1918,32 @@ def main():
     ap.add_argument("--out", default="evolution_results")
     ap.add_argument("--seed", type=int, default=0,
                     help="seed forwarded to the diagnosis LLM; -1 disables")
+    ap.add_argument("--int-ranges", choices=("measured", "engine"),
+                    default="measured",
+                    help="'measured' (default) lets a proposal reach the "
+                         "measured knee (depths 0..200). 'engine' keeps the "
+                         "vendor's LoCoMo caps (40/20/15/20), which cannot "
+                         "express theta_0's own keyword_top_k=100 -- a "
+                         "CONTROL ARM for measuring what the range seam is "
+                         "worth, not a way to run.")
+    ap.add_argument("--label", default="", metavar="TEXT",
+                    help="what this run is an attempt AT, e.g. 'sigma 5x' "
+                         "or '2x2 arm bundles'. It becomes a FOLDER: every "
+                         "run sharing a label lands under it, with one "
+                         "index.txt comparing them. Without it a run goes "
+                         "straight under the dataset.")
+    ap.add_argument("--run-dir", default=None, metavar="NAME",
+                    help="write into this run folder under "
+                         "{--out}/{dataset} instead of a new timestamped "
+                         "one; with --resume, the folder to continue")
+    ap.add_argument("--per-category", default=None, metavar="JSON_OR_PATH",
+                    help="seed `per_category_overrides` by hand: a JSON "
+                         "object {category: {field: value}}, or a path to "
+                         "one. The loop starts from it and may change it. "
+                         "Fields are checked against the action space and "
+                         "the measured ranges, and what was dropped or "
+                         "clamped is printed -- a typo here must not look "
+                         "like a setting that took effect.")
     ap.add_argument("--legal-class", default=None,
                     help="evolve on one Axis A legal class only (e.g. "
                          "A5_재산). Default: all classes, one global config")
@@ -1182,25 +2018,91 @@ def main():
     else:
         accept_thr, thr_why = float(a.acceptance_threshold), "set on the command line"
     print(f"acceptance threshold: {accept_thr:.5f} -- {thr_why}", flush=True)
+    # Same treatment for the OTHER threshold in this loop. `acceptance_
+    # threshold` got the measured floor on 2026-11-11 and `tau_rev` did not,
+    # though it is the same kind of number in the same file: a tolerance in
+    # metric units, carried over from a different benchmark. 0.01 on
+    # LeCaRDv2 keeps every drop up to 4.3x the measured floor (and 1.4x
+    # sigma_run) as the new baseline, so the `paper` rule would walk downhill
+    # through noise while reporting no regression.
+    #
+    # Deriving it as the floor makes the two thresholds symmetric: a gain
+    # smaller than the noise is not an improvement, and a loss smaller than
+    # the noise is not a regression.
+    if a.tau_rev == "auto":
+        tau_rev, tau_why = _RLT.noise_floor(a.dataset)
+        if tau_rev <= 0:
+            print(f"!! tau_rev: {tau_why}. Cannot derive a noise floor. Run "
+                  f"measure.py floor --datasets {a.dataset} first, or pass "
+                  f"--tau-rev explicitly.", flush=True)
+            sys.exit(2)
+    elif a.tau_rev == "paper":
+        tau_rev, tau_why = 0.01, "the paper's case-study value (another corpus, another metric)"
+    else:
+        tau_rev, tau_why = float(a.tau_rev), "set on the command line"
+    if a.update_rule == "paper":
+        print(f"tau_rev: {tau_rev:.5f} -- {tau_why}", flush=True)
+        print(f"  a round is reverted only when it drops more than "
+              f"{tau_rev * 100:.2f} pp from the PREVIOUS round", flush=True)
     if a.split == "train":
         # Said out loud because it decides what the run can possibly show.
         print(f"  a round must beat the incumbent best by more than "
               f"{accept_thr * 100:.2f} pp to be accepted", flush=True)
     _install_seams(index, qa_pairs)
+    global INT_RANGE_MODE
+    INT_RANGE_MODE = a.int_ranges
     _install_diagnosis_context(qa_pairs, a.dataset)
 
     register_adapter("legal_retrieval", LegalRetrievalAdapter)
+    # One folder per run, never overwritten. Before this, `--out` + dataset
+    # was the whole path, so a second run silently replaced the first one's
+    # rounds and there was no way to tell from the files what settings had
+    # produced them -- two runs that differed in `--recipes` or in the
+    # threshold left identical-looking directories.
+    run_dir = _run_dir(a)
     cfg = EvolutionConfig(
         max_rounds=a.rounds,
-        initial_retrieval_config=weak_config(),   # same theta_0 as the baseline
-        cache_dir=f"{a.out}/{a.dataset}/cache",
-        results_dir=f"{a.out}/{a.dataset}",
+        initial_retrieval_config=_seed_overrides(weak_config(), a.per_category),
+        # Inside the run folder, like everything else the run produces.
+        # The engine writes here only when it EXTRACTS memories from
+        # sessions with an LLM; we hand it the cases directly
+        # (`initial_memories=cases` below), so this has been an empty
+        # directory in every run since October. Keeping it per-run costs
+        # nothing and means that if it ever does hold something, one run's
+        # state cannot leak into the next -- state shared between runs is
+        # the same family as the defects this file spent the week removing.
+        cache_dir=os.path.join(run_dir, "cache"),
+        results_dir=run_dir,
         resume=a.resume,
         max_changes_per_round=a.max_changes,
         acceptance_threshold=accept_thr,
         update_rule=a.update_rule,
-        tau_rev=a.tau_rev,
+        tau_rev=tau_rev,
     )
+    # `maturation_round` is a trapdoor, not a dimension: at that round the
+    # engine REPLACES ret_config wholesale with `evolution.evolved_config()`,
+    # a LoCoMo bundle (depths 15/12/7 against our knee of 100,
+    # `enable_intent_planning=True`, which breaks the zero-LLM-calls-per-query
+    # structure, and five `locomo_*` flags). Everything the loop had found is
+    # gone and the only trace is one log line. We never set it, so this
+    # asserts the default rather than fixing anything -- a vendor bump that
+    # gave it a value would otherwise rewrite a run's config mid-flight.
+    if cfg.maturation_round is not None:
+        print(f"!! maturation_round={cfg.maturation_round}: at that round the "
+              f"engine would overwrite the whole config with its LoCoMo "
+              f"bundle. Refusing to start.", flush=True)
+        sys.exit(2)
+
+    # The two thresholds are NOT in `resume_state.json` (it saves nine
+    # things; neither threshold is among them), and ours default to `auto`,
+    # which reads `noise_floor.json`. That file changes when the floor is
+    # re-measured -- it changed for all four datasets on 2026-11-22. So a run
+    # stopped at round 4, re-floored, and `--resume`d would judge its first
+    # rounds against one threshold and the rest against another, inherit a
+    # `best_f1` set under the old one, and say so nowhere.
+    #
+    # The engine's state file is the engine's; this is a sidecar beside it.
+    _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why)
     # No lift figures are written into the pool any more. `apply_measured_lifts`
     # existed to overwrite hand-typed lifts (which came from TEST) with train
     # measurements, and it matched cards by name -- but after the type split
@@ -1216,9 +2118,25 @@ def main():
         # Bundles replace the hand pool rather than joining it: the two are
         # different types answering the same prompt slot, and mixing them
         # makes "did the bundle help" unanswerable (METHODOLOGY 3, the 2x2).
-        CB.RECIPE_POOLS["legal_retrieval"] = REG.as_vendor_shims()
+        # A DECLINED bundle does not go up. `measure.py bundles` wrote the
+        # 2x2 and nothing read it, so a bundle whose interaction CI includes
+        # zero was installed anyway -- on LeCaRD it was, and the shim then
+        # widened the step cap on the strength of a claim the measurement
+        # had refused. Same shape as offering a refused rule.
+        #
+        # UNMEASURED IS NOT DECLINED. A bundle nobody measured stays in the
+        # pool and says so in the log: "tried and failed" and "never
+        # exercised" must not look alike (METHODOLOGY 13), and a new dataset
+        # is always the unmeasured case.
+        import recipe_learning as _RLB
+        _ok_b, _declined_b = _RLB.admitted_bundles(a.dataset)
+        _bad_b = dict(_declined_b)
+        _live_b = tuple(b for b in REG.BUNDLES if b.name not in _bad_b)
+        print(_RLB.bundle_status(a.dataset), flush=True)
+        CB.RECIPE_POOLS["legal_retrieval"] = REG.as_vendor_shims(_live_b)
         print(f"recipes: {len(CB.RECIPE_POOLS['legal_retrieval'])} bundle "
-              f"shim(s) -- they set nothing and widen the step cap",
+              f"shim(s) -- they set nothing and widen the step cap"
+              + (f"; {len(_bad_b)} declined and not installed" if _bad_b else ""),
               flush=True)
     if a.recipes in ("learned", "none"):
         # Emptying the pool disables both paths the LLM can reach a recipe
@@ -1250,7 +2168,7 @@ def main():
         print(_DP2.install_recipe_text(LANG_OF[a.dataset], _CB), flush=True)
     set_budget_info(accept_thr, a.rounds)
     print(f"step cap: {a.max_changes} field(s)/round  |  update rule: "
-          f"{a.update_rule}" + (f" (tau_rev={a.tau_rev})"
+          f"{a.update_rule}" + (f" (tau_rev={tau_rev:.5f})"
                                 if a.update_rule == "paper" else ""), flush=True)
     engine = LegalEvolutionEngine(
         make_llm_call(a.base_url, a.model, api_key=a.api_key,
@@ -1290,10 +2208,19 @@ def main():
               f"(JOURNAL 43).", flush=True)
     print("\n" + result.trajectory())
     print(llm_integrity_report(a.rounds))
-    path = f"{a.out}/{a.dataset}/best_config.json"
+    # Inside the run folder, beside the rounds and the config.yaml that says
+    # what produced it. At dataset level it was the one file a second run
+    # overwrote even after the rounds stopped being overwritten -- and it is
+    # the file people actually read.
+    path = os.path.join(cfg.results_dir, "best_config.json")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     json.dump(result.final_config, open(path, "w"), indent=2, ensure_ascii=False)
     print(f"best config -> {path}")
+    # The table that makes a folder of timestamps readable. Written last,
+    # because it carries this run's result as well as its settings.
+    idx = write_index(os.path.dirname(cfg.results_dir))
+    if idx:
+        print(f"\n{idx}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,129 @@
+{
+  "best_round": 5,
+  "best_f1": 0.4031225666869991,
+  "final_config": {
+    "semantic_top_k": 200,
+    "keyword_top_k": 200,
+    "structured_top_k": 200,
+    "max_context": 100,
+    "enable_entity_swap": true,
+    "entity_swap_semantic_k": 15,
+    "entity_swap_keyword_k": 200,
+    "fusion_mode": "rrf",
+    "weight_semantic": 0.5,
+    "weight_keyword": 0.5,
+    "weight_structured": 0.5,
+    "enable_query_rewrite": false,
+    "query_rewrite_repeat": 1,
+    "enable_chapter_filter": false,
+    "time_decay_half_life_days": null,
+    "recency_weight": 0.0,
+    "reference_date": null,
+    "reflection_rounds": 0,
+    "answer_style": "concise",
+    "per_category_overrides": {},
+    "enable_query_decomposition": false,
+    "decomposition_max_subqs": 3,
+    "decomposition_merge_top_k": 10,
+    "enable_intent_planning": false,
+    "intent_max_subqs": 4,
+    "intent_merge_top_k": 15,
+    "intent_final_context": 25,
+    "enable_coverage_reflection": false,
+    "coverage_max_rounds": 2,
+    "coverage_gap_max_queries": 3,
+    "enable_kg_expansion": false,
+    "kg_expand_top_k": 10,
+    "kg_seed_top_k": 10,
+    "kg_min_score": 2.0,
+    "kg_keep_strategy": "replace_tail",
+    "enable_answer_verification": false,
+    "verification_style": "strict",
+    "locomo_cat5_mcq": false,
+    "locomo_cat1_single_fact": false,
+    "locomo_cat2_temporal_format": false,
+    "locomo_cat3_inferential_nuanced": false,
+    "locomo_cat4_verbatim_copy": false,
+    "answer_model": null,
+    "answer_model_ensemble": null,
+    "mmr_diversity_weight": 0.0,
+    "mmr_candidate_pool": 40
+  },
+  "trajectory": [
+    {
+      "round": 0,
+      "f1": 0.38847430549678763,
+      "zero": 14,
+      "mems": 55192,
+      "improvements": [
+        "weight_keyword: 1.0 -> 0.5",
+        "weight_semantic: 1.0 -> 0.5",
+        "semantic_top_k: 0 -> 200",
+        "fusion_mode: keyword_only -> rrf"
+      ]
+    },
+    {
+      "round": 1,
+      "f1": 0.3897662102686596,
+      "zero": 11,
+      "mems": 55192,
+      "improvements": [
+        "ELITISM-SOFT-ACCEPT: delta=+0.0013 (below +0.002 threshold, kept as new baseline)",
+        "structured_top_k: 0 -> 100",
+        "keyword_top_k: 100 -> 200"
+      ]
+    },
+    {
+      "round": 2,
+      "f1": 0.375807375788362,
+      "zero": 13,
+      "mems": 55192,
+      "improvements": [
+        "ELITISM-REJECT: delta=-0.0140 \u2264 threshold, revert to round 1 (f1=0.3898)",
+        "enable_entity_swap: False -> True"
+      ]
+    },
+    {
+      "round": 3,
+      "f1": 0.4009586651104082,
+      "zero": 12,
+      "mems": 55192,
+      "improvements": [
+        "ELITISM-ACCEPT: delta=+0.0112, new best",
+        "keyword_top_k: 100 -> 200",
+        "entity_swap_keyword_k: 100 -> 200"
+      ]
+    },
+    {
+      "round": 4,
+      "f1": 0.4022833809288927,
+      "zero": 13,
+      "mems": 55192,
+      "improvements": [
+        "ELITISM-SOFT-ACCEPT: delta=+0.0013 (below +0.002 threshold, kept as new baseline)",
+        "structured_top_k: 0 -> 200"
+      ]
+    },
+    {
+      "round": 5,
+      "f1": 0.4031225666869991,
+      "zero": 11,
+      "mems": 55192,
+      "improvements": [
+        "ELITISM-SOFT-ACCEPT: delta=+0.0008 (below +0.002 threshold, kept as new baseline)"
+      ]
+    },
+    {
+      "round": 6,
+      "f1": 0.4031225666869991,
+      "zero": 11,
+      "mems": 55192,
+      "improvements": [
+        "ELITISM-REJECT: delta=+0.0000 \u2264 threshold, revert to round 5 (f1=0.4031)",
+        "structured_top_k: 200 -> 0",
+        "fusion_mode: rrf -> weighted_sum"
+      ]
+    }
+  ],
+  "total_duration": 317.0673666000366
+}

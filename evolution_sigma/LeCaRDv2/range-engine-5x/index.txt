@@ -1,0 +1,9 @@
+# runs under evolution_sigma/LeCaRDv2/range-engine-5x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261130_15:58     range-engine-5x           7 bundles      0 elitist    0.0023   0.3955   0.3955   0.0000
+20261130_16:04     range-engine-5x           7 bundles      0 elitist    0.0023   0.3958   0.3955   0.0003
+20261130_16:14     range-engine-5x           5 bundles      0 elitist    0.0023   0.3885   0.3885   0.0000
+20261130_16:22     range-engine-5x           7 bundles      0 elitist    0.0023   0.3959   0.3955   0.0005
+20261130_16:32     range-engine-5x           7 bundles      0 elitist    0.0023   0.3924   0.3922   0.0002

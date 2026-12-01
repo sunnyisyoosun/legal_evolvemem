@@ -50,9 +50,9 @@ import recipe_learning as RL
 # ======================================================================
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FLOOR_OUT = os.path.join(HERE, "noise_floor.json")
-RULE_OUT = os.path.join(HERE, "rule_lifts.json")
-BUNDLE_OUT = os.path.join(HERE, "bundle_lifts.json")
+FLOOR_OUT = os.path.join(RL.MEASURE_DIR, "noise_floor.json")
+RULE_OUT = os.path.join(RL.MEASURE_DIR, "rule_lifts.json")
+BUNDLE_OUT = os.path.join(RL.MEASURE_DIR, "bundle_lifts.json")
 
 # A fused state that is not theta_0. Half the floor pairs start here so the
 # estimate is not only "deltas away from the starting point", and the rule

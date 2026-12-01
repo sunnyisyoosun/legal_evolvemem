@@ -59,7 +59,13 @@ from evolvemem.multi_retriever import RetrievalConfig  # noqa: E402
 from evolvemem.evolution_cookbook import Recipe  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STORE = os.path.join(HERE, "learned_recipes.json")
+# Every measured table in one folder. They were at the repo root beside the
+# code, and five JSONs among twenty .py files read as part of the source.
+# One constant because the paths were built in seven places across two
+# files: moving them meant editing each, which is how a path drifts.
+MEASURE_DIR = os.path.join(HERE, "measurements")
+
+STORE = os.path.join(MEASURE_DIR, "learned_recipes.json")
 
 
 def set_store(path: str) -> None:
@@ -713,9 +719,10 @@ def as_recipes(store: dict | None = None,
     return out
 
 
-LIFTS = os.path.join(HERE, "recipe_lifts.json")
-FLOORS = os.path.join(HERE, "noise_floor.json")
-RULE_LIFTS = os.path.join(HERE, "rule_lifts.json")
+LIFTS = os.path.join(MEASURE_DIR, "recipe_lifts.json")
+FLOORS = os.path.join(MEASURE_DIR, "noise_floor.json")
+RULE_LIFTS = os.path.join(MEASURE_DIR, "rule_lifts.json")
+BUNDLE_LIFTS = os.path.join(MEASURE_DIR, "bundle_lifts.json")
 
 
 def noise_floor(dataset: str) -> tuple[float, str]:
@@ -839,6 +846,61 @@ def admitted_rules(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
             refused.append((name, f"{why} (delta {m.get('delta', 0):+.4f}, "
                                   f"CI95 {m.get('ci95')})"))
     return (ok, refused)
+
+
+def admitted_bundles(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Which Bundles earned their place on this dataset.
+
+    `bundle_lifts.json` had no consumer. `measure.py bundles` wrote the 2x2
+    and nothing read it, so a bundle the measurement DECLINED was installed
+    anyway -- on LeCaRD the interaction CI includes zero and the shim went
+    up regardless, which is the same shape as offering a refused rule
+    (METHODOLOGY 13).
+
+    A Bundle's gate is not a Rule's. A Rule claims an effect, so it needs
+    the CI over zero AND the mean over the noise floor AND an endpoint above
+    theta_0. A Bundle claims that two fields NEED EACH OTHER, which is the
+    interaction term `delta_AB - (delta_A + delta_B)` differing from zero --
+    two-sided, and with no floor gate, because the floor is the uncertainty
+    of one delta and the interaction is a difference of three
+    (`admit_bundle`). The measurement wrote that verdict as `admitted`, so
+    this reads it rather than re-deriving it.
+
+    An absent row is NOT a rejection. Nobody measured it, and a bundle
+    nobody measured stays available and is reported as unknown -- the same
+    distinction `admitted_rules` draws.
+    """
+    try:
+        with open(BUNDLE_LIFTS, encoding="utf-8") as f:
+            table = json.load(f)
+    except (OSError, ValueError):
+        return ([], [])
+    row = (table.get(dataset) or {}).get("bundles") or {}
+    ok, refused = [], []
+    for name, m in sorted(row.items()):
+        if m.get("admitted"):
+            ok.append(name)
+        else:
+            refused.append((name, m.get("why") or "interaction not separated "
+                                                  "from zero"))
+    return (ok, refused)
+
+
+def bundle_status(dataset: str) -> str:
+    """One line for the run log: which bundles are admitted, declined, unknown."""
+    import registry as _REG
+    ok, refused = admitted_bundles(dataset)
+    unknown = [b.name for b in _REG.BUNDLES
+               if b.name not in ok and b.name not in dict(refused)]
+    parts = []
+    if ok:
+        parts.append("admitted " + ", ".join(ok))
+    for n, why in refused:
+        parts.append(f"DECLINED {n}: {why}")
+    if unknown:
+        parts.append("unmeasured " + ", ".join(unknown)
+                     + " (run `measure.py bundles`)")
+    return "bundles: " + ("; ".join(parts) if parts else "none in the pool")
 
 
 def rule_status(dataset: str) -> str:
