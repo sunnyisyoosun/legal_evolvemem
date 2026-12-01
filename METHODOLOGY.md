@@ -284,7 +284,7 @@ METHODOLOGY, [JOURNAL](JOURNAL.md), [PROGRESS](PROGRESS.md). 억지로 옮기면
 | **elitist** | 제안을 적용해 보고 **acceptance threshold 이상 오르지 않으면 되돌린다**. 단조 개선을 보장하는 대신 탐색을 포기한다 — §7 |
 | **acceptance threshold** | 라운드가 현재 최고 상태를 이겨야 하는 폭. 엔진 기본값 0.003은 LoCoMo의 척도에서 온 상수였고 **우리 fold 셋에서 noise floor보다 낮았다**. 이제 **데이터셋별 측정값**: 0.0240 / 0.0050 / 0.0052 / 0.0018 — JOURNAL §35 |
 | **noise floor** | 그 fold에서 **잡음과 구분 가능한 최소 Δ**. 검색은 결정론적이라 실행 간 분산이 없다. 불확실성은 "이 fold가 질의의 한 표본"이라는 것이고, **paired bootstrap** CI95 반폭의 중앙값으로 잰다 |
-| **paired bootstrap** | 두 설정을 **같은 질의들**에 돌려 질의별 차이를 재표집한다. 차이의 분산이 점수 자체의 분산보다 훨씬 작으므로, 비교에는 반드시 이쪽을 쓴다 (`recipe_learning.bootstrap_ci`) |
+| **paired bootstrap** | 두 설정을 **같은 질의들**에 돌려 질의별 차이를 재표집한다. 차이의 분산이 점수 자체의 분산보다 훨씬 작으므로, 비교에는 반드시 이쪽을 쓴다 (`measurement.bootstrap_ci`) |
 | **fold** | train(loop가 점수를 보는 곳) / val(설정을 고르는 곳) / test(**이미 한 번 채점됐다 — 위 "test fold" 행**) — §5 |
 | **Δ / pp** | Δ는 θ₀ 대비 NDCG@30 차이. `pp` = ×100. `+1.3 pp` = `+0.013` |
 | **seam** | 레포를 포크하지 않고 **런타임에 함수·설정을 갈아 끼우는 지점**. 예: `EV.MultiViewIndex`를 우리 팩토리로 치환, `DIAG.set_failure_summary_fn()`. 엔진 코드는 그대로 두고 동작만 바꾼다 — §2·§7 |
@@ -866,7 +866,7 @@ B는 참이고 `*_only`는 중복 표현이므로 접을 수 있으며, **그때
 |---|---|
 | `legal_retriever.search()` | `fusion_mode == "first_found"`면 **`ValueError`**. `max_context` 단정과 같은 자리이고, **그보다 먼저** 검사한다 — 기본 설정은 두 조건을 모두 어기는데 더 근본적인 쪽을 보여야 한다 |
 | `legal_evolve.setup()` | `diagnosis.MemoryDiagnostics.ENUM_VALUES["fusion_mode"]`에서 제거. `set_action_fields`는 **어느 필드**를 제안할 수 있는지만 정하고 **어떤 값**인지는 말하지 않는다 — 그 틈이 이 필드에서만 문제가 된다 |
-| `recipe_learning.ENUMS` | 카드가 실어 나를 수 있는 값에서 제거 |
+| `measurement.ENUMS` | 카드가 실어 나를 수 있는 값에서 제거 |
 | `diagnosis_prompts.py` (en/zh/ko) | 값 목록에서 빼되 **이름은 남기고 거부 이유를 적는다** — 목록에서 조용히 사라지면 LLM이 "왜 안 되는지"를 모른 채 다시 제안한다 |
 
 `verify.py`가 두 검증기(`ENUM_VALUES`·`ENUMS`)에 `first_found`가 없음을 **게이트에서
@@ -1293,7 +1293,7 @@ party-strip "죽었다"(깊이 30 = 옛 코퍼스 잔존), `weight_structured` 0
 
 **R7 — 쓰지 않는 값은 도달 불가로.** 레버나 값을 접기로 했으면 **네 곳을 동시에** 막는다:
 ① 실행 초크포인트(`legal_retriever.search`)에서 예외, ② 제안 검증기
-(`diagnosis ENUM_VALUES`), ③ 카드 검증기(`recipe_learning.ENUMS`), ④ 프롬프트 —
+(`diagnosis ENUM_VALUES`), ③ 카드 검증기(`measurement.ENUMS`), ④ 프롬프트 —
 **이름은 남기고 거부 이유를 적는다**(조용히 사라지면 LLM이 왜 안 되는지 모른 채 다시
 제안한다). 그리고 `verify.py`가 ②③의 합의를 게이트에서 단정한다.
 → 적용 완료: `first_found`(§2).

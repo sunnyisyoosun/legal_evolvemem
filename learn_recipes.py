@@ -18,7 +18,7 @@ from dataclasses import asdict, replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import legal_retriever as L
-import recipe_learning as RL
+import measurement as RL
 from legal_meta import LANG_OF
 from evaluate import CASE_DIR, QRELS, EVAL_K, in_split, weak_config, per_query
 from legal_evolve import make_llm_call
@@ -109,7 +109,7 @@ def main():
           f"is bootstrapped on the dev deltas and is what binds.\n")
     _base_cache: dict = {}
     # Every candidate is tested against the same dev fold, so the confidence
-    # level tightens as the count grows (recipe_learning.admit).
+    # level tightens as the count grows (measurement.admit).
     n_tested = 0
 
     llm = make_llm_call(a.base_url, a.model, api_key=a.api_key,

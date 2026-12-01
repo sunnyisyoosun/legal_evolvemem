@@ -42,7 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import legal_evolve as LE
 import diagnosis_prompts as DP
-import recipe_learning as RL
+import measurement as RL
 import legal_retriever as L
 import registry as REG
 import query_rewrite as QR
@@ -131,7 +131,7 @@ def check_prompt(dataset: str) -> list[str]:
     # Three places had to agree and none of them was checked: the value the
     # diagnosis LLM may propose (diagnosis ENUM_VALUES, overridden in
     # legal_evolve.setup), the value a recipe may carry
-    # (recipe_learning.ENUMS), and the prompt text that tells the LLM which
+    # (measurement.ENUMS), and the prompt text that tells the LLM which
     # values exist. The prompt may NAME it -- it now says why it is refused --
     # so the string check is on the two validators, and the prompt is checked
     # for the refusal instead of for absence.
@@ -139,7 +139,7 @@ def check_prompt(dataset: str) -> list[str]:
         fail("first_found is still proposable: legal_evolve.setup did not "
              "override diagnosis ENUM_VALUES")
     if "first_found" in RL.ENUMS.get("fusion_mode", ()):
-        fail("first_found is still a legal recipe value in recipe_learning.ENUMS")
+        fail("first_found is still a legal recipe value in measurement.ENUMS")
 
     # 4c. a REFUSED rule must not still be proposable
     #
@@ -382,7 +382,7 @@ def check_levers() -> list[str]:
     # question its type cannot answer -- that is the error the split fixed.
     for fn in ("admit_rule", "admit_bundle"):
         if not hasattr(RL, fn):
-            fail(f"recipe_learning.{fn} is missing: the two admission paths "
+            fail(f"measurement.{fn} is missing: the two admission paths "
                  f"have collapsed back into one")
     # Self-test the interaction gate on constructed data: a broken bootstrap
     # here would admit every bundle silently, and no dataset would show it.

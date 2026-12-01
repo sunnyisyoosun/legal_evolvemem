@@ -261,6 +261,53 @@ best_NDCG@30`, `cat_f1 -> cat_NDCG@30`으로 바꾼다. 기존 런 118파일도 
 Bundle은 **두 필드가 서로를 필요로 한다**를 주장하므로 상호작용 항이 0과
 다른지만 본다(양방향, floor 관문 없음). 게이트 4c2가 단정한다.
 
+### `recipe_learning.py` -> `measurement.py`
+
+이름이 `learn_recipes.py`와 단어 두 개를 순서만 바꿔 쓰고 있었고, 실제로
+담긴 것의 절반 이상이 레시피 학습이 아니라 **측정과 판정**이다 —
+`noise_floor`, `admit_rule`/`admit_bundle`, `admitted_rules`/`bundles`,
+`EFFECTIVE_FIELDS`, `measure_pair`, `bootstrap_ci`. 그것들을
+`legal_evolve`·`measure`·`verify`·`runs`가 매일 쓴다. 레시피 학습용 절반
+(`build_prompt`·`parse_response`·`store`)은 `learn_recipes.py`만 쓴다.
+
+`git mv` + 8파일 수정. `verify.py`의 **실패 메시지**에도 옛 이름이 박혀
+있었다 — 게이트가 실패를 보고할 때 존재하지 않는 파일을 가리키면 안 된다.
+
+이 절 위쪽의 과거 기록에 남은 `recipe_learning.py`는 **그때 사실이었으므로
+고치지 않는다**(이 파일의 규칙). 2026-12-01 이후로는 `measurement.py`다.
+
+### 죽은 코드를 찾다가 살아 있는 함수 7개를 지웠다
+
+`recipe_learning.py`가 1,308줄인데 `learned_recipes.json`이 비어 있어서 죽은
+코드를 찾았다. 내 스크립트가 찍은 **"내부 전용"을 "미사용"으로 읽고** 7개를
+지웠다 — `_coerce`·`_num`·`compile_trigger`·`as_recipes`·`parse_prediction`·
+`_json_objects`·`_json_spans`. 전부 같은 모듈 안에서 호출된다.
+
+그리고 **`import`와 `--only seams`가 통과했다.** 그 경로를 건드리지 않기
+때문이다. `learn_recipes.py`를 돌리면 `NameError`로 깨졌을 것이고, 이것은
+11-30에 `_run_dir`을 지웠을 때와 **같은 종류의 사고**다. 커밋 전이라
+`git checkout`으로 복원했다.
+
+다시 세니 **어디서도 참조되지 않는 정의는 0개**였다. 지울 것이 없었다.
+
+### `learned_recipes.json`이 비어 있는 이유 — 안 돌아서가 아니다
+
+git 이력이 말한다:
+
+```
+c1ccb76 (최초)    admitted 4 / rejected 100   <- 제대로 돌았다
+bfdb042 (11-16)   admitted 0 / rejected 0     <- 비웠다
+```
+
+승인됐던 4개가 전부 **지금은 무효인 전제** 위에 있었다 — 깊이 30(측정된
+knee는 100), `enable_chapter_filter: True`(해롭다고 측정), `weight_semantic:
+1.0`(아무도 고른 적 없는 θ₀ 기본값), `mmr_diversity_weight`(미탐색). 11-16에
+비운 것이 맞는 판단이었다.
+
+그리고 **거절 사유가 100개 전부 기록되지 않았다**(`?`). 그 100개에서 배울
+수 있는 것이 0이다. 이번 주에 `rule_lifts`·`bundle_lifts`에 `why`/
+`zero_reason`을 넣은 것과 정확히 대비되는 지점이다.
+
 ### 전처리가 데이터셋마다 다르다
 
 네 데이터셋을 비교하는 실험인데 BM25 전처리가 제각각이다:

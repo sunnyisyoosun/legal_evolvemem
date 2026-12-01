@@ -67,7 +67,7 @@ semantic view의 이득 대부분이 날아간다. 이 100은 반환 수 30(=NDC
 | `registry.py` | **레버 등록부**(좌표 `(입력×채점)`) + **세 레시피 타입** `Bundle`/`Constraint`/`Rule` |
 | `measure.py floor` | 데이터셋별 **수용 임계값** — 고정 설정 쌍 13개의 paired bootstrap CI 반폭 중앙값 |
 | `measure.py rules` · `measure.py strip` | **Rule**별 lift 측정 / 삭제 목록 성분별 측정 |
-| `learn_recipes.py` · `recipe_learning.py` | **LLM이 레시피를 제안하고 train-dev가 승인** — 측정·승인 기계와 제안 프롬프트 |
+| `learn_recipes.py` · `measurement.py` | **LLM이 레시피를 제안하고 train-dev가 승인** — 측정·승인 기계와 제안 프롬프트 |
 | `runs.py select` | 진화 라운드별 설정을 **val에서 재채점·선택** |
 | **`legal_evolve.py`** | **진화 루프를 검색 과제로** — 어댑터 · 이음매 3개 · 진단 컨텍스트 |
 | `query_rewrite.py` | LLM 쿼리 재작성 (언어별 프롬프트, 디스크 캐싱) |

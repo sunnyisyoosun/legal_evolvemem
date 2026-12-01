@@ -621,14 +621,14 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
             "entity_swap_keyword_k": _VIEW_DEPTH,
         }
     # Restrict the action space to the fields MEASURED to change the ranking
-    # in this pipeline (recipe_learning.EFFECTIVE_FIELDS: 12 of 45; see that
+    # in this pipeline (measurement.EFFECTIVE_FIELDS: 12 of 45; see that
     # module for the probe). Before this, 37% of the field changes the loop
     # made over 16 runs landed on fields that cannot move the metric --
     # `enable_intent_planning` 28 times, `entity_swap_semantic_k` 18,
     # `intent_final_context` 12 -- each one a step-cap slot spent on a round
     # that could not teach anything. The remaining 33 fields stay in
     # RetrievalConfig at their defaults; they are simply not offered.
-    import recipe_learning as _RLF
+    import measurement as _RLF
     # Per-dataset, not global. `enable_query_rewrite` reads a precomputed
     # rewrite per query from cache/rewrite/<dataset>.json; where that file
     # does not cover this query, `legal_retriever.expand_query` returns the
@@ -839,13 +839,13 @@ def _clamped_value(key, val):
 def _RLF_FIELDS() -> frozenset[str]:
     """Every name `RetrievalConfig` actually has (45), cached.
 
-    The authority is `recipe_learning._FIELD_TYPE`, which is also what the
+    The authority is `measurement._FIELD_TYPE`, which is also what the
     action-space probe counts, so "exists" and "is proposable" cannot drift
     apart into two different lists.
     """
     global _FIELDS_CACHE
     if _FIELDS_CACHE is None:
-        import recipe_learning as _RL
+        import measurement as _RL
         _FIELDS_CACHE = frozenset(_RL._FIELD_TYPE)
     return _FIELDS_CACHE
 
@@ -1085,7 +1085,7 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
     The API key is never written. The model and endpoint are, because they
     are part of the condition.
     """
-    import recipe_learning as RL
+    import measurement as RL
     import subprocess
 
     def _commit(path, dirty_ok=True):
@@ -1302,7 +1302,7 @@ def write_index(base: str) -> str:
     """
     import yaml as _y
     import runs as _R
-    import recipe_learning as _RL
+    import measurement as _RL
     rows = []
     for d in sorted(glob.glob(f"{base}/*")):
         if not os.path.isdir(d) or not glob.glob(f"{d}/round_*.json"):
@@ -1971,7 +1971,7 @@ def main():
     ap.add_argument("--acceptance-threshold", default="auto",
                     help="delta a round must beat the incumbent best by. "
                          "'auto' (default) uses the measured noise floor for "
-                         "this dataset (recipe_learning.noise_floor); a float "
+                         "this dataset (measurement.noise_floor); a float "
                          "pins it; 'engine' keeps the engine's 0.003, which "
                          "is a LoCoMo-era default BELOW our noise floor on "
                          "three of four datasets -- use it only to reproduce "
@@ -2099,10 +2099,10 @@ def main():
     if a.max_queries:
         qa_pairs = qa_pairs[:a.max_queries]
     if a.exclude_recipe_dev:
-        import recipe_learning
+        import measurement
         before = len(qa_pairs)
         qa_pairs = [p for p in qa_pairs
-                    if not recipe_learning.dev_bucket(_qid_of(p))]
+                    if not measurement.dev_bucket(_qid_of(p))]
         print(f"fitness set: {before} -> {len(qa_pairs)} "
               f"(train-dev held out for recipe admission)", flush=True)
     print(f"{len(qa_pairs)} queries, split={a.split}", flush=True)
@@ -2112,7 +2112,7 @@ def main():
     # LeCaRD (7.7x), LeCaRDv2 and COLIEE (1.7x each), so the loop was
     # accepting rounds it could not distinguish from doing nothing and
     # elitism then carried them forward as the incumbent best.
-    import recipe_learning as _RLT
+    import measurement as _RLT
     if a.acceptance_threshold == "auto":
         accept_thr, thr_why = _RLT.noise_floor(a.dataset)
         if accept_thr <= 0:
@@ -2237,7 +2237,7 @@ def main():
         # pool and says so in the log: "tried and failed" and "never
         # exercised" must not look alike (METHODOLOGY 13), and a new dataset
         # is always the unmeasured case.
-        import recipe_learning as _RLB
+        import measurement as _RLB
         _ok_b, _declined_b = _RLB.admitted_bundles(a.dataset)
         _bad_b = dict(_declined_b)
         _live_b = tuple(b for b in REG.BUNDLES if b.name not in _bad_b)
@@ -2254,8 +2254,8 @@ def main():
         print(f"recipes: hand-written pool emptied (--recipes {a.recipes})",
               flush=True)
     if a.recipes in ("learned", "both"):
-        import recipe_learning
-        n = recipe_learning.install(dataset=a.dataset)
+        import measurement
+        n = measurement.install(dataset=a.dataset)
         print(f"recipes: +{n} learned (LLM-proposed, train-dev admitted "
               f"on {a.dataset})", flush=True)
         if not n:

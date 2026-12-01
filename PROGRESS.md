@@ -163,7 +163,7 @@ A(COLIEE·LEGAR 5회씩)와 B를 그 위에서 다시. val 선택 보정과 확�
 | **레시피 세 타입** | `Recipe` 하나가 세 일을 담고 있었다 → **Bundle**(필드 집합, 값 없음) · **Constraint**(금지 상태) · **Rule**(재작성 텍스트). 5장 → **1+1+1**. 단일 필드 Bundle은 **생성 자체가 안 된다**(`__post_init__`) |
 | **Bundle cap seam** | Bundle은 값이 없어 벤더 `Recipe`로 변환이 **원리적으로 불가능**하다. shim(`proposal={}`)으로 이름만 받고, 우리 엔진이 `cap' = cap + |제안 ∩ 번들 필드|`로 넓힌다. 벤더 포크 없음 |
 | **floor 출처 교체** | 수용 임계값이 `measure.py rules`가 **마침 측정해 둔 카드들**의 CI 중앙값이었다 — pool의 성질이지 데이터셋의 성질이 아니다. 그 숫자를 만든 카드 8장 중 **3장은 이미 존재하지 않았다**. 고정 **설정 쌍 13개**로 교체(`measure.py floor`), LeCaRD **0.0228 → 0.0103** |
-| **`measure_recipes` 축소** | 207 → **151줄**, Rule 전용. "설정 둘 채점 → paired bootstrap"이 **세 군데** 복사돼 있던 것을 `recipe_learning.measure_pair()`로 합쳤다 |
+| **`measure_recipes` 축소** | 207 → **151줄**, Rule 전용. "설정 둘 채점 → paired bootstrap"이 **세 군데** 복사돼 있던 것을 `measurement.measure_pair()`로 합쳤다 |
 | **Axis B 잔재 제거** | 8,545 쿼리 행에 `difficulty_class`가 **0개**인데 함수·분기·캐리 목록이 남아 있었다. `LABEL_KEYS`와 `REQUIRED`가 같은 튜플이 되어 하나로 |
 | **파일 정리** | `levers.py`+`recipes.py` → **`registry.py`** (Rule의 좌표 불변식이 두 파일에 걸쳐 있었다). 6개 파일에 복사돼 있던 로딩 블록 → `evaluate.load_fold()` |
 | **긴 작업이 결과를 잃던 결함** | `measure.py floor`·`measure.py rules`가 **전체 루프 끝에 한 번** 기록해서, 중단되면 끝난 데이터셋까지 날아갔다(실제로 한 번 겪었다) → 데이터셋마다 기록 |

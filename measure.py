@@ -8,7 +8,7 @@
 Four jobs, one operation: score two (or N) configurations on the same
 queries and read the per-query differences. They were four scripts with the
 same argparse, the same per-dataset loop and the same merge-write, which is
-where `recipe_learning.measure_pair` came from.
+where `measurement.measure_pair` came from.
 
 What each one answers
 ---------------------
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse, json, os, statistics as st, sys, time
 from dataclasses import replace
 import legal_retriever as L                      # noqa: E402
-import recipe_learning as RL                     # noqa: E402
+import measurement as RL                     # noqa: E402
 import registry as REG                           # noqa: E402
 import query_rewrite as QR                       # noqa: E402
 from evaluate import (CASE_DIR, EVAL_K, PRIMARY, QRELS, format_strata,  # noqa: E402
@@ -42,7 +42,7 @@ import legal_retriever as L
 from evolvemem.multi_retriever import RetrievalConfig
 import argparse, json, os, re, statistics as st, sys
 import legal_meta as LM
-import recipe_learning as RL
+import measurement as RL
 
 
 # ======================================================================
@@ -292,7 +292,7 @@ def run_bundles(a) -> None:
 
     For fields A and B the loop scores four configurations on one fold --
     base, +A, +B, +AB -- and asks whether the whole differs from the sum of
-    the parts. `recipe_learning.admit_bundle` does the test; this produces
+    the parts. `measurement.admit_bundle` does the test; this produces
     the three per-query delta lists it needs.
 
     A bundle of more than two fields is measured as 2x2 over a SPLIT of its

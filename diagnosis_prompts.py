@@ -17,7 +17,7 @@ action space, the same step cap, the same rubric, the same output schema --
 so the only variable across datasets is the language of the wording. They
 also keep every identifier in English: RetrievalConfig field names, enum
 values such as "rrf", recipe names, and every JSON key. Those are code, and
-`recipe_learning.validate()` drops a proposal whose field name it cannot
+`measurement.validate()` drops a proposal whose field name it cannot
 match; a translated key would read as a failed idea instead of an invalid
 one.
 
@@ -34,7 +34,7 @@ from scratch instead, which means:
   * English is NOT byte-identical to what ran before 2026-11-11. COLIEE's
     numbers move too, and the comparison against that baseline measures
     "our prompt vs LoCoMo's filtered prompt", not language.
-  * Only the 12 fields in `recipe_learning.EFFECTIVE_FIELDS` are documented.
+  * Only the 12 fields in `measurement.EFFECTIVE_FIELDS` are documented.
     The engine already filters `current_config` to the action space; showing
     descriptions of 13 further fields the validator will drop was the same
     leak from the other side.
@@ -408,7 +408,7 @@ def install(dataset: str, diagnosis_module, fields=None, tiers=None) -> str:
     """
     lang = LANG_OF[dataset]
     if fields is None:
-        import recipe_learning as _RL
+        import measurement as _RL
         fields = list(_RL.EFFECTIVE_FIELDS)
     check_field_docs()
     for lg, tpl in PROMPTS.items():
@@ -1058,7 +1058,7 @@ def check_field_docs() -> None:
     """Raise unless the three languages document the same fields in the same
     order, and unless every EFFECTIVE_FIELD has a line. A field with no entry
     would be proposable but undocumented -- the mirror of the bug above."""
-    import recipe_learning as _RL
+    import measurement as _RL
     keys = [list(FIELD_DOCS[lg]) for lg in ("en", "zh", "ko")]
     if not (keys[0] == keys[1] == keys[2]):
         raise ValueError(f"FIELD_DOCS keys differ across languages: {keys}")
@@ -1130,7 +1130,7 @@ def render_priority(tiers: dict, fields, lang: str) -> str:
 # ════════════════════════════════════════════════════════════════════════
 # Merged from recipe_text.py on 2026-11-11. It was a separate module and had
 # to import this one for the renderer labels while this one imported
-# recipe_learning, which imports this one back -- a three-way cycle that only
+# measurement, which imports this one back -- a three-way cycle that only
 # worked because every edge was a function-local import. Both files hold the
 # same thing: text the diagnosis LLM reads, in the corpus language. One file.
 #

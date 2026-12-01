@@ -293,7 +293,7 @@ def _cli_replay():
                     help="'auto' (default) uses this dataset's measured "
                          "noise floor; a float pins it")
     a = ap.parse_args()
-    import recipe_learning as RL
+    import measurement as RL
     from legal_evolve import PRIMARY
     if a.threshold == "auto":
         thr, why = RL.noise_floor(a.dataset)
@@ -394,7 +394,7 @@ def _cli_select_on_val():
         seen.add(key)
         rows.append((n, f"round_{n}", *score(as_config(cfg)), cfg))
 
-    import recipe_learning as RL
+    import measurement as RL
     t0, v0, t0q, v0q = rows[0][2], rows[0][3], rows[0][4], rows[0][5]
 
     def val_ci(vq: dict) -> tuple[float, float, float]:
