@@ -291,8 +291,11 @@ def check_levers() -> list[str]:
         bad.append(f"levers: {msg}")
 
     # Vocabulary. A free-form coordinate would make R2 unenforceable -- two
-    # spellings of the same cell would not collide.
-    for l in REG.LEVERS:
+    # spellings of the same cell would not collide. Checked over
+    # `all_levers()`: a retired or vacant entry still OCCUPIES a coordinate,
+    # which is why it is kept at all, so a typo in its input or scorer would
+    # leave that cell unguarded.
+    for l in REG.all_levers():
         if l.input not in REG.INPUTS:
             fail(f"{l.name}: input {l.input!r} not in {REG.INPUTS}")
         if l.scorer not in REG.SCORERS:
@@ -351,7 +354,7 @@ def check_levers() -> list[str]:
     # otherwise leave the registry quietly describing something that no
     # longer exists.
     real = {fl.name for fl in __import__("dataclasses").fields(RetrievalConfig)}
-    for l in REG.LEVERS:
+    for l in REG.all_levers():
         for f in l.fields + l.shares:
             if f not in real:
                 fail(f"{l.name}: {f} is not a RetrievalConfig field")
@@ -433,8 +436,8 @@ def check_levers() -> list[str]:
             fail(f"assembled rewrite prompt ({lang}) differs from the legacy "
                  f"text: cache/rewrite/*.json is no longer attributable")
 
-    n_act = len(REG.active())
-    print(f"  registry         levers={len(REG.LEVERS)} active={n_act} "
+    print(f"  registry         active={len(REG.LEVERS)} "
+          f"retired={len(REG.RETIRED)} vacant={len(REG.VACANT)} "
           f"fields={len(owned)}+{len(REG.NON_LEVER_FIELDS)} non-lever "
           f"= {len(accounted)} of {len(proposable)} proposable")
     for w in waived:
@@ -442,10 +445,12 @@ def check_levers() -> list[str]:
     print(f"    recipes          bundles={len(REG.BUNDLES)} "
           f"constraints={len(REG.CONSTRAINTS)} rules={len(REG.RULES)} "
           f"({REG.BUNDLE_WIRING})")
-    for l in REG.LEVERS:
-        if l.status == "vacant":
-            print(f"    vacant cell: {l.name} "
-                  f"({l.input}, {l.scorer}, {l.combine})")
+    for l in REG.VACANT:
+        print(f"    vacant cell: {l.name} "
+              f"({l.input}, {l.scorer}, {l.combine})")
+    for l in REG.RETIRED:
+        print(f"    retired cell: {l.name} "
+              f"({l.input}, {l.scorer}, {l.combine}) -- kept so R2 guards it")
 
 
     # The engine's two whole-config trapdoors must stay shut.

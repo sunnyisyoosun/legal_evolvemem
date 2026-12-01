@@ -169,33 +169,6 @@ LEVERS: tuple[Lever, ...] = (
              "term-frequency reweighting of a subset. Cached for LeCaRDv2 "
              "only; dropped from the action space elsewhere.",
     ),
-    Lever(
-        name="strip-semantic", input="strip", scorer="embedding",
-        combine="view",
-        status="retired",
-        note="entity_swap_semantic_k pinned to 0. Retired because the main "
-             "semantic view reads the same original text, so this counted one "
-             "ranking twice (JOURNAL 44). Second reason found in code on "
-             "2026-11-16: the swap view is built as `sw_sem + sw_kw` with no "
-             "sort, so under RRF the BM25 half starts at rank "
-             "entity_swap_semantic_k -- switching this on silently penalises "
-             "the lexical half it exists to serve.",
-    ),
-    Lever(
-        name="legal-element expansion", input="expand", scorer="bm25",
-        combine="view",
-        status="vacant",
-        note="EMPTY CELL, and the largest finding of the registry. Both "
-             "query-transforming levers DELETE; nothing adds. BM25 can only "
-             "match terms present in the document, so deletion alone cannot "
-             "raise recall -- which is why rewrite measures +0.0009 CI∋0. "
-             "'When Rules Learn' (Tao et al. 2026) rewrites by EXPANSION "
-             "(synonyms, terminology variants) and concatenates, which is why "
-             "concatenation works there. Filling this cell must use terms "
-             "taken from the query TEXT: expanding from the annotated "
-             "`Crime` field would both double-count the metadata lever and "
-             "raise the leakage question noted there.",
-    ),
 )
 
 
@@ -223,6 +196,49 @@ NON_LEVER_FIELDS: dict[str, str] = {
 }
 
 
+
+# 은퇴·공석은 LEVERS 에서 빼서 활성 목록을 읽을 때 섞이지 않게 한다. 다만
+# 지우지는 않는다 -- 좌표를 점유해야 R2(좌표 유일성)가 그 칸을 지킨다.
+# 비어 있으면 누군가 같은 자리에 새 레버를 넣어도 충돌이 잡히지 않는다.
+# `all_levers()` 가 셋을 합쳐 돌려주고 좌표 검사는 그것을 쓴다.
+RETIRED: tuple[Lever, ...] = (
+    Lever(
+        name="strip-semantic", input="strip", scorer="embedding",
+        combine="view",
+        status="retired",
+        note="entity_swap_semantic_k pinned to 0. Retired because the main "
+             "semantic view reads the same original text, so this counted one "
+             "ranking twice (JOURNAL 44). Second reason found in code on "
+             "2026-11-16: the swap view is built as `sw_sem + sw_kw` with no "
+             "sort, so under RRF the BM25 half starts at rank "
+             "entity_swap_semantic_k -- switching this on silently penalises "
+             "the lexical half it exists to serve.",
+    ),
+)
+
+VACANT: tuple[Lever, ...] = (
+    Lever(
+        name="legal-element expansion", input="expand", scorer="bm25",
+        combine="view",
+        status="vacant",
+        note="EMPTY CELL, and the largest finding of the registry. Both "
+             "query-transforming levers DELETE; nothing adds. BM25 can only "
+             "match terms present in the document, so deletion alone cannot "
+             "raise recall -- which is why rewrite measures +0.0009 CI∋0. "
+             "'When Rules Learn' (Tao et al. 2026) rewrites by EXPANSION "
+             "(synonyms, terminology variants) and concatenates, which is why "
+             "concatenation works there. Filling this cell must use terms "
+             "taken from the query TEXT: expanding from the annotated "
+             "`Crime` field would both double-count the metadata lever and "
+             "raise the leakage question noted there.",
+    ),
+)
+
+
+def all_levers() -> tuple[Lever, ...]:
+    """활성 + 은퇴 + 공석. 좌표 불변식은 셋 전부에 걸린다."""
+    return LEVERS + RETIRED + VACANT
+
 def coordinate(lever: Lever) -> tuple[str, str]:
     """Identity is (input, scorer). `combine` is recorded, not identifying.
 
@@ -245,7 +261,7 @@ def coordinates() -> set[tuple[str, str]]:
     recording it, which is the one thing the rule type is allowed to do and
     therefore the one thing that has to stay visible.
     """
-    return {coordinate(l) for l in LEVERS}
+    return {coordinate(l) for l in all_levers()}
 
 
 def active() -> tuple[Lever, ...]:
