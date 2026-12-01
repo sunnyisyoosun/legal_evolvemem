@@ -133,6 +133,12 @@ EFFECTIVE_FIELDS = [
     "enable_entity_swap", "entity_swap_keyword_k", "fusion_mode",
     "weight_semantic", "weight_keyword", "weight_structured",
     "enable_query_rewrite", "enable_chapter_filter", "mmr_diversity_weight",
+    # Post-fusion reranking. In the list so the discipline applies to it --
+    # the coverage gate drops it while no cache exists, and
+    # `admitted_rerank` drops it when the measurement refused it. Same
+    # treatment as `enable_query_rewrite`, which is the other lever whose
+    # effect depends on a cache someone has to generate.
+    "enable_rerank", "rerank_top_k",
 ]
 ALLOW_INERT = os.environ.get("RECIPE_ALLOW_INERT", "0") != "0"
 
@@ -723,6 +729,7 @@ LIFTS = os.path.join(MEASURE_DIR, "recipe_lifts.json")
 FLOORS = os.path.join(MEASURE_DIR, "noise_floor.json")
 RULE_LIFTS = os.path.join(MEASURE_DIR, "rule_lifts.json")
 BUNDLE_LIFTS = os.path.join(MEASURE_DIR, "bundle_lifts.json")
+RERANK_LIFTS = os.path.join(MEASURE_DIR, "rerank_lifts.json")
 
 
 def noise_floor(dataset: str) -> tuple[float, str]:
@@ -884,6 +891,55 @@ def admitted_bundles(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
             refused.append((name, m.get("why") or "interaction not separated "
                                                   "from zero"))
     return (ok, refused)
+
+
+def admitted_rerank(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Which `rerank_top_k` values earned their place on this dataset.
+
+    The reranker had no admission path while rules and bundles had one, and
+    that asymmetry is how a refused claim stays in the action space: the
+    same shape as `bundle_lifts.json` having no consumer, where a bundle the
+    2x2 had DECLINED went up as a shim anyway and widened the step cap.
+
+    A reranker claims an EFFECT (it reorders and the score moves), so the
+    gate is the Rule's, not the Bundle's: CI over zero, mean over this
+    dataset's noise floor, endpoint above theta_0. The row is keyed by the
+    depth, because "reranking helps" is not one claim -- depth 30 and depth
+    200 hand the model different candidates, and the first checkpoint we
+    tried measured -0.0238 at depth 30.
+
+    An absent row is NOT a rejection: nobody measured it. But note that the
+    coverage gate in `legal_evolve` already keeps the lever out while no
+    cache exists, so "unmeasured" and "unusable" rarely coincide here.
+    """
+    try:
+        with open(RERANK_LIFTS, encoding="utf-8") as f:
+            table = json.load(f)
+    except (OSError, ValueError):
+        return ([], [])
+    row = (table.get(dataset) or {}).get("depths") or {}
+    ok, refused = [], []
+    for depth, m in sorted(row.items(), key=lambda kv: int(kv[0])):
+        if m.get("claim_pp"):
+            ok.append(str(depth))
+        else:
+            why = m.get("zero_reason") or "no gain claimed"
+            refused.append((str(depth), f"{why} (delta {m.get('delta', 0):+.4f}, "
+                                        f"CI95 {m.get('ci95')})"))
+    return (ok, refused)
+
+
+def rerank_status(dataset: str) -> str:
+    """One line for the run log: which depths are admitted, refused, unknown."""
+    ok, refused = admitted_rerank(dataset)
+    parts = []
+    if ok:
+        parts.append("admitted top_k " + ", ".join(ok))
+    for d, why in refused:
+        parts.append(f"REFUSED top_k {d}: {why}")
+    if not parts:
+        parts.append("unmeasured (run `measure.py rerank`)")
+    return "rerank: " + "; ".join(parts)
 
 
 def bundle_status(dataset: str) -> str:

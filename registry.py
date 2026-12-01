@@ -77,8 +77,12 @@ from dataclasses import dataclass, field
 # measured apart from the deletion. It stays `strip` -- colliding, waived and
 # printed on every gate run -- until someone measures compression alone.
 INPUTS = ("original", "strip", "expand")
-SCORERS = ("bm25", "embedding", "metadata")
-COMBINES = ("view", "in-place")
+# `cross-encoder` is a fourth way to score, not a fourth view: it reads the
+# (query, document) pair jointly and produces no candidates of its own.
+SCORERS = ("bm25", "embedding", "metadata", "cross-encoder")
+# `rerank` is a third way to combine: it reorders a ranking that fusion has
+# already produced. `mmr_diversity_weight` belongs to the same layer.
+COMBINES = ("view", "in-place", "rerank")
 
 # Lifecycle. `vacant` rows carry no implementation: they are cells of the grid
 # that nothing fills, kept here because an empty cell is a finding (the
@@ -170,31 +174,28 @@ LEVERS: tuple[Lever, ...] = (
              "only; dropped from the action space elsewhere.",
     ),
     Lever(
-        name="strip-semantic", input="strip", scorer="embedding",
-        combine="view",
-        status="retired",
-        note="entity_swap_semantic_k pinned to 0. Retired because the main "
-             "semantic view reads the same original text, so this counted one "
-             "ranking twice (JOURNAL 44). Second reason found in code on "
-             "2026-11-16: the swap view is built as `sw_sem + sw_kw` with no "
-             "sort, so under RRF the BM25 half starts at rank "
-             "entity_swap_semantic_k -- switching this on silently penalises "
-             "the lexical half it exists to serve.",
-    ),
-    Lever(
-        name="legal-element expansion", input="expand", scorer="bm25",
-        combine="view",
-        status="vacant",
-        note="EMPTY CELL, and the largest finding of the registry. Both "
-             "query-transforming levers DELETE; nothing adds. BM25 can only "
-             "match terms present in the document, so deletion alone cannot "
-             "raise recall -- which is why rewrite measures +0.0009 CI∋0. "
-             "'When Rules Learn' (Tao et al. 2026) rewrites by EXPANSION "
-             "(synonyms, terminology variants) and concatenates, which is why "
-             "concatenation works there. Filling this cell must use terms "
-             "taken from the query TEXT: expanding from the annotated "
-             "`Crime` field would both double-count the metadata lever and "
-             "raise the leakage question noted there.",
+        name="cross-encoder rerank", input="original", scorer="cross-encoder",
+        combine="rerank",
+        status="active",
+        fields=("enable_rerank", "rerank_top_k"),
+        note=("Reorders the FUSED ranking, so it is not a view: it adds no "
+              "candidate and its ceiling is the candidate set it is handed. "
+              "A separate coordinate because RRF cannot do this work -- its "
+              "weight is 1/(60+rank), so a document deep in every view "
+              "(500th: 4/560 = 0.0071) cannot outrank one first in any "
+              "single view (1/61 = 0.0164); `keyword_top_k` above 100 being "
+              "inert is that discount (JOURNAL 42). A cross-encoder has no "
+              "such discount. "
+              "Scores come from `cache/rerank/<dataset>.json`, which depends "
+              "on the (query, document) pair and NOTHING in the config -- so "
+              "one pass up front makes every `rerank_top_k` free and the "
+              "inner loop keeps its zero GPU calls per round. The model is "
+              "trained outside this repo (`train_bert_aux.py`); the engine "
+              "reads its output, never loads it. Inert without a cache. "
+              "Admission is measured separately (`measure.py rerank` -> "
+              "`rerank_lifts.json`): the first checkpoint we tried, trained "
+              "on another candidate distribution, measured -0.0238 on our "
+              "top-30."),
     ),
 )
 
@@ -223,6 +224,49 @@ NON_LEVER_FIELDS: dict[str, str] = {
 }
 
 
+
+# 은퇴·공석은 LEVERS 에서 빼서 활성 목록을 읽을 때 섞이지 않게 한다. 다만
+# 지우지는 않는다 -- 좌표를 점유해야 R2(좌표 유일성)가 그 칸을 지킨다.
+# 비어 있으면 누군가 같은 자리에 새 레버를 넣어도 충돌이 잡히지 않는다.
+# `all_levers()` 가 셋을 합쳐 돌려주고 좌표 검사는 그것을 쓴다.
+RETIRED: tuple[Lever, ...] = (
+    Lever(
+        name="strip-semantic", input="strip", scorer="embedding",
+        combine="view",
+        status="retired",
+        note="entity_swap_semantic_k pinned to 0. Retired because the main "
+             "semantic view reads the same original text, so this counted one "
+             "ranking twice (JOURNAL 44). Second reason found in code on "
+             "2026-11-16: the swap view is built as `sw_sem + sw_kw` with no "
+             "sort, so under RRF the BM25 half starts at rank "
+             "entity_swap_semantic_k -- switching this on silently penalises "
+             "the lexical half it exists to serve.",
+    ),
+)
+
+VACANT: tuple[Lever, ...] = (
+    Lever(
+        name="legal-element expansion", input="expand", scorer="bm25",
+        combine="view",
+        status="vacant",
+        note="EMPTY CELL, and the largest finding of the registry. Both "
+             "query-transforming levers DELETE; nothing adds. BM25 can only "
+             "match terms present in the document, so deletion alone cannot "
+             "raise recall -- which is why rewrite measures +0.0009 CI∋0. "
+             "'When Rules Learn' (Tao et al. 2026) rewrites by EXPANSION "
+             "(synonyms, terminology variants) and concatenates, which is why "
+             "concatenation works there. Filling this cell must use terms "
+             "taken from the query TEXT: expanding from the annotated "
+             "`Crime` field would both double-count the metadata lever and "
+             "raise the leakage question noted there.",
+    ),
+)
+
+
+def all_levers() -> tuple[Lever, ...]:
+    """활성 + 은퇴 + 공석. 좌표 불변식은 셋 전부에 걸린다."""
+    return LEVERS + RETIRED + VACANT
+
 def coordinate(lever: Lever) -> tuple[str, str]:
     """Identity is (input, scorer). `combine` is recorded, not identifying.
 
@@ -245,7 +289,7 @@ def coordinates() -> set[tuple[str, str]]:
     recording it, which is the one thing the rule type is allowed to do and
     therefore the one thing that has to stay visible.
     """
-    return {coordinate(l) for l in LEVERS}
+    return {coordinate(l) for l in all_levers()}
 
 
 def active() -> tuple[Lever, ...]:

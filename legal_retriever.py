@@ -542,6 +542,109 @@ def rewrite_coverage(dataset: str, qids) -> tuple[int, int, float]:
     return covered, len(asked), (covered / len(asked) if asked else 0.0)
 
 
+def write_cache_meta(cache_path: str, kind: str, **fields) -> str:
+    """Provenance beside a cache, as JSON. One writer for every cache.
+
+    The `.stamp` sidecar is one pipe-delimited line and `measure.py` checks
+    it with `startswith`, so it cannot carry anything but identity. That was
+    enough while the only cache was the rewrite one and the only question
+    was "which rule". It is not enough now: a rerank cache is the output of
+    a TRAINED MODEL, and "which checkpoint, trained on what" decides whether
+    a number means anything.
+
+    What goes in is the condition, not a description: the model, the file it
+    came from with its size and mtime, how the score was computed, what the
+    candidates were, and how much of the fold is covered. A cache whose
+    provenance is unknown is a measurement nobody can repeat -- the
+    2026-10-22 rewrite cache had exactly that problem (nothing recorded
+    which LLM wrote it).
+    """
+    import datetime as _dt
+    meta = {"kind": kind,
+            "written": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            **fields}
+    p = cache_path.rsplit(".json", 1)[0] + ".meta.json"
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+    return p
+
+
+def file_fingerprint(path: str) -> dict:
+    """Size and mtime of a file a cache depends on, or why it is missing."""
+    import datetime as _dt
+    try:
+        st = os.stat(path)
+        return {"path": path, "bytes": st.st_size,
+                "mtime": _dt.datetime.fromtimestamp(st.st_mtime)
+                .strftime("%Y-%m-%d %H:%M")}
+    except OSError as e:
+        return {"path": path, "error": str(e)}
+
+
+RERANK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "cache", "rerank")
+_RERANK: dict = {}
+
+
+def load_reranks(dataset: str) -> dict:
+    """Cross-encoder scores per query, keyed by query id then doc id.
+
+    The score depends on the (query, document) pair and NOTHING in the
+    config, so it caches exactly like the rewrite cache: one pass up front,
+    then every `rerank_top_k` the loop wants to try is free. That is what
+    keeps the inner loop at zero GPU calls per round, the same property the
+    rewrite cache buys for the rewrite lever.
+    """
+    if dataset not in _RERANK:
+        try:
+            with open(f"{RERANK_DIR}/{dataset}.json", encoding="utf-8") as f:
+                _RERANK[dataset] = json.load(f)
+        except (OSError, ValueError):
+            _RERANK[dataset] = {}
+    return _RERANK[dataset]
+
+
+def rerank_coverage(dataset: str, qids) -> tuple[int, int, float]:
+    """(covered, asked, fraction) of these query ids with any score."""
+    rk = load_reranks(dataset)
+    asked = [str(q) for q in qids]
+    covered = sum(1 for q in asked if rk.get(q))
+    return covered, len(asked), (covered / len(asked) if asked else 0.0)
+
+
+def apply_rerank(ranked: list, query_row: dict, cfg: RetrievalConfig,
+                 dataset: str) -> list:
+    """Reorder the top `rerank_top_k` of a FUSED ranking by cached scores.
+
+    Separate from RRF on purpose, because the two cannot do the same work.
+    RRF combines ranks: a document's weight is 1/(60+rank), so one deep in
+    every view (500th: 4/560 = 0.0071) cannot outrank one that is first in
+    any single view (1/61 = 0.0164). It is structurally unable to promote a
+    deep candidate. Measured consequence: `keyword_top_k` above 100 is inert
+    (JOURNAL 42). A cross-encoder has no such discount -- it reads the pair
+    and can move a 900th-ranked document to the top.
+    #
+    That is where the headroom is. On LeCaRDv2 train the fused top-30 holds
+    10.8 of 27.9 gold while depth 1000 holds 23.8, and perfect reordering of
+    those candidates scores 0.8760 against the 0.4090 we report.
+
+    Scores absent for a document leave it where it was, BELOW every scored
+    one -- a missing score is not evidence of irrelevance, so it must not be
+    read as a low score.
+    """
+    k = int(getattr(cfg, "rerank_top_k", 0) or 0)
+    if not getattr(cfg, "enable_rerank", False) or k <= 0:
+        return ranked
+    scores = load_reranks(dataset).get(str(query_row.get("query_id", "")))
+    if not scores:
+        return ranked
+    head, tail = ranked[:k], ranked[k:]
+    scored = [d for d in head if str(d) in scores]
+    unscored = [d for d in head if str(d) not in scores]
+    scored.sort(key=lambda d: -float(scores[str(d)]))
+    return scored + unscored + tail
+
+
 def expand_query(text: str, query_row: dict, cfg: RetrievalConfig,
                  dataset: str) -> str:
     """Append this query's rewrite when the dimension is on and one exists."""
@@ -832,7 +935,12 @@ def search(index: LegalIndex, query_row: dict, config: RetrievalConfig,
             reference_date=query_row.get("timestamp") or None,
         )
     hits = apply_recency(hits, cfg, query_row)
-    return index.resolve(hits)[:top_n]
+    # Reranking happens AFTER fusion and BEFORE the top_n slice: the stage
+    # exists to pull candidates up from below top_n, so slicing first would
+    # remove the only thing it can act on.
+    ranked = apply_rerank(index.resolve(hits), query_row, cfg,
+                          index.dataset)
+    return ranked[:top_n]
 
 
 # ── Index construction with the semantic view attached ────────────────────

@@ -248,6 +248,37 @@ INERT_DIMENSIONS = (
 )
 
 
+def diagnosis_report(score=None, zero=None, low=None, **kw):
+    """A `DiagnosisReport` built with our metric's names on the way in.
+
+    The vendor's field is `overall_f1`, and in this pipeline it holds
+    NDCG@30. Renaming the field itself is not an addition -- 28 call sites
+    in the engine write or read it, and the prompt templates use it as a
+    `.format()` key that must match what the engine passes -- so the name
+    stays there and stops here, like `qa_score` for the result objects.
+    (The prompt text itself already reads "Score (NDCG@30)": the key is
+    only a placeholder name, so nothing the LLM sees says f1.)
+    """
+    if score is not None:
+        kw["overall_f1"] = score
+    if zero is not None:
+        kw["zero_f1_count"] = zero
+    if low is not None:
+        kw["low_f1_count"] = low
+    return DIAG.DiagnosisReport(**kw)
+
+
+def qa_score(r) -> float:
+    """This QA result's score. It is NDCG@30, whatever the field is called.
+
+    The vendor's `QAResult` names it `f1` and renaming that field would be a
+    change to its data model, not an addition -- so the name stays there and
+    stops here. Our own code reads scores through this, so `f1` does not
+    appear in it and nobody has to remember that it means something else.
+    """
+    return r.f1
+
+
 def _gold_ids(reference: str) -> set[str]:
     """Gold doc ids out of the reference string build_qa_pairs writes.
 
@@ -286,11 +317,11 @@ def _failure_summary(report, results, cat_total, cat_zeros) -> list[str]:
             lines.append(_DP.t("fail.zero_row").format(
                 label=names.get(cat, f"class{cat}"),
                 zero=cat_zeros.get(cat, 0), total=cat_total[cat]))
-    low = sum(1 for r in results if 0 < r.f1 < 0.3)
+    low = sum(1 for r in results if 0 < qa_score(r) < 0.3)
     if low:
         lines.append(_DP.t("fail.low_band").format(n=low, total=len(results)))
 
-    zeros = [r for r in results if r.f1 == 0]
+    zeros = [r for r in results if qa_score(r) == 0]
     if zeros:
         absent = below = unknown = contradiction = 0
         for r in zeros:
@@ -379,10 +410,10 @@ def _rank_note(r, caps) -> str:
     hits = [i + 1 for i, d in enumerate(ranked) if d in gold]
     if gold and hits:
         return _DP.t("sample.head_rank").format(
-            cat=r.category, label=label, score=r.f1,
+            cat=r.category, label=label, score=qa_score(r),
             ranks=", ".join(str(h) for h in hits[:5]), n=len(ranked))
     return _DP.t("sample.head_miss").format(
-        cat=r.category, label=label, score=r.f1)
+        cat=r.category, label=label, score=qa_score(r))
 
 
 def _sample_failures(by_cat, caps, results) -> str:
@@ -397,7 +428,7 @@ def _sample_failures(by_cat, caps, results) -> str:
     from collections import defaultdict
     low_by_cat = defaultdict(list)
     for r in results or []:
-        if 0 < r.f1 < LOW_BAND:
+        if 0 < qa_score(r) < LOW_BAND:
             low_by_cat[r.category].append(r)
 
     lines = []
@@ -590,14 +621,14 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
             "entity_swap_keyword_k": _VIEW_DEPTH,
         }
     # Restrict the action space to the fields MEASURED to change the ranking
-    # in this pipeline (recipe_learning.EFFECTIVE_FIELDS: 12 of 45; see that
+    # in this pipeline (measurement.EFFECTIVE_FIELDS: 12 of 45; see that
     # module for the probe). Before this, 37% of the field changes the loop
     # made over 16 runs landed on fields that cannot move the metric --
     # `enable_intent_planning` 28 times, `entity_swap_semantic_k` 18,
     # `intent_final_context` 12 -- each one a step-cap slot spent on a round
     # that could not teach anything. The remaining 33 fields stay in
     # RetrievalConfig at their defaults; they are simply not offered.
-    import recipe_learning as _RLF
+    import measurement as _RLF
     # Per-dataset, not global. `enable_query_rewrite` reads a precomputed
     # rewrite per query from cache/rewrite/<dataset>.json; where that file
     # does not cover this query, `legal_retriever.expand_query` returns the
@@ -651,6 +682,37 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
                            "refused on this dataset: "
                            + "; ".join(f"{n} -- {why}" for n, why in _refused)
                            + ")")
+    # Reranking: same two gates as the rewrite lever, in the same order.
+    # A cache that does not cover a query leaves `apply_rerank` returning
+    # the fused order untouched, so an uncovered fold measures the lever on
+    # a fraction of the corpus (R3); and a depth the measurement refused
+    # must not stay proposable.
+    _rk_n, _rk_tot, _rk_cov = L.rerank_coverage(dataset, labeled_qids(dataset))
+    _rk_fields = ("enable_rerank", "rerank_top_k")
+    if _rk_cov < L.MIN_REWRITE_COVERAGE:
+        if any(f in fields for f in _rk_fields):
+            for f in _rk_fields:
+                if f in fields:
+                    fields.remove(f)
+            dropped.append(
+                f"enable_rerank, rerank_top_k (rerank cache covers "
+                f"{_rk_n}/{_rk_tot} = {_rk_cov:.1%} of {dataset}, under "
+                f"{L.MIN_REWRITE_COVERAGE:.0%}; {L.RERANK_DIR})"
+                if _rk_n else
+                f"enable_rerank, rerank_top_k (no rerank cache for "
+                f"{dataset} in {L.RERANK_DIR})")
+    else:
+        _rk_ok, _rk_ref = _RLF.admitted_rerank(dataset)
+        if _rk_ref and not _rk_ok:
+            for f in _rk_fields:
+                if f in fields:
+                    fields.remove(f)
+            dropped.append("enable_rerank, rerank_top_k (every measured "
+                           "depth was refused on this dataset: "
+                           + "; ".join(f"top_k {d} -- {w}" for d, w in _rk_ref)
+                           + ")")
+        print(_RLF.rerank_status(dataset), flush=True)
+
     print(_RLF.rule_status(dataset), flush=True)
     DIAG.set_action_fields(fields)
     print(f"action space: {len(fields)} measured-effective "
@@ -808,13 +870,13 @@ def _clamped_value(key, val):
 def _RLF_FIELDS() -> frozenset[str]:
     """Every name `RetrievalConfig` actually has (45), cached.
 
-    The authority is `recipe_learning._FIELD_TYPE`, which is also what the
+    The authority is `measurement._FIELD_TYPE`, which is also what the
     action-space probe counts, so "exists" and "is proposable" cannot drift
     apart into two different lists.
     """
     global _FIELDS_CACHE
     if _FIELDS_CACHE is None:
-        import recipe_learning as _RL
+        import measurement as _RL
         _FIELDS_CACHE = frozenset(_RL._FIELD_TYPE)
     return _FIELDS_CACHE
 
@@ -1054,7 +1116,7 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
     The API key is never written. The model and endpoint are, because they
     are part of the condition.
     """
-    import recipe_learning as RL
+    import measurement as RL
     import subprocess
 
     def _commit(path, dirty_ok=True):
@@ -1196,6 +1258,64 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
     print(f"run config -> {path}", flush=True)
 
 
+# The engine names every score `f1`; in this pipeline every one of them is
+# NDCG@30. `summary()` was relabelled for the prompt on 2026-11-30, but the
+# ROUND FILES kept the vendor's key names, and the note written at the time
+# -- "a trap for whoever reads best_f1 out of the JSON a month from now" --
+# came true the same week: the first person to open evolution_final.json read
+# `"f1": 0.3884` and asked why it says f1.
+#
+# So the run folder's own files are renamed after the run. `resume_state.json`
+# is deliberately NOT renamed: the vendor reads those keys back when
+# resuming, and a rename there would break `--resume` silently.
+_METRIC_KEYS = {"f1": PRIMARY, "best_f1": f"best_{PRIMARY}",
+                "cat_f1": f"cat_{PRIMARY}", "zero_f1_count": "zero_count",
+                "low_f1_count": "low_count", "f1_before": f"{PRIMARY}_before",
+                "f1_after": f"{PRIMARY}_after"}
+
+
+def _rename_metric_keys(obj):
+    """`f1` -> `NDCG@30`, recursively, preserving order."""
+    if isinstance(obj, dict):
+        return {_METRIC_KEYS.get(k, k): _rename_metric_keys(v)
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_rename_metric_keys(v) for v in obj]
+    return obj
+
+
+def rename_run_metrics(run_dir: str) -> int:
+    """Rewrite this run's JSON so its scores are named for the metric."""
+    import glob as _g
+    done = 0
+    for p in sorted(_g.glob(f"{run_dir}/round_*.json")) + \
+            [f"{run_dir}/evolution_final.json"]:
+        if not os.path.exists(p):
+            continue
+        with open(p, encoding="utf-8") as f:
+            doc = json.load(f)
+        new = _rename_metric_keys(doc)
+        if new != doc:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(new, f, ensure_ascii=False, indent=1)
+            done += 1
+    return done
+
+
+def metric_of(doc: dict, *, best: bool = False):
+    """A score out of a run file under either naming.
+
+    Runs before 2026-12-01 wrote `f1`/`best_f1`; after, the metric's own
+    name. Readers take both rather than silently finding nothing -- the old
+    folders are the only record of those runs.
+    """
+    keys = ((f"best_{PRIMARY}", "best_f1") if best else (PRIMARY, "f1"))
+    for k in keys:
+        if k in doc:
+            return doc[k]
+    return None
+
+
 def write_index(base: str) -> str:
     """Rebuild `index.txt`: one line per run folder under `{out}/{dataset}`.
 
@@ -1213,7 +1333,7 @@ def write_index(base: str) -> str:
     """
     import yaml as _y
     import runs as _R
-    import recipe_learning as _RL
+    import measurement as _RL
     rows = []
     for d in sorted(glob.glob(f"{base}/*")):
         if not os.path.isdir(d) or not glob.glob(f"{d}/round_*.json"):
@@ -1228,7 +1348,7 @@ def write_index(base: str) -> str:
             thr = _RL.noise_floor(ds)[0]
         eng = rep = None
         if os.path.exists(fin_p):
-            eng = json.load(open(fin_p, encoding="utf-8")).get("best_f1")
+            eng = metric_of(json.load(open(fin_p, encoding="utf-8")), best=True)
         try:
             rep = _R.replay(d, thr).get("replay_best_score")
         except Exception:
@@ -1688,8 +1808,12 @@ def _qid_of(pair: dict):
 
 
 def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
-                  seed: int | None = 0):
+                  seed: int | None = 0, repair_json: bool = True):
     """OpenAI-compatible call in the (messages, max_tokens, temperature) shape.
+
+    `repair_json` is for callers that expect a JSON object back (diagnosis,
+    recipe learning). Rewrite generation must pass False: its answer is
+    plain text, and repairing it means asking the model for JSON instead.
 
     `seed` is passed through because temperature=0 alone did not reproduce:
     two runs whose round-1 state was identical to six decimals produced
@@ -1730,7 +1854,14 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
             # perfectly good object is sitting inside it. So the repair is to
             # hand back exactly one balanced object: then the engine's greedy
             # regex can only match that.
-            if max_tokens >= 1024 and text:
+            # `repair_json`, not a max_tokens threshold. The first version
+            # of this used `max_tokens >= 1024` to mean "this is a diagnosis
+            # call", and the rewrite generator asks for 2000 -- so a plain
+            # Chinese rewrite was treated as malformed JSON and the model was
+            # asked to "reply again with the JSON object only". It corrupts
+            # the thing it was meant to protect. The caller knows what shape
+            # it expects; the budget does not.
+            if repair_json and text:
                 fixed = _extract_json(text)
                 if fixed is None:
                     print("  [llm] response carried no parseable JSON object; "
@@ -1882,7 +2013,7 @@ def main():
     ap.add_argument("--acceptance-threshold", default="auto",
                     help="delta a round must beat the incumbent best by. "
                          "'auto' (default) uses the measured noise floor for "
-                         "this dataset (recipe_learning.noise_floor); a float "
+                         "this dataset (measurement.noise_floor); a float "
                          "pins it; 'engine' keeps the engine's 0.003, which "
                          "is a LoCoMo-era default BELOW our noise floor on "
                          "three of four datasets -- use it only to reproduce "
@@ -2010,10 +2141,10 @@ def main():
     if a.max_queries:
         qa_pairs = qa_pairs[:a.max_queries]
     if a.exclude_recipe_dev:
-        import recipe_learning
+        import measurement
         before = len(qa_pairs)
         qa_pairs = [p for p in qa_pairs
-                    if not recipe_learning.dev_bucket(_qid_of(p))]
+                    if not measurement.dev_bucket(_qid_of(p))]
         print(f"fitness set: {before} -> {len(qa_pairs)} "
               f"(train-dev held out for recipe admission)", flush=True)
     print(f"{len(qa_pairs)} queries, split={a.split}", flush=True)
@@ -2023,7 +2154,7 @@ def main():
     # LeCaRD (7.7x), LeCaRDv2 and COLIEE (1.7x each), so the loop was
     # accepting rounds it could not distinguish from doing nothing and
     # elitism then carried them forward as the incumbent best.
-    import recipe_learning as _RLT
+    import measurement as _RLT
     if a.acceptance_threshold == "auto":
         accept_thr, thr_why = _RLT.noise_floor(a.dataset)
         if accept_thr <= 0:
@@ -2148,7 +2279,7 @@ def main():
         # pool and says so in the log: "tried and failed" and "never
         # exercised" must not look alike (METHODOLOGY 13), and a new dataset
         # is always the unmeasured case.
-        import recipe_learning as _RLB
+        import measurement as _RLB
         _ok_b, _declined_b = _RLB.admitted_bundles(a.dataset)
         _bad_b = dict(_declined_b)
         _live_b = tuple(b for b in REG.BUNDLES if b.name not in _bad_b)
@@ -2165,8 +2296,8 @@ def main():
         print(f"recipes: hand-written pool emptied (--recipes {a.recipes})",
               flush=True)
     if a.recipes in ("learned", "both"):
-        import recipe_learning
-        n = recipe_learning.install(dataset=a.dataset)
+        import measurement
+        n = measurement.install(dataset=a.dataset)
         print(f"recipes: +{n} learned (LLM-proposed, train-dev admitted "
               f"on {a.dataset})", flush=True)
         if not n:
@@ -2238,6 +2369,10 @@ def main():
     print(f"best config -> {path}")
     # The table that makes a folder of timestamps readable. Written last,
     # because it carries this run's result as well as its settings.
+    n_renamed = rename_run_metrics(cfg.results_dir)
+    if n_renamed:
+        print(f"run files: renamed the engine's `f1` keys to {PRIMARY} "
+              f"in {n_renamed} file(s)", flush=True)
     idx = write_index(os.path.dirname(cfg.results_dir))
     if idx:
         print(f"\n{idx}")

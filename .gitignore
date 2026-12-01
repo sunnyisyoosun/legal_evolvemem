@@ -3,7 +3,18 @@ corpus/
 embeddings/
 
 # Auto-rebuilt on first use (LegalIndex.CACHE_DIR), 360MB
-cache/
+# `cache/**` and not `cache/`: git does not descend into an excluded
+# DIRECTORY, so a negation under it never fires. Excluding the contents and
+# re-including the directories is what makes the two exceptions below work.
+cache/**
+!cache/**/
+# ...but NOT the provenance beside each cache. The cache body is
+# regenerable; its provenance is not. `.meta.json` records which model and
+# which training distribution produced a cache and `.stamp` records the
+# rule identity, and those are the only record of what a measurement rests
+# on -- 1-2 KB each against a 4.6 MB body.
+!cache/**/*.meta.json
+!cache/**/*.stamp
 
 # Per-query dumps, 1.1GB across 97 files. The aggregate each round is in
 # round_N.json, which IS tracked; raw_results.jsonl is the per-query detail

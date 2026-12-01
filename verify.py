@@ -34,6 +34,7 @@ import argparse
 import importlib
 import json
 import glob
+import io
 import os
 import sys
 from dataclasses import replace
@@ -42,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import legal_evolve as LE
 import diagnosis_prompts as DP
-import recipe_learning as RL
+import measurement as RL
 import legal_retriever as L
 import registry as REG
 import query_rewrite as QR
@@ -72,6 +73,10 @@ def assemble(dataset: str) -> tuple[str, list, float, list]:
                            semantic_top_k=100)
     prompt = DIAG._filtered_prompt().format(
         benchmark="legal_retrieval", total_memories=1000, total_questions=100,
+        # The template's own placeholder name (diagnosis_prompts uses
+        # `{overall_f1}`), not a field we choose. The text beside it already
+        # reads "Score (NDCG@30)"; renaming the key would need the engine's
+        # format call to pass the new one.
         overall_f1=0.3, zero_count=10, current_config="{}",
         failure_summary="(summary)", category_breakdown="(breakdown)",
         sample_failures="(samples)", attempt_history="(none)",
@@ -127,7 +132,7 @@ def check_prompt(dataset: str) -> list[str]:
     # Three places had to agree and none of them was checked: the value the
     # diagnosis LLM may propose (diagnosis ENUM_VALUES, overridden in
     # legal_evolve.setup), the value a recipe may carry
-    # (recipe_learning.ENUMS), and the prompt text that tells the LLM which
+    # (measurement.ENUMS), and the prompt text that tells the LLM which
     # values exist. The prompt may NAME it -- it now says why it is refused --
     # so the string check is on the two validators, and the prompt is checked
     # for the refusal instead of for absence.
@@ -135,7 +140,7 @@ def check_prompt(dataset: str) -> list[str]:
         fail("first_found is still proposable: legal_evolve.setup did not "
              "override diagnosis ENUM_VALUES")
     if "first_found" in RL.ENUMS.get("fusion_mode", ()):
-        fail("first_found is still a legal recipe value in recipe_learning.ENUMS")
+        fail("first_found is still a legal recipe value in measurement.ENUMS")
 
     # 4c. a REFUSED rule must not still be proposable
     #
@@ -168,6 +173,26 @@ def check_prompt(dataset: str) -> list[str]:
             fail(f"bundle(s) declined on this dataset are installed anyway: "
                  f"{', '.join(_up)} -- the step cap would widen for an "
                  f"interaction the measurement refused")
+
+    # 4c3. a REFUSED rerank depth must not stay proposable, and an
+    #      uncovered cache must not look live
+    #
+    # The reranker went in with no admission path while rules and bundles
+    # had one. That asymmetry is exactly how `bundle_lifts.json` went
+    # unread: a claim the measurement refused stayed in the action space
+    # because nothing connected the verdict to the loop.
+    _rk_ok, _rk_ref = RL.admitted_rerank(dataset)
+    _rk_live = [f for f in ("enable_rerank", "rerank_top_k") if f in fields]
+    _rk_n, _rk_tot, _rk_cov = L.rerank_coverage(dataset, labeled_qids(dataset))
+    if _rk_live and _rk_ref and not _rk_ok:
+        fail(f"every measured rerank depth is refused here, but "
+             f"{', '.join(_rk_live)} is still proposable: "
+             + "; ".join(f"top_k {d}" for d, _ in _rk_ref))
+    if _rk_live and _rk_cov < L.MIN_REWRITE_COVERAGE:
+        fail(f"{', '.join(_rk_live)} is proposable but the rerank cache "
+             f"covers only {_rk_n}/{_rk_tot} = {_rk_cov:.1%} of {dataset}")
+    print(f"  {dataset:16s} rerank cache {_rk_n}/{_rk_tot} = {_rk_cov:.1%} "
+          f"-> lever {'live' if _rk_live else 'inert'}", flush=True)
 
     # 4d. a PARTIALLY generated rewrite cache must not look live
     #
@@ -287,8 +312,11 @@ def check_levers() -> list[str]:
         bad.append(f"levers: {msg}")
 
     # Vocabulary. A free-form coordinate would make R2 unenforceable -- two
-    # spellings of the same cell would not collide.
-    for l in REG.LEVERS:
+    # spellings of the same cell would not collide. Checked over
+    # `all_levers()`: a retired or vacant entry still OCCUPIES a coordinate,
+    # which is why it is kept at all, so a typo in its input or scorer would
+    # leave that cell unguarded.
+    for l in REG.all_levers():
         if l.input not in REG.INPUTS:
             fail(f"{l.name}: input {l.input!r} not in {REG.INPUTS}")
         if l.scorer not in REG.SCORERS:
@@ -347,7 +375,7 @@ def check_levers() -> list[str]:
     # otherwise leave the registry quietly describing something that no
     # longer exists.
     real = {fl.name for fl in __import__("dataclasses").fields(RetrievalConfig)}
-    for l in REG.LEVERS:
+    for l in REG.all_levers():
         for f in l.fields + l.shares:
             if f not in real:
                 fail(f"{l.name}: {f} is not a RetrievalConfig field")
@@ -378,7 +406,7 @@ def check_levers() -> list[str]:
     # question its type cannot answer -- that is the error the split fixed.
     for fn in ("admit_rule", "admit_bundle"):
         if not hasattr(RL, fn):
-            fail(f"recipe_learning.{fn} is missing: the two admission paths "
+            fail(f"measurement.{fn} is missing: the two admission paths "
                  f"have collapsed back into one")
     # Self-test the interaction gate on constructed data: a broken bootstrap
     # here would admit every bundle silently, and no dataset would show it.
@@ -429,8 +457,8 @@ def check_levers() -> list[str]:
             fail(f"assembled rewrite prompt ({lang}) differs from the legacy "
                  f"text: cache/rewrite/*.json is no longer attributable")
 
-    n_act = len(REG.active())
-    print(f"  registry         levers={len(REG.LEVERS)} active={n_act} "
+    print(f"  registry         active={len(REG.LEVERS)} "
+          f"retired={len(REG.RETIRED)} vacant={len(REG.VACANT)} "
           f"fields={len(owned)}+{len(REG.NON_LEVER_FIELDS)} non-lever "
           f"= {len(accounted)} of {len(proposable)} proposable")
     for w in waived:
@@ -438,10 +466,12 @@ def check_levers() -> list[str]:
     print(f"    recipes          bundles={len(REG.BUNDLES)} "
           f"constraints={len(REG.CONSTRAINTS)} rules={len(REG.RULES)} "
           f"({REG.BUNDLE_WIRING})")
-    for l in REG.LEVERS:
-        if l.status == "vacant":
-            print(f"    vacant cell: {l.name} "
-                  f"({l.input}, {l.scorer}, {l.combine})")
+    for l in REG.VACANT:
+        print(f"    vacant cell: {l.name} "
+              f"({l.input}, {l.scorer}, {l.combine})")
+    for l in REG.RETIRED:
+        print(f"    retired cell: {l.name} "
+              f"({l.input}, {l.scorer}, {l.combine}) -- kept so R2 guards it")
 
 
     # The engine's two whole-config trapdoors must stay shut.
@@ -557,9 +587,9 @@ def check_seams(dataset: str) -> list[str]:
     # ORDER of a ranked list), and in the round record it is a trap for
     # whoever reads `best_f1` out of the JSON later. The relabel is a
     # class-attribute seam, which a vendor bump silently undoes.
-    _sum = DIAG.DiagnosisReport(
-        total_questions=10, overall_f1=0.4, zero_f1_count=1,
-        low_f1_count=2, category_f1={1: 0.4}).summary()
+    _sum = LE.diagnosis_report(
+        total_questions=10, score=0.4, zero=1, low=2,
+        category_f1={1: 0.4}).summary()
     for _stale in ("Overall F1", "Zero-F1", "Low-F1", "Category F1"):
         if _stale in _sum:
             fail(f"DiagnosisReport.summary() still writes {_stale!r} over a "
@@ -610,6 +640,34 @@ def check_seams(dataset: str) -> list[str]:
                 fail(f"JSON repair: {_name!r} parses but not after the "
                      f"engine's greedy regex, which is the parse that runs")
     print("    json repair      6 response shapes, 4 repaired, 2 left honest")
+
+    # 3. the JSON repair must not reach a caller that expects plain text
+    #
+    # The repair was gated on `max_tokens >= 1024` as a proxy for "this is a
+    # diagnosis call". Rewrite generation asks for 2000, so a plain Chinese
+    # rewrite was read as malformed JSON and the model was asked to "reply
+    # again with the JSON object only" -- the repair corrupting the thing it
+    # exists to protect. Caught by reading a generation log, not by this
+    # file: the 6-shape self-test above exercises `_extract_json` directly
+    # and says nothing about WHICH callers receive it.
+    #
+    # The discriminator is now an explicit `repair_json` flag. What this
+    # checks is that the flag exists, defaults to on for the diagnosis path,
+    # and that a plain-text answer survives when a caller turns it off.
+    import inspect as _insp
+    _sig = _insp.signature(LE.make_llm_call)
+    if "repair_json" not in _sig.parameters:
+        fail("make_llm_call has no `repair_json`: the JSON repair is gated on "
+             "a budget threshold again, which cannot tell a diagnosis call "
+             "from a rewrite call")
+    elif _sig.parameters["repair_json"].default is not True:
+        fail("make_llm_call(repair_json=) must default to True: the vendor "
+             "diagnosis call passes its arguments positionally and cannot "
+             "ask for the repair")
+    _qr = io.open("query_rewrite.py", encoding="utf-8").read()
+    if "repair_json=False" not in _qr:
+        fail("query_rewrite does not turn the JSON repair off; its answer is "
+             "plain text and repairing it asks the model for JSON")
 
     # The proposal seam, on constructed data. `can_change` and the
     # per-category block refuse for several different reasons and record

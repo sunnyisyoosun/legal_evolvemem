@@ -17,7 +17,7 @@ action space, the same step cap, the same rubric, the same output schema --
 so the only variable across datasets is the language of the wording. They
 also keep every identifier in English: RetrievalConfig field names, enum
 values such as "rrf", recipe names, and every JSON key. Those are code, and
-`recipe_learning.validate()` drops a proposal whose field name it cannot
+`measurement.validate()` drops a proposal whose field name it cannot
 match; a translated key would read as a failed idea instead of an invalid
 one.
 
@@ -34,7 +34,7 @@ from scratch instead, which means:
   * English is NOT byte-identical to what ran before 2026-11-11. COLIEE's
     numbers move too, and the comparison against that baseline measures
     "our prompt vs LoCoMo's filtered prompt", not language.
-  * Only the 12 fields in `recipe_learning.EFFECTIVE_FIELDS` are documented.
+  * Only the 12 fields in `measurement.EFFECTIVE_FIELDS` are documented.
     The engine already filters `current_config` to the action space; showing
     descriptions of 13 further fields the validator will drop was the same
     leak from the other side.
@@ -408,7 +408,7 @@ def install(dataset: str, diagnosis_module, fields=None, tiers=None) -> str:
     """
     lang = LANG_OF[dataset]
     if fields is None:
-        import recipe_learning as _RL
+        import measurement as _RL
         fields = list(_RL.EFFECTIVE_FIELDS)
     check_field_docs()
     for lg, tpl in PROMPTS.items():
@@ -1002,6 +1002,17 @@ FIELD_DOCS = {
         "entity_swap_keyword_k": "- entity_swap_keyword_k (int, >= 0): depth of that second search.",
         "enable_query_rewrite": "- enable_query_rewrite (bool): uses a pre-computed rewritten form of each query. No LLM call at query time; the rewrites are built offline.",
         "enable_chapter_filter": "- enable_chapter_filter (bool): restricts candidates to the query's penal-code chapter (or the dataset's equivalent taxonomy). Raises precision when the predicted chapter is right and makes the correct document unreachable when it is wrong.",
+    "enable_rerank": (
+        "- enable_rerank (bool): rerank the fused top `rerank_top_k` with a "
+        "cross-encoder that reads the query and the document together. It "
+        "adds no candidate -- it only reorders what fusion already found, "
+        "so its ceiling is that candidate set. Off unless a score cache "
+        "exists for this dataset."),
+    "rerank_top_k": (
+        "- rerank_top_k (int, 0-200): how deep to rerank. Deeper means more "
+        "gold is reachable (the fused top-30 holds 10.8 of 27.9 relevant "
+        "documents on LeCaRDv2 train, the top-200 holds 19.3), and also "
+        "more documents the reranker was not trained on. 0 = off."),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9): post-fusion MMR rerank. 0 = off. Use when the top ranks are near-duplicate documents of the same case.",
         "per_category_overrides": "- per_category_overrides (dict): {{category: {{field: value}}}} applies a different config to one category only. Use it when ONE category lags and a global change would cost the others.",
     },
@@ -1015,6 +1026,14 @@ FIELD_DOCS = {
         "entity_swap_keyword_k": "- entity_swap_keyword_k (int, >= 0)：上述第二次检索的深度。",
         "enable_query_rewrite": "- enable_query_rewrite (bool)：使用每条查询预先改写好的形式。查询时不调用 LLM；改写是离线生成的。",
         "enable_chapter_filter": "- enable_chapter_filter (bool)：把候选限制在查询所属的刑法章节（或该数据集对应的分类体系）内。当预测的章节正确时提升精确率，预测错误时会让正确文书变得不可达。",
+    "enable_rerank": (
+        "- enable_rerank (bool)：用 cross-encoder 对融合后的前 rerank_top_k "
+        "条重新排序，该模型同时读取查询与文书。它不增加候选，只重排融合"
+        "已找到的结果，因此上限就是该候选集。本数据集没有分数缓存时为关闭。"),
+    "rerank_top_k": (
+        "- rerank_top_k (int, 0-200)：重排深度。越深可触及的相关文书越多"
+        "（LeCaRDv2 train 融合前 30 条含 10.8/27.9 条相关，前 200 条含 "
+        "19.3 条），同时也包含越多模型未训练过的文书。0 表示关闭。"),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9)：融合后的 MMR 重排。0 表示关闭。当排名前列是同一案件的近重复文书时使用。",
         "per_category_overrides": "- per_category_overrides (dict)：{{category: {{field: value}}}}，只对某一个类别应用不同的配置。当**某一个**类别明显落后、而全局改动会损害其他类别时使用。",
     },
@@ -1028,6 +1047,15 @@ FIELD_DOCS = {
         "entity_swap_keyword_k": "- entity_swap_keyword_k (int, >= 0): 그 두 번째 검색의 깊이.",
         "enable_query_rewrite": "- enable_query_rewrite (bool): 질의마다 미리 만들어 둔 재작성본을 쓴다. 질의 시점에 LLM을 호출하지 않는다. 재작성은 오프라인으로 생성되어 있다.",
         "enable_chapter_filter": "- enable_chapter_filter (bool): 후보를 질의가 속한 형법 장(또는 해당 데이터셋의 대응 분류체계)으로 제한한다. 예측한 장이 맞으면 정밀도가 올라가고, 틀리면 정답 문서가 닿을 수 없게 된다.",
+    "enable_rerank": (
+        "- enable_rerank (bool): 융합된 상위 rerank_top_k 를 cross-encoder 로 "
+        "재정렬한다. 그 모델은 질의와 문서를 함께 읽는다. 후보를 추가하지 "
+        "않고 융합이 이미 찾은 것의 순서만 바꾸므로, 상한은 그 후보 집합이다. "
+        "이 데이터셋에 점수 캐시가 없으면 꺼진다."),
+    "rerank_top_k": (
+        "- rerank_top_k (int, 0-200): 재정렬 깊이. 깊을수록 닿을 수 있는 정답이 "
+        "많아지지만(LeCaRDv2 train 에서 융합 상위 30 에 정답 10.8/27.9, 상위 "
+        "200 에 19.3) 모델이 학습하지 않은 문서도 늘어난다. 0 이면 끈다."),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9): 융합 후 MMR 재순위. 0이면 끈다. 상위 순위가 같은 사건의 거의 중복인 문서들로 차 있을 때 쓴다.",
         "per_category_overrides": "- per_category_overrides (dict): {{category: {{field: value}}}} 형태로 한 카테고리에만 다른 설정을 적용한다. **한** 카테고리가 뒤처지고 전역 변경이 다른 카테고리를 희생시킬 때 쓴다.",
     },
@@ -1058,7 +1086,7 @@ def check_field_docs() -> None:
     """Raise unless the three languages document the same fields in the same
     order, and unless every EFFECTIVE_FIELD has a line. A field with no entry
     would be proposable but undocumented -- the mirror of the bug above."""
-    import recipe_learning as _RL
+    import measurement as _RL
     keys = [list(FIELD_DOCS[lg]) for lg in ("en", "zh", "ko")]
     if not (keys[0] == keys[1] == keys[2]):
         raise ValueError(f"FIELD_DOCS keys differ across languages: {keys}")
@@ -1130,7 +1158,7 @@ def render_priority(tiers: dict, fields, lang: str) -> str:
 # ════════════════════════════════════════════════════════════════════════
 # Merged from recipe_text.py on 2026-11-11. It was a separate module and had
 # to import this one for the renderer labels while this one imported
-# recipe_learning, which imports this one back -- a three-way cycle that only
+# measurement, which imports this one back -- a three-way cycle that only
 # worked because every edge was a function-local import. Both files hold the
 # same thing: text the diagnosis LLM reads, in the corpus language. One file.
 #

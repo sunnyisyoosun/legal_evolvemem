@@ -252,11 +252,11 @@ def evaluate(dataset: str, config: RetrievalConfig, split: str = "test",
     #
     # This is the unpaired form -- the CI of the mean score itself, not of a
     # difference. It is therefore WIDER than the paired interval used to
-    # compare two configs (recipe_learning.bootstrap_ci on per-query deltas),
+    # compare two configs (measurement.bootstrap_ci on per-query deltas),
     # and the two must not be read against each other: use this one for "how
     # well does this config do", and the paired one for "is B better than A".
     try:
-        import recipe_learning as _RL
+        import measurement as _RL
         primary = f"NDCG@{max(EVAL_K)}" if f"NDCG@{max(EVAL_K)}" in agg else None
         if primary:
             lo, hi = _RL.bootstrap_ci(agg[primary])

@@ -67,7 +67,7 @@ semantic view의 이득 대부분이 날아간다. 이 100은 반환 수 30(=NDC
 | `registry.py` | **레버 등록부**(좌표 `(입력×채점)`) + **세 레시피 타입** `Bundle`/`Constraint`/`Rule` |
 | `measure.py floor` | 데이터셋별 **수용 임계값** — 고정 설정 쌍 13개의 paired bootstrap CI 반폭 중앙값 |
 | `measure.py rules` · `measure.py strip` | **Rule**별 lift 측정 / 삭제 목록 성분별 측정 |
-| `learn_recipes.py` · `recipe_learning.py` | **LLM이 레시피를 제안하고 train-dev가 승인** — 측정·승인 기계와 제안 프롬프트 |
+| `learn_recipes.py` · `measurement.py` | **LLM이 레시피를 제안하고 train-dev가 승인** — 측정·승인 기계와 제안 프롬프트 |
 | `runs.py select` | 진화 라운드별 설정을 **val에서 재채점·선택** |
 | **`legal_evolve.py`** | **진화 루프를 검색 과제로** — 어댑터 · 이음매 3개 · 진단 컨텍스트 |
 | `query_rewrite.py` | LLM 쿼리 재작성 (언어별 프롬프트, 디스크 캐싱) |
@@ -109,6 +109,52 @@ $V runs.py select --dataset LeCaRDv2 --dir evolution_official --write  # val 기
 진단 LLM은 **OpenRouter**로 결정됐다(2026-11-13). 자체 vLLM을 띄우지 않으므로 다른 사용자의
 GPU·포트를 건드리지 않는다. 키는 실행 시 `/home/yoosun/evolve/config.py`에서 읽고 **출력하지
 않는다**. `--recipes`는 `hand|learned|both|none|bundles` 중 하나다(§3의 2×2가 쓰는 축).
+
+## 재랭킹 (2026-12-01)
+
+융합과 **별개의 후처리 층**이다. view가 아니다 — 후보를 만들지 않고 순서만
+바꾼다.
+
+```
+view 4개 -> 융합(RRF) -> recency -> [재랭킹] -> top_n 자르기
+```
+
+RRF가 이 일을 못 하는 이유는 가중치가 `1/(60+rank)`라는 것이다: 네 view 모두
+500위인 문서(0.0071)는 어느 한 view에서 1위인 문서(0.0164)를 못 이긴다. 깊은
+정답을 끌어올릴 수 없다.
+
+- 점수는 `cache/rerank/<dataset>.json`에서 읽는다. `(질의, 문서)` 쌍에만
+  의존하고 **설정과 무관**하므로 한 번 뽑으면 모든 `rerank_top_k`가 공짜다
+- **엔진은 모델을 로드하지 않는다.** `evolve_legal`에 `torch` 의존이 없고,
+  두 프로젝트의 결합은 JSON 파일 하나다. 모델은 `/home/yoosun/legal`의
+  `train_bert_aux.py` 등이 학습한다
+- `enable_rerank`·`rerank_top_k` 기본값이 꺼짐이고 **캐시가 없으면 즉시
+  inert**다
+
+재랭킹은 규칙·번들과 **같은 판정 규율**을 받는다:
+
+```
+measure.py rerank            깊이 30/100/200 을 각각 재서 rerank_lifts.json
+admitted_rerank(dataset)     전부 거절이면 액션스페이스에서 두 필드를 뺀다
+rerank_coverage()            캐시가 95% 미만이면 inert
+verify.py 4c3                거절된 깊이가 제안 가능하면 실패
+```
+
+깊이별로 기록하는 이유는 **"재랭킹이 돕는다"가 한 주장이 아니기** 때문이다 —
+깊이 30과 200은 모델에게 다른 후보를 넘기고 완벽한 재랭커의 상한이 +0.0921
+대 +0.3319로 4배 차이다. 그리고 깊을수록 학습 분포 밖 문서가 늘어난다.
+
+## 캐시의 provenance
+
+캐시마다 두 파일이 옆에 있다:
+
+| | 내용 |
+|---|---|
+| `<ds>.stamp` | 한 줄 식별 문자열. `measure.py`가 `startswith`로 검사한다 |
+| `<ds>.meta.json` | 나머지 조건 — 모델, temperature, 길이 분포, 빈 값 수, 그리고 재랭킹은 체크포인트 지문·학습 분포·선택 기준 |
+
+캐시 본문은 `.gitignore` 대상이고 **provenance는 아니다**: 본문은 재생성
+가능하지만 "어느 체크포인트에서 나왔나"는 그 파일이 유일한 기록이다.
 
 ## 평가 규약
 
