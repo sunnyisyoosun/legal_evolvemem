@@ -1851,6 +1851,18 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
     from openai import OpenAI
     client = OpenAI(base_url=base_url, api_key=api_key)
 
+    # What the SERVER said it used, not what we asked for.
+    #
+    # Every stamp in this project records the requested model name. That
+    # proves we asked for `openai/gpt-oss-120b`; it does not prove the
+    # router served it. A hosted endpoint can route, fall back, or serve a
+    # quantised build under the same name, and our provenance could not tell
+    # the difference -- a gap of exactly the kind the cache sidecars exist to
+    # close. The response carries `model` (and OpenRouter also returns the
+    # upstream provider), so the first answer is recorded here and callers
+    # can put it beside the request in the sidecar.
+    served: dict[str, str] = {}
+
     def llm_call(messages: list[dict], max_tokens: int = 1024,
                  temperature: float = 0.0) -> str:
         # The floor exists so a diagnosis JSON is not cut off mid-object. It
@@ -1864,6 +1876,14 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
                 model=model, messages=msgs,
                 max_tokens=max_tokens, temperature=temperature,
                 **({"seed": seed} if seed is not None else {}))
+            if not served:
+                served["model"] = str(getattr(r, "model", "") or "")
+                prov = getattr(r, "provider", None)
+                if prov:
+                    served["provider"] = str(prov)
+                if served["model"] and served["model"] != model:
+                    print(f"!! requested {model}, served {served['model']}",
+                          flush=True)
             return r.choices[0].message.content or ""
 
         try:
@@ -1920,6 +1940,9 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
             print(f"  [llm] {LLM_STATUS[-1]}: {str(e)[:600]}", flush=True)
             return ""                   # engine reads the status, not the ""
 
+    # Hung on the function so a caller can record it without changing the
+    # call signature every consumer already depends on.
+    llm_call.served = served          # type: ignore[attr-defined]
     return llm_call
 
 

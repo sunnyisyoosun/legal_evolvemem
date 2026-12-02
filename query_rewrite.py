@@ -232,6 +232,13 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                          # leave a value from a later attempt.
                          "workers": workers, "retries_per_call": retries,
                          "failed_after_retries": len(failed),
+                         # Requested above; SERVED below. The two can differ
+                         # on a hosted router and nothing else in this
+                         # project would notice.
+                         "served_model": (getattr(llm, "served", {}) or {}
+                                          ).get("model") or "(unrecorded)",
+                         "served_provider": (getattr(llm, "served", {}) or {}
+                                             ).get("provider") or "",
                          "note": "temperature 0 does not make a hosted "
                                  "endpoint reproducible; see sigma_run"},
             rule={"names": [r.name for r in REG.RULES],

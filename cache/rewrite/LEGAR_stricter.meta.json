@@ -1,27 +1,30 @@
 {
  "kind": "query_rewrite",
- "written": "2026-12-01 16:24:23",
- "stamp": "strip_normalize|ko|6eb1d2258f9e|openai/gpt-oss-120b|chars8000",
- "backfilled": "2026-12-01. 이 캐시는 provenance 작성기보다 먼저 생성됐다. 모델/언어/프롬프트 해시는 .stamp 에서, 개수와 길이는 파일에서 복원했다",
+ "written": "2026-12-02 15:11:14",
+ "stamp": "strip_normalize|ko|251f3b8a9c8e|openai/gpt-oss-120b|chars8000",
  "produced_by": {
   "model": "openai/gpt-oss-120b",
   "temperature": 0.0,
-  "note": "temperature 0 은 호스팅 엔드포인트를 재현 가능하게 만들지 않는다"
+  "max_completion_tokens": 2000,
+  "workers": 16,
+  "retries_per_call": 4,
+  "failed_after_retries": 0,
+  "note": "temperature 0 does not make a hosted endpoint reproducible; see sigma_run"
  },
  "rule": {
   "names": [
    "strip_normalize"
   ],
   "lang": "ko",
-  "prompt_sha256_12": "6eb1d2258f9e",
+  "prompt_sha256_12": "251f3b8a9c8e",
   "max_chars_of_query": 8000
  },
  "content": {
-  "entries": 5803,
-  "empty": 4,
-  "median_chars": 222,
-  "min_chars": 6,
-  "max_chars": 1479
+  "entries": 0,
+  "empty": 0,
+  "median_chars": 0,
+  "min_chars": 0,
+  "max_chars": 0
  },
- "how_used": "legal_retriever.expand_query 가 BM25 질의 뒤에 덧붙인다; semantic view 는 행 원문에 고정돼 이 값을 보지 않는다"
+ "how_used": "legal_retriever.expand_query appends the value to the BM25 query text; the semantic view is pinned to the row text and never sees it"
 }
