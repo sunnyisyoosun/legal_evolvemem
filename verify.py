@@ -195,6 +195,27 @@ def check_prompt(dataset: str) -> list[str]:
              f"{', '.join(_rk_live)} is proposable: "
              + ("; ".join(f"top_k@alpha {d}" for d, _ in _rk_ref)
                 if _rk_ref else "nothing measured for this model"))
+    # 4c4. an admitted alpha below 1.0 means the lever COMBINES AS A VIEW
+    #
+    # `s(d) = (1-a)/(60+fused_rank) + a/(60+rerank_rank)` is this registry's
+    # `view` combine -- rank-reciprocal fusion -- not `rerank`. The registry
+    # declares one coordinate per lever and cannot express "the coordinate
+    # depends on a field value", so the moment a blended setting is admitted
+    # the declared coordinate is false and the lever's name is wrong. Nothing
+    # is admitted today, so this check passes; it exists so the contradiction
+    # cannot be admitted quietly. Fixing it means moving the lever to `view`
+    # and renaming it, not widening this check.
+    if _rk_ok:
+        _rng = RL.rerank_alpha_range(dataset)
+        _lev = [l for l in REG.all_levers() if "rerank_alpha" in (l.fields or ())]
+        _comb = _lev[0].combine if _lev else "?"
+        if _rng and _rng[0] < 1.0 and _comb == "rerank":
+            fail(f"rerank_alpha {_rng} is admitted on {dataset}, so the "
+                 f"cross-encoder is combined as 1/(60+rank) alongside the "
+                 f"fused rank -- that is the `view` combine, but the lever "
+                 f"is registered as `{_comb}`. Move it to `view` and rename "
+                 f"it (METHODOLOGY: 재랭킹이 별개 층인가는 rerank_alpha 에 "
+                 f"달려 있다)")
     if _rk_ok and "rerank_alpha" in _rk_live:
         # The admitted interval must be what the engine actually clamps to,
         # or the loop can propose an alpha no measurement covers.
@@ -755,6 +776,29 @@ def check_seams(dataset: str) -> list[str]:
         elif _must_say not in _hit[0]:
             fail(f"proposal seam: {_field} was refused as {_why} but the line "
                  f"does not say so ({_hit[0][:80]!r})")
+
+    # 4c4 self-test: does the alpha-as-view gate actually fire?
+    # Runs LAST: `check_prompt` rebuilds the action space, which clears
+    # the clamp/refusal record the proposal-seam test above reads.
+    #
+    # Nothing is admitted today, so 4c4 passes vacuously on every dataset --
+    # which is exactly the state in which a broken gate looks healthy. The
+    # first version of this self-test patched `verify.fail`, and `fail` is a
+    # nested function appending to a local list, so the patch did nothing and
+    # the test reported "the contradiction passes" about itself rather than
+    # about the gate. Read the returned failures.
+    _rk_save = (RL.admitted_rerank, RL.rerank_alpha_range)
+    try:
+        RL.admitted_rerank = lambda ds: (["100@0.25"], [])
+        RL.rerank_alpha_range = lambda ds: (0.25, 0.5)
+        _probe = check_prompt(dataset)
+    finally:
+        RL.admitted_rerank, RL.rerank_alpha_range = _rk_save
+    if not any("registered as" in x for x in _probe):
+        fail("gate 4c4 does not fire: an admitted rerank_alpha below 1.0 "
+             "combines the cross-encoder as a view, and the lever is "
+             "registered as `rerank`, but nothing failed")
+
     if len(_lines.splitlines()) != 4:
         fail(f"proposal seam: expected 4 distinct refusal reasons, got "
              f"{len(_lines.splitlines())}")

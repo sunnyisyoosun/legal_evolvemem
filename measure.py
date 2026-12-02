@@ -192,6 +192,21 @@ RERANK_DEPTHS = (30, 100, 200)
 RERANK_ALPHAS = (1.0, 0.75, 0.5, 0.25)
 
 
+def _variant_stamp(ds: str, variant: str) -> str:
+    """The stamp of a variant cache's sidecar.
+
+    A variant with no sidecar has no stamp, and a row with no stamp is a row
+    that cannot say which model it is about -- `run_rerank` refuses it, the
+    same refusal the live cache gets.
+    """
+    try:
+        with open(f"{L.RERANK_DIR}/{ds}__{variant}.meta.json",
+                  encoding="utf-8") as f:
+            return str(json.load(f).get("stamp") or "")
+    except (OSError, ValueError):
+        return ""
+
+
 def run_rerank(a) -> None:
     """Measure reranking at each depth, one row per depth.
 
@@ -205,8 +220,20 @@ def run_rerank(a) -> None:
     endpoint above theta_0.
     """
     table = _load_table(a.out)
+    variant = getattr(a, "variant", "") or ""
     for ds in a.datasets:
         index, rows, labels = load_fold(ds, a.split)
+        if variant:
+            # Inject the variant as this dataset's cache for the whole
+            # measurement. `load_reranks` memoises per dataset, so filling
+            # the memo is how a variant is measured without touching the
+            # installed file.
+            vpath = f"{L.RERANK_DIR}/{ds}__{variant}.json"
+            if not os.path.exists(vpath):
+                print(f"[{ds}] no such variant: {vpath}", flush=True)
+                continue
+            with open(vpath, encoding="utf-8") as f:
+                L._RERANK[ds] = json.load(f)
         cov_n, cov_tot, cov = L.rerank_coverage(ds, [r["query_id"] for r in rows])
         if cov < L.MIN_REWRITE_COVERAGE:
             print(f"[{ds}] rerank cache covers {cov_n}/{cov_tot} = {cov:.1%} "
@@ -220,7 +247,8 @@ def run_rerank(a) -> None:
         t0mean = st.fmean(per_query(index, rows, labels, t0cfg))
         print(f"[{ds}] {a.split} n={len(rows)}  theta_0 {t0mean:.4f}  "
               f"floor {floor:.5f}\n  floor source: {floor_src}", flush=True)
-        stamp = L.cache_stamp(ds, "rerank")
+        stamp = (_variant_stamp(ds, variant) if variant
+                 else L.cache_stamp(ds, "rerank"))
         if not stamp:
             print(f"[{ds}] the rerank cache has no .meta.json stamp -- a "
                   f"verdict would not say which model it is about", flush=True)
@@ -444,6 +472,17 @@ def _cli_measure() -> int:
         p.add_argument("--split", default="train",
                        help="the fold the loop optimises on")
         p.add_argument("--out", default=out)
+        if name == "rerank":
+            # A cache variant is a DIFFERENT MODEL, and a model is one of the
+            # three coordinates of a reranking verdict. Measuring
+            # `<ds>__bge.json` writes rows under bge's own stamp, so the
+            # record holds every arm we ran instead of only whichever file
+            # happened to be installed as the live cache. `admitted_rerank`
+            # still reads the live cache's stamp alone, so recording an arm
+            # can never make it proposable.
+            p.add_argument("--variant", default="",
+                           help="cache suffix, e.g. bge -> cache/rerank/"
+                                "<ds>__bge.json (default: the live cache)")
         p.set_defaults(fn=fn)
     a = ap.parse_args()
     a.fn(a)
