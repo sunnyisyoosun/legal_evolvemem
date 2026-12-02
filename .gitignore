@@ -40,3 +40,7 @@ __pycache__/
 training/**
 !training/**/
 !training/**/*_meta.json
+
+# Detached run logs. Durable on purpose: a regeneration must still be
+# readable after the session that started it is gone.
+logs/*.log

@@ -459,33 +459,56 @@ SEED_REWRITE = Rule(
         "human-written rule and says a new benchmark should be given an "
         "appropriate one; an empty repository measured 32 proposals and 0 "
         "admissions (JOURNAL 23)."),
+    # 2026-12-02: the three languages were ALIGNED. They had diverged four
+    # ways -- deletion targets zh 6 / ko 5 / en 4, preservation targets
+    # different in each (en alone had `area of law`, zh alone had
+    # 情节特征), en prose against two numbered lists, and zh/ko declaring
+    # the case CRIMINAL while en stayed neutral (COLIEE is Japanese civil
+    # case law, so "criminal" was simply wrong there). Four rule verdicts
+    # rested on four different instructions, and the one that passed was the
+    # loosest.
+    #
+    # The aligned text takes the UNION on both sides (6 deletions, 5
+    # preservations) and drops the case-type claim. A union is the only
+    # choice that privileges no language; picking one language's list would
+    # make that language the standard. It is also the conservative direction
+    # here, since the admitted arm was the loosest one.
+    #
+    # Changing this text changes the prompt digest, so caches generated
+    # before today keep the old digest and `measure.py rules` refuses to
+    # attribute them to this rule. That refusal is the point: the old rows
+    # are not measurements of this prompt.
     text={
-        "zh": """你是法律检索助手。下面是一份刑事案件的事实描述。
+        "zh": """你是法律检索助手。下面是一份案件的事实描述。
 
 请改写成一个用于检索相似判例的查询，要求：
 1. 删除所有当事人姓名、地名、车牌号、身份证号、具体日期和具体金额数字
-2. 保留犯罪手段、行为方式、情节特征、法律争点
+2. 保留犯罪手段、行为方式、情节特征、法律领域、法律争点
 3. 用简洁的法律术语表述，不要叙事
 
 事实描述：
 {text}
 
 只输出改写后的查询，不要解释。""",
-        "ko": """다음은 형사사건 사실관계입니다.
+        "ko": """다음은 사건의 사실관계입니다.
 
 유사 판례 검색용 질의로 바꾸세요:
-1. 당사자 이름, 지명, 차량번호, 구체적 날짜·금액은 제거
-2. 범행 수법, 행위 유형, 법적 쟁점은 유지
+1. 당사자 이름, 지명, 차량번호, 신분증·주민등록번호, 구체적 날짜, 구체적 금액은 모두 제거
+2. 행위 수법, 행위 유형, 정상(가중·감경) 요소, 법률 영역, 법적 쟁점은 유지
 3. 서사가 아닌 간결한 법률 용어로
 
 사실관계:
 {text}
 
 변환된 질의만 출력하세요.""",
-        "en": """Rewrite the following case facts into a query for retrieving similar cases.
+        "en": """Below are the facts of a case.
 
-Drop party names, places, dates and exact amounts. Keep the legal issue, the
-area of law, and the conduct at stake. Use concise legal terms, not narrative.
+Rewrite them into a query for retrieving similar cases:
+1. Remove every party name, place name, vehicle registration number,
+   identity or registration number, specific date and specific amount
+2. Keep the conduct and its method, the manner of the act, the aggravating
+   and mitigating circumstances, the area of law, and the legal issues
+3. Use concise legal terms, not narrative
 
 Case facts:
 {text}
