@@ -1,0 +1,31 @@
+{
+ "kind": "rerank",
+ "written": "2026-12-02 12:02:28",
+ "stamp": "bge-reranker-v2-m3|multilingual|untrained|d200",
+ "produced_by": {
+  "script": "scratchpad/all_bge.py",
+  "plm": "BAAI/bge-reranker-v2-m3",
+  "training": "없음 -- 공개 체크포인트 그대로. 우리 qrels 를 보지 않으므로 잘린 라벨의 거짓 음성을 타지 않는다",
+  "device": "cuda:1",
+  "dtype": "bfloat16"
+ },
+ "trained_on": {
+  "depth": 200,
+  "pool": "우리 파이프라인(rrf 4-view, FUSED) 상위 200",
+  "splits": "train+val (test fold 는 검색하지 않았다)"
+ },
+ "scoring": {
+  "method": "단일 로짓 (관련도)",
+  "inputs": "(query text, doc Fact + ' ' + doc Reason)",
+  "max_length": 1024,
+  "doc_char_cap": 4000
+ },
+ "content": {
+  "queries": 87,
+  "pairs": 17400,
+  "score_min": -10.9375,
+  "score_median": -2.9531,
+  "score_max": 9.125
+ },
+ "how_used": "측정 시 legal_retriever._RERANK 에 주입한다. 데이터셋의 주 캐시(<ds>.json)를 덮지 않는다"
+}

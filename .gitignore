@@ -33,3 +33,10 @@ __pycache__/
 
 # 임시 백업본
 *.bak
+
+# Training artefacts we produce: candidate lists, listwise training
+# samples, fine-tuned checkpoints. Multi-GB and regenerable, so the
+# provenance sidecars are what matter, not the bytes.
+training/**
+!training/**/
+!training/**/*_meta.json
