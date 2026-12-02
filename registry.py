@@ -177,6 +177,16 @@ LEVERS: tuple[Lever, ...] = (
         name="cross-encoder rerank", input="original", scorer="cross-encoder",
         combine="rerank",
         status="active",
+        # The coordinate below is TRUE ONLY AT `rerank_alpha == 1.0`. Below
+        # 1.0 the cross-encoder score is combined as 1/(60+rank) alongside
+        # the fused rank, which is this table's `view` combine, not `rerank`
+        # -- and every significant cell measured so far is at alpha < 1
+        # (LeCaRDv2 depth 100-200: +0.0152/+0.0167 train, +0.0130/+0.0108
+        # val; alpha=1 is negative at every depth). A coordinate that is a
+        # function of a field value is something this registry cannot
+        # express. Nothing is admitted yet, so the declared coordinate still
+        # matches the live pipeline; if only the blend survives, this lever
+        # moves to `view` and is renamed.
         fields=("enable_rerank", "rerank_top_k", "rerank_alpha"),
         note=("Reorders the FUSED ranking, so it is not a view: it adds no "
               "candidate and its ceiling is the candidate set it is handed. "
