@@ -138,7 +138,11 @@ EFFECTIVE_FIELDS = [
     # `admitted_rerank` drops it when the measurement refused it. Same
     # treatment as `enable_query_rewrite`, which is the other lever whose
     # effect depends on a cache someone has to generate.
-    "enable_rerank", "rerank_top_k",
+    # `rerank_alpha` is a scorer-combination weight, the same kind of field
+    # as `weight_semantic` -- which is why it belongs to tier (2) and must
+    # not be a constant in `apply_rerank`. `tau_rev` was that mistake once
+    # already: an unmeasured number living in the code.
+    "enable_rerank", "rerank_top_k", "rerank_alpha",
 ]
 ALLOW_INERT = os.environ.get("RECIPE_ALLOW_INERT", "0") != "0"
 
@@ -893,8 +897,50 @@ def admitted_bundles(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
     return (ok, refused)
 
 
+def _rerank_rows(dataset: str) -> tuple[str, dict, list[str]]:
+    """(stamp of the live cache, its measured rows, notes) for this dataset.
+
+    Rows are keyed `"<depth>@<alpha>"` INSIDE a stamp, because a reranking
+    verdict has three coordinates and depth is only one of them:
+
+      * the model -- "reranking does not help" measured on
+        `bert_aux_our200` says nothing about `bge-reranker-v2-m3`. Keying by
+        depth alone let a new cache inherit the old cache's refusal.
+      * the depth -- 30 and 200 hand the model different candidates and the
+        oracle ceiling differs fourfold (+0.0921 against +0.3319).
+      * alpha -- replacement and blending are different claims, and they
+        disagree in SIGN: LeCaRDv2 depth 100 is -0.0475 at alpha 1.0 and
+        +0.0152 at 0.25.
+
+    Rows under the pre-2026-12-02 `depths` key carry no stamp, so they are
+    reported as unusable rather than silently attributed to whatever cache
+    is in place now.
+    """
+    try:
+        with open(RERANK_LIFTS, encoding="utf-8") as f:
+            table = json.load(f)
+    except (OSError, ValueError):
+        return ("", {}, [])
+    import legal_retriever as _L
+    ds = table.get(dataset) or {}
+    stamp = _L.cache_stamp(dataset, "rerank")
+    notes = []
+    if ds.get("depths"):
+        notes.append(f"{len(ds['depths'])} unstamped row(s) from the old "
+                     f"depth-only schema ignored -- re-run measure.py rerank")
+    if not stamp:
+        notes.append("the live rerank cache has no stamp sidecar")
+        return (stamp, {}, notes)
+    rows = (ds.get("by_stamp") or {}).get(stamp) or {}
+    if not rows and (ds.get("by_stamp") or {}):
+        notes.append(f"measured stamps are "
+                     f"{', '.join(sorted(ds['by_stamp']))}, live cache is "
+                     f"{stamp} -- nothing measured for this model")
+    return (stamp, rows, notes)
+
+
 def admitted_rerank(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
-    """Which `rerank_top_k` values earned their place on this dataset.
+    """Which (depth, alpha) settings earned their place, for the LIVE cache.
 
     The reranker had no admission path while rules and bundles had one, and
     that asymmetry is how a refused claim stays in the action space: the
@@ -903,42 +949,63 @@ def admitted_rerank(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
 
     A reranker claims an EFFECT (it reorders and the score moves), so the
     gate is the Rule's, not the Bundle's: CI over zero, mean over this
-    dataset's noise floor, endpoint above theta_0. The row is keyed by the
-    depth, because "reranking helps" is not one claim -- depth 30 and depth
-    200 hand the model different candidates, and the first checkpoint we
-    tried measured -0.0238 at depth 30.
+    dataset's noise floor, endpoint above theta_0.
 
-    An absent row is NOT a rejection: nobody measured it. But note that the
-    coverage gate in `legal_evolve` already keeps the lever out while no
-    cache exists, so "unmeasured" and "unusable" rarely coincide here.
+    An absent row is NOT a rejection: nobody measured it. A row measured
+    under a DIFFERENT cache stamp is equally absent -- see `_rerank_rows`.
     """
-    try:
-        with open(RERANK_LIFTS, encoding="utf-8") as f:
-            table = json.load(f)
-    except (OSError, ValueError):
-        return ([], [])
-    row = (table.get(dataset) or {}).get("depths") or {}
+    _stamp, rows, _notes = _rerank_rows(dataset)
     ok, refused = [], []
-    for depth, m in sorted(row.items(), key=lambda kv: int(kv[0])):
+    def _key(kv):
+        d, _, a = kv[0].partition("@")
+        return (int(d or 0), float(a or 0))
+    for name, m in sorted(rows.items(), key=_key):
         if m.get("claim_pp"):
-            ok.append(str(depth))
+            ok.append(str(name))
         else:
             why = m.get("zero_reason") or "no gain claimed"
-            refused.append((str(depth), f"{why} (delta {m.get('delta', 0):+.4f}, "
-                                        f"CI95 {m.get('ci95')})"))
+            refused.append((str(name), f"{why} (delta {m.get('delta', 0):+.4f}, "
+                                       f"CI95 {m.get('ci95')})"))
     return (ok, refused)
 
 
+def rerank_alpha_range(dataset: str) -> tuple[float, float] | None:
+    """The admitted alpha interval, or None when none was admitted.
+
+    The loop is handed the RANGE, never the argmax. The peak moves between
+    folds -- LeCaRDv2 depth 100 peaks at 0.5 on train and 0.25 on val -- so
+    reporting the best alpha as the value is the winner's curse with extra
+    steps. Tier (2) picks inside the interval; the interval is the only part
+    a human sets, and it is set from measurement.
+    """
+    ok, _ = admitted_rerank(dataset)
+    alphas = []
+    for name in ok:
+        _d, _, a = name.partition("@")
+        try:
+            alphas.append(float(a))
+        except ValueError:
+            pass
+    return (min(alphas), max(alphas)) if alphas else None
+
+
 def rerank_status(dataset: str) -> str:
-    """One line for the run log: which depths are admitted, refused, unknown."""
+    """One line for the run log: what is admitted, refused, unknown, stale."""
+    stamp, _rows, notes = _rerank_rows(dataset)
     ok, refused = admitted_rerank(dataset)
     parts = []
+    if stamp:
+        parts.append(f"cache {stamp}")
     if ok:
-        parts.append("admitted top_k " + ", ".join(ok))
+        parts.append("admitted " + ", ".join(f"top_k@alpha {n}" for n in ok))
+        rng = rerank_alpha_range(dataset)
+        if rng:
+            parts.append(f"alpha range [{rng[0]:g}, {rng[1]:g}]")
     for d, why in refused:
-        parts.append(f"REFUSED top_k {d}: {why}")
-    if not parts:
+        parts.append(f"REFUSED {d}: {why}")
+    if not ok and not refused:
         parts.append("unmeasured (run `measure.py rerank`)")
+    parts.extend(notes)
     return "rerank: " + "; ".join(parts)
 
 

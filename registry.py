@@ -177,7 +177,7 @@ LEVERS: tuple[Lever, ...] = (
         name="cross-encoder rerank", input="original", scorer="cross-encoder",
         combine="rerank",
         status="active",
-        fields=("enable_rerank", "rerank_top_k"),
+        fields=("enable_rerank", "rerank_top_k", "rerank_alpha"),
         note=("Reorders the FUSED ranking, so it is not a view: it adds no "
               "candidate and its ceiling is the candidate set it is handed. "
               "A separate coordinate because RRF cannot do this work -- its "

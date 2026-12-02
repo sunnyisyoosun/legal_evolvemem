@@ -1,0 +1,45 @@
+{
+ "kind": "rerank",
+ "written": "2026-12-01 18:07:24",
+ "stamp": "bert_aux_our200|zh|hfl/chinese-roberta-wwm-ext-large|d200",
+ "produced_by": {
+  "script": "train_bert_aux.py --lang zh_v2_our200",
+  "plm": "hfl/chinese-roberta-wwm-ext-large",
+  "checkpoint": {
+   "path": "result/LeCaRDv2/bert_aux_our200.pt",
+   "bytes": 1302274981,
+   "mtime": "2026-12-01 16:39"
+  },
+  "num_classes": 4,
+  "selected_by": "val NDCG@30 (2026-12-01 이전에는 val macro-F1 이었다 -- 분류 성적으로 고르면 순위가 나쁜 에폭을 저장한다)"
+ },
+ "trained_on": {
+  "candidates": {
+   "path": "/home/yoosun/legal/result/LeCaRDv2/our_candidates_d1000.json",
+   "bytes": 6879845,
+   "mtime": "2026-12-01 14:55"
+  },
+  "depth": 200,
+  "pool": "우리 파이프라인(rrf 4-view, FUSED)의 상위 200. 기존 bert_aux_finetuned.pt 는 그쪽 BM25 상위 30 에서 학습됐고 우리 후보에 적용하면 NDCG@30 -0.0238 이었다",
+  "negatives_per_query": 60,
+  "label_note": "qrels 가 정답 30개에서 잘려 있어 라벨 없는 후보를 0 으로 쓴다. 깊이를 200(재현율 69%)으로 제한한 이유가 이것이다",
+  "splits": "train+val 만. test fold 는 검색하지 않았다"
+ },
+ "scoring": {
+  "method": "expected grade  sum_k k * p(k)",
+  "inputs": "h1=(query desc, doc Fact) h2=(query charge, doc Reason) h3=(doc Result)  -- 학습 시 형식 그대로",
+  "max_len": {
+   "h1": 384,
+   "h2": 384,
+   "h3": 128
+  }
+ },
+ "content": {
+  "queries": 640,
+  "pairs": 128000,
+  "score_min": 0.3738,
+  "score_median": 0.882,
+  "score_max": 2.906
+ },
+ "how_used": "legal_retriever.apply_rerank 가 융합된 순위의 상위 rerank_top_k 를 이 점수로 재정렬한다. 점수가 없는 문서는 점수 있는 것들 아래에 자리를 유지한다"
+}

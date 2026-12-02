@@ -631,6 +631,23 @@ def apply_rerank(ranked: list, query_row: dict, cfg: RetrievalConfig,
     Scores absent for a document leave it where it was, BELOW every scored
     one -- a missing score is not evidence of irrelevance, so it must not be
     read as a low score.
+    #
+    `rerank_alpha` decides how much of the fused order survives. At 1.0 the
+    cross-encoder score replaces it outright, which is what every row in
+    `rerank_lifts.json` was measured under and therefore the default. Below
+    1.0 the fused rank stays as a prior:
+
+        s(d) = (1-a)/(60 + fused_rank) + a/(60 + rerank_rank)
+
+    Two things are worth saying plainly about that form. It helps -- LeCaRDv2
+    depth 100 gives +0.0152 train / +0.0130 val at a=0.25 against -0.0475 /
+    -0.0611 at a=1.0, and at a<=0.5 the gain GROWS with depth, which is the
+    deep-candidate promotion the paragraph above says RRF cannot do. And it
+    is no longer a separate stage: weighting by 1/(60+rank) makes the
+    reranker a fifth RRF view, so it re-imposes half of the rank discount it
+    was brought in to escape. A reranker that needs a<1 to help is one too
+    weak to stand on its own, and that is a finding about our checkpoint, not
+    a solution.
     """
     k = int(getattr(cfg, "rerank_top_k", 0) or 0)
     if not getattr(cfg, "enable_rerank", False) or k <= 0:
@@ -639,10 +656,41 @@ def apply_rerank(ranked: list, query_row: dict, cfg: RetrievalConfig,
     if not scores:
         return ranked
     head, tail = ranked[:k], ranked[k:]
-    scored = [d for d in head if str(d) in scores]
-    unscored = [d for d in head if str(d) not in scores]
-    scored.sort(key=lambda d: -float(scores[str(d)]))
-    return scored + unscored + tail
+    a = float(getattr(cfg, "rerank_alpha", 1.0) or 0.0)
+    if a >= 1.0:
+        scored = [d for d in head if str(d) in scores]
+        unscored = [d for d in head if str(d) not in scores]
+        scored.sort(key=lambda d: -float(scores[str(d)]))
+        return scored + unscored + tail
+    if a <= 0.0:
+        return ranked
+    fused = {d: i for i, d in enumerate(head)}
+    by_model = sorted(head, key=lambda d: -float(scores.get(str(d), -1e18)))
+    model = {d: i for i, d in enumerate(by_model)}
+    worst = max(len(head) - 1, 0)
+    def _blend(d):
+        # An unscored document gets the worst model rank, not a zero score:
+        # it keeps the fused term and loses only the reranker's vote.
+        m = model[d] if str(d) in scores else worst
+        return (1.0 - a) / (60 + fused[d] + 1) + a / (60 + m + 1)
+    return sorted(head, key=lambda d: -_blend(d)) + tail
+
+
+def cache_stamp(dataset: str, kind: str = "rerank") -> str:
+    """The `stamp` field of a cache's sidecar, or "" when there is none.
+
+    A verdict keyed by depth alone is a verdict about WHATEVER checkpoint
+    happened to be in the cache when it was measured. Swap the file and the
+    refusal silently transfers to a different model -- the same error as
+    judging on top of an unmeasured default (R3), one level up: judging on
+    top of an unmeasured INPUT. So the stamp enters the key.
+    """
+    d = {"rerank": RERANK_DIR, "rewrite": REWRITE_DIR}.get(kind, RERANK_DIR)
+    try:
+        with open(f"{d}/{dataset}.meta.json", encoding="utf-8") as f:
+            return str(json.load(f).get("stamp") or "")
+    except (OSError, ValueError):
+        return ""
 
 
 def expand_query(text: str, query_row: dict, cfg: RetrievalConfig,

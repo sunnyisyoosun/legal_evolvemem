@@ -688,29 +688,45 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
     # a fraction of the corpus (R3); and a depth the measurement refused
     # must not stay proposable.
     _rk_n, _rk_tot, _rk_cov = L.rerank_coverage(dataset, labeled_qids(dataset))
-    _rk_fields = ("enable_rerank", "rerank_top_k")
+    _rk_fields = ("enable_rerank", "rerank_top_k", "rerank_alpha")
+    def _drop_rerank(why: str) -> None:
+        for f in _rk_fields:
+            if f in fields:
+                fields.remove(f)
+        dropped.append(", ".join(_rk_fields) + " (" + why + ")")
     if _rk_cov < L.MIN_REWRITE_COVERAGE:
         if any(f in fields for f in _rk_fields):
-            for f in _rk_fields:
-                if f in fields:
-                    fields.remove(f)
-            dropped.append(
-                f"enable_rerank, rerank_top_k (rerank cache covers "
-                f"{_rk_n}/{_rk_tot} = {_rk_cov:.1%} of {dataset}, under "
-                f"{L.MIN_REWRITE_COVERAGE:.0%}; {L.RERANK_DIR})"
-                if _rk_n else
-                f"enable_rerank, rerank_top_k (no rerank cache for "
-                f"{dataset} in {L.RERANK_DIR})")
+            _drop_rerank(
+                f"rerank cache covers {_rk_n}/{_rk_tot} = {_rk_cov:.1%} of "
+                f"{dataset}, under {L.MIN_REWRITE_COVERAGE:.0%}; "
+                f"{L.RERANK_DIR}" if _rk_n else
+                f"no rerank cache for {dataset} in {L.RERANK_DIR}")
     else:
         _rk_ok, _rk_ref = _RLF.admitted_rerank(dataset)
-        if _rk_ref and not _rk_ok:
-            for f in _rk_fields:
-                if f in fields:
-                    fields.remove(f)
-            dropped.append("enable_rerank, rerank_top_k (every measured "
-                           "depth was refused on this dataset: "
-                           + "; ".join(f"top_k {d} -- {w}" for d, w in _rk_ref)
-                           + ")")
+        if not _rk_ok:
+            # Refused and UNMEASURED both end here, and that is the fix to
+            # the hole the stamped key opened: the old test was `_rk_ref and
+            # not _rk_ok`, so a cache whose rows all sat under a different
+            # stamp read as "nothing refused" and left the lever proposable
+            # with zero measurement behind it. An unmeasured input is not a
+            # licence (R3).
+            _drop_rerank(
+                "every measured setting was refused for this cache: "
+                + "; ".join(f"top_k@alpha {d} -- {w}" for d, w in _rk_ref)
+                if _rk_ref else
+                "the cache covers the fold but nothing is measured for this "
+                "model -- run `measure.py rerank`")
+        else:
+            # The loop gets the admitted INTERVAL, not the best alpha. The
+            # peak moves between folds (LeCaRDv2 depth 100: 0.5 on train,
+            # 0.25 on val), so pinning the argmax would hand tier (2) a
+            # hand-tuned constant dressed as a measurement.
+            _rng = _RLF.rerank_alpha_range(dataset)
+            if _rng:
+                DIAG.MemoryDiagnostics.FLOAT_RANGES = {
+                    **DIAG.MemoryDiagnostics.FLOAT_RANGES,
+                    "rerank_alpha": _rng,
+                }
         print(_RLF.rerank_status(dataset), flush=True)
 
     print(_RLF.rule_status(dataset), flush=True)

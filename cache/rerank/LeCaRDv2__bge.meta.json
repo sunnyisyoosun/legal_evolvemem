@@ -1,0 +1,36 @@
+{
+ "kind": "rerank",
+ "written": "2026-12-02 11:36:49",
+ "stamp": "bge-reranker-v2-m3|multilingual|untrained|d200",
+ "produced_by": {
+  "script": "scratchpad/bge_cache.py",
+  "plm": "BAAI/bge-reranker-v2-m3",
+  "training": "없음 -- 공개 체크포인트 그대로. 우리 qrels 를 보지 않았으므로 잘린 라벨의 거짓 음성을 타지 않는다",
+  "device": "cuda:1",
+  "dtype": "bfloat16"
+ },
+ "trained_on": {
+  "candidates": {
+   "path": "/home/yoosun/legal/result/LeCaRDv2/our_candidates_d1000.json",
+   "bytes": 6879845,
+   "mtime": "2026-12-01 14:55"
+  },
+  "depth": 200,
+  "pool": "우리 파이프라인(rrf 4-view, FUSED)의 상위 200 -- bert_aux_our200 캐시와 같은 쌍 집합이라 직접 비교된다",
+  "splits": "train+val (test fold 는 검색하지 않았다)"
+ },
+ "scoring": {
+  "method": "단일 로짓 (관련도). 등급 확률이 아니다",
+  "inputs": "(query desc, doc Fact + ' ' + doc Reason) 평평한 쌍 하나. 우리 모델의 h1/h2/h3 필드 분해가 여기서는 사라진다",
+  "max_length": 1024,
+  "doc_char_cap": 4000
+ },
+ "content": {
+  "queries": 640,
+  "pairs": 128000,
+  "score_min": -10.9375,
+  "score_median": -1.8828,
+  "score_max": 10.375
+ },
+ "how_used": "같은 apply_rerank 를 쓰되 이 캐시는 LeCaRDv2.json 을 덮지 않는다. 측정 시 legal_retriever._RERANK 에 주입해서 바꿔 끼운다"
+}
