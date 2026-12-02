@@ -40,3 +40,17 @@ __pycache__/
 training/**
 !training/**/
 !training/**/*_meta.json
+
+# Detached run logs. Durable on purpose: a regeneration must still be
+# readable after the session that started it is gone.
+logs/*.log
+
+# Credentials. `config.py` holds CORE_LLM_API_KEY. It was untracked but
+# NOT ignored, which is one careless `git add -A` away from a key in the
+# public history. Name it explicitly rather than relying on nobody making
+# that mistake.
+config.py
+.env
+.env.*
+*.key
+*_secret*

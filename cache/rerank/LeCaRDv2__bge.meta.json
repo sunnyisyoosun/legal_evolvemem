@@ -17,7 +17,9 @@
   },
   "depth": 200,
   "pool": "우리 파이프라인(rrf 4-view, FUSED)의 상위 200 -- bert_aux_our200 캐시와 같은 쌍 집합이라 직접 비교된다",
-  "splits": "train+val (test fold 는 검색하지 않았다)"
+  "splits": "train+val (test fold 는 검색하지 않았다)",
+  "dataset": null,
+  "labels_seen": "없음 -- 공개 체크포인트. 우리 qrels 를 본 적이 없으므로 네 데이터셋 전부가 홀드아웃이다"
  },
  "scoring": {
   "method": "단일 로짓 (관련도). 등급 확률이 아니다",

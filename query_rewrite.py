@@ -99,6 +99,15 @@ MAX_COMPLETION = 2000
 # attributed to the corpus alone, because the rewriter saw a different
 # fraction of the query. METHODOLOGY 0.3 is the rule this bends; it is bent
 # knowingly, recorded here and in the stamp.
+# The endpoint and model every run has actually used since 2026-11-23. The
+# old default was a local vLLM on :8000, which has not been running for
+# weeks: a command without flags would silently fail to connect, or worse,
+# reach whatever happened to be listening on that port. Defaults should name
+# the thing in use. The key still comes from the environment -- never a
+# literal, and never argv, which is world-readable in `ps`.
+DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+
 MAX_CHARS = {"LeCaRD": 2500, "LeCaRDv2": 3000,
              "COLIEE": 12000, "LEGAR_stricter": 8000}
 DEFAULT_MAX_CHARS = 2500
@@ -106,7 +115,29 @@ DEFAULT_MAX_CHARS = 2500
 
 def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                 max_chars: int | None = None, cache_path: str | None = None,
-                model: str = "") -> dict:
+                model: str = "", workers: int = 1, retries: int = 4) -> dict:
+    """Generate one rewrite per query, concurrently.
+
+    The loop used to be strictly sequential, and every one of those ~3.9
+    seconds per query was round-trip WAIT: no CPU, no GPU. Regenerating all
+    four caches came to 9-11 hours of doing nothing. With a pool it is one
+    pass of about half an hour, which is the difference between "we cannot
+    afford to align the prompts" and "we align them now".
+
+    Two things the pool must not break.
+
+    An empty value is not a done query (`todo` tests for whitespace, not
+    membership) because a failed call used to cache "" and every later run
+    skipped it -- the cache read as complete while the lever was silently
+    inert on those queries. Concurrency makes failures MORE likely, not
+    less: more simultaneous calls means rate limiting. So a call that fails
+    is retried with backoff, and only a call that fails every attempt caches
+    empty and is reported.
+
+    And the periodic save rewrites the whole file, so it happens under a
+    lock. Without one, two threads serialising the same dict at once lose
+    whichever rewrites landed in between.
+    """
     if max_chars is None:
         max_chars = MAX_CHARS.get(dataset, DEFAULT_MAX_CHARS)
     cache = {}
@@ -119,15 +150,51 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
     todo = [r for r in rows if not str(cache.get(r["query_id"], "")).strip()]
     print(f"  cached {len(cache)}, to rewrite {len(todo)}, "
           f"max_chars={max_chars}", flush=True)
-    for i, r in enumerate(todo):
+    import random as _rnd
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    lock = threading.Lock()
+    done = [0]
+    failed = []
+
+    def one(r):
         msg = [{"role": "user",
                 "content": PROMPTS[lang].format(text=r["text"][:max_chars])}]
-        out = (llm(msg, MAX_COMPLETION, 0.0) or "").strip()
-        cache[r["query_id"]] = out
-        if cache_path and (i + 1) % 50 == 0:
-            os.makedirs(os.path.dirname(cache_path), exist_ok=True)
-            json.dump(cache, open(cache_path, "w", encoding="utf-8"), ensure_ascii=False)
-            print(f"    {i+1}/{len(todo)}", flush=True)
+        for attempt in range(retries):
+            try:
+                out = (llm(msg, MAX_COMPLETION, 0.0) or "").strip()
+            except Exception as e:          # noqa: BLE001 -- any transport error
+                out, err = "", repr(e)[:120]
+            else:
+                err = ""
+            if out:
+                return r["query_id"], out, ""
+            if attempt < retries - 1:
+                # Jittered backoff: a rate limit hits every worker at once,
+                # so retrying in lockstep reproduces the burst that caused it.
+                time.sleep((2 ** attempt) + _rnd.random())
+        return r["query_id"], "", err or "empty response"
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futs = [pool.submit(one, r) for r in todo]
+        for fut in as_completed(futs):
+            qid, out, err = fut.result()
+            with lock:
+                cache[qid] = out
+                done[0] += 1
+                if err:
+                    failed.append((qid, err))
+                if cache_path and done[0] % 50 == 0:
+                    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+                    json.dump(cache, open(cache_path, "w", encoding="utf-8"),
+                              ensure_ascii=False)
+                    print(f"    {done[0]}/{len(todo)}"
+                          + (f"  실패 {len(failed)}" if failed else ""),
+                          flush=True)
+    if failed:
+        print(f"  {len(failed)} call(s) failed every one of {retries} "
+              f"attempts; first: {failed[0]}", flush=True)
     blank = [k for k, v in cache.items() if not str(v).strip()]
     if blank:
         print(f"  WARNING {len(blank)} empty rewrite(s) remain; they are "
@@ -159,6 +226,19 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
             produced_by={"model": model or "(unrecorded)",
                          "temperature": 0.0,
                          "max_completion_tokens": MAX_COMPLETION,
+                         # Concurrency is part of the condition: a cache
+                         # generated while rate-limited is not the same
+                         # cache as one generated calmly, and retries can
+                         # leave a value from a later attempt.
+                         "workers": workers, "retries_per_call": retries,
+                         "failed_after_retries": len(failed),
+                         # Requested above; SERVED below. The two can differ
+                         # on a hosted router and nothing else in this
+                         # project would notice.
+                         "served_model": (getattr(llm, "served", {}) or {}
+                                          ).get("model") or "(unrecorded)",
+                         "served_provider": (getattr(llm, "served", {}) or {}
+                                             ).get("provider") or "",
                          "note": "temperature 0 does not make a hosted "
                                  "endpoint reproducible; see sigma_run"},
             rule={"names": [r.name for r in REG.RULES],
@@ -189,12 +269,40 @@ def main():
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--split", default="train")
     ap.add_argument("--limit", type=int, default=200)
-    ap.add_argument("--base-url", default="http://localhost:8000/v1")
-    ap.add_argument("--model", default="qwen")
-    ap.add_argument("--api-key", default="EMPTY",
-                    help="for a hosted endpoint. Read it from a config file "
-                         "and pass it in; never hard-code it here.")
+    ap.add_argument("--base-url", default=os.environ.get(
+        "OPENAI_API_BASE", DEFAULT_BASE_URL))
+    ap.add_argument("--model", default=os.environ.get(
+        "EVOLVE_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--no-eval", action="store_true",
+                    help="write the cache and stop; skip the retrieval demo")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="concurrent LLM calls. Recorded in the sidecar: a "
+                         "cache generated under rate limiting is not the "
+                         "same condition as one generated without.")
+    # Default to the environment, not to argv. A key passed as `--api-key`
+    # sits in /proc/<pid>/cmdline, which is world-readable: on a shared
+    # machine every other user can read it out of `ps`. The environment of a
+    # process is readable only by its owner and root.
+    ap.add_argument("--api-key",
+                    default=(os.environ.get("OPENAI_API_KEY")
+                             or os.environ.get("OPENROUTER_API_KEY")
+                             or "EMPTY"),
+                    help="prefer the OPENROUTER_API_KEY / OPENAI_API_KEY "
+                         "environment variable; passing it on the command "
+                         "line exposes it in ps. Never hard-code it.")
     a = ap.parse_args()
+
+    # Check the credential BEFORE touching anything. A remote endpoint with
+    # an empty key raises inside the OpenAI client, and on 2026-12-02 that
+    # happened after a wrapper had already emptied all four live caches to
+    # force regeneration: four caches gone, zero rewrites made. Nothing here
+    # should start without the one thing it cannot proceed without.
+    if ("localhost" not in a.base_url and "127.0.0.1" not in a.base_url
+            and (not a.api_key or a.api_key == "EMPTY")):
+        print(f"no API key for {a.base_url}. Pass --api-key "
+              f'"$(cat <path>)" or set OPENAI_API_KEY; nothing was written.',
+              file=sys.stderr)
+        return 2
 
     from legal_evolve import make_llm_call
     from legal_meta import LANG_OF
@@ -202,19 +310,41 @@ def main():
     cases = json.load(open(f"{CASE_DIR}/{a.dataset}_cases.json", encoding="utf-8"))
     qs = json.load(open(f"{CASE_DIR}/{a.dataset}_queries.json", encoding="utf-8"))
     labels = L.MBR.load_qrels(QRELS.format(ds=a.dataset))
-    rows = [q for q in qs if q["query_id"] in labels
-            and q["split"] == a.split][:a.limit]
+    # `--split all` means every split, including test. Generating a rewrite
+    # is not scoring -- the same distinction the rerank test cache rests on
+    # -- but it still reads test queries, so it is gated on ALLOW_TEST being
+    # set explicitly rather than inferred.
+    if a.split == "all":
+        if os.environ.get("ALLOW_TEST") != "1":
+            print("--split all includes the test fold. Set ALLOW_TEST=1 to "
+                  "generate (generation is not scoring); nothing was written.",
+                  file=sys.stderr)
+            return 2
+        rows = [q for q in qs if q["query_id"] in labels][:a.limit]
+    else:
+        rows = [q for q in qs if q["query_id"] in labels
+                and q["split"] == a.split][:a.limit]
+    print(f"  rows {len(rows)} (split={a.split})", flush=True)
 
     t0 = time.time()
     rw = rewrite_all(make_llm_call(a.base_url, a.model, api_key=a.api_key,
                                repair_json=False),
                      a.dataset, rows, lang,
-                     cache_path=f"{CACHE}/{a.dataset}.json", model=a.model)
+                     cache_path=f"{CACHE}/{a.dataset}.json", model=a.model,
+                     workers=a.workers)
     print(f"  rewrite {time.time()-t0:.0f}s", flush=True)
     shown = next((r for r in rows if rw.get(r["query_id"])), None)
     if shown:
         print(f"\n  원쿼리({len(shown['text'])}자): {shown['text'][:110]}")
         print(f"  재작성({len(rw[shown['query_id']])}자): {rw[shown['query_id']][:200]}\n")
+
+    if a.no_eval:
+        # The demo comparison below re-retrieves every row twice. That is a
+        # few seconds on 107 queries and a long detour on 5803 when all we
+        # asked for is the cache.
+        print("  --no-eval: cache written, skipping the retrieval demo",
+              flush=True)
+        return 0
 
     index = L.build_index(a.dataset, cases, qs)
     cfg = weak_config()

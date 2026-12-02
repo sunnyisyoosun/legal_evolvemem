@@ -21,7 +21,7 @@ import legal_retriever as L
 import measurement as RL
 from legal_meta import LANG_OF
 from evaluate import CASE_DIR, QRELS, EVAL_K, in_split, weak_config, per_query
-from legal_evolve import make_llm_call
+from legal_evolve import make_llm_call, DEFAULT_BASE_URL, DEFAULT_MODEL
 
 PRIMARY = "NDCG@30"
 
@@ -36,9 +36,13 @@ def main():
     ap.add_argument("--dataset", default="LeCaRDv2", choices=sorted(LANG_OF))
     ap.add_argument("--proposals", type=int, default=5)
     ap.add_argument("--base-url", default=os.environ.get(
-        "OPENAI_API_BASE", "http://localhost:8000/v1"))
-    ap.add_argument("--model", default=os.environ.get("EVOLVE_MODEL", ""))
-    ap.add_argument("--api-key", default=os.environ.get("OPENAI_API_KEY", "EMPTY"))
+        "OPENAI_API_BASE", DEFAULT_BASE_URL))
+    ap.add_argument("--model", default=os.environ.get(
+        "EVOLVE_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--api-key",
+                    default=(os.environ.get("OPENAI_API_KEY")
+                             or os.environ.get("OPENROUTER_API_KEY")
+                             or "EMPTY"))
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--temperature", type=float, default=0.3,
                     help="proposal sampling temperature. 0.3 collapsed onto "

@@ -736,7 +736,7 @@ BUNDLE_LIFTS = os.path.join(MEASURE_DIR, "bundle_lifts.json")
 RERANK_LIFTS = os.path.join(MEASURE_DIR, "rerank_lifts.json")
 
 
-def noise_floor(dataset: str) -> tuple[float, str]:
+def noise_floor(dataset: str, n: int | None = None) -> tuple[float, str]:
     """Smallest delta on `dataset` train that is distinguishable from noise.
 
     Why this replaces the engine's `acceptance_threshold = 0.003`
@@ -793,10 +793,27 @@ def noise_floor(dataset: str) -> tuple[float, str]:
             floors = json.load(f)
         row = floors.get(dataset) or {}
         if row.get("floor"):
-            return (row["floor"],
-                    f"median CI95 half-width over {row['usable_pairs']} "
-                    f"config pairs on {dataset} {row['split']} "
-                    f"(n={row['n']}, measure.py (floor))")
+            src = (f"median CI95 half-width over {row['usable_pairs']} "
+                   f"config pairs on {dataset} {row['split']} "
+                   f"(n={row['n']}, measure.py (floor))")
+            # A floor measured at one n is not the floor at another n. A
+            # paired bootstrap's CI half-width goes as 1/sqrt(n), so judging
+            # a delta measured on 1414 queries against a floor measured on
+            # 4228 is judging a noisier measurement by a quieter one's
+            # standard -- the gate silently loosens by sqrt(4228/1414) =
+            # 1.73x. It bit us on LEGAR, whose rerank cache is a 1000-query
+            # sample.
+            #
+            # The scaling is a MODEL, so it is stated in the provenance
+            # string rather than applied quietly, and it was checked against
+            # a floor recomputed directly on a subsample (JOURNAL: floor 와
+            # n 이 안 맞는다). Callers that measure a subset pass their own n.
+            n0 = int(row.get("n") or 0)
+            if n and n0 and n != n0:
+                k = (n0 / n) ** 0.5
+                return (round(row["floor"] * k, 5),
+                        f"{src}, scaled by sqrt({n0}/{n})={k:.3f} for n={n}")
+            return (row["floor"], src)
     except (OSError, ValueError):
         pass
     try:
@@ -848,8 +865,28 @@ def admitted_rules(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
     except (OSError, ValueError):
         return ([], [])
     row = (table.get(dataset) or {}).get("rules") or {}
+    # The row says which PROMPT produced the cache it measured. Compare it
+    # to the prompt in force now, because a rule's text is the rule: when
+    # the three languages were aligned on 2026-12-02 every digest changed,
+    # and COLIEE and LEGAR still held rows measured under the old wording --
+    # admitted, with claim_pp 0.54 and 0.40, from a prompt that no longer
+    # exists. The identity of the input belongs in the verdict key; this is
+    # the same hole the rerank table had when it was keyed by depth alone.
+    try:
+        import query_rewrite as _QR
+        from legal_meta import LANG_OF as _LANG
+        live_digest = _QR.cache_stamp(_LANG[dataset]).split("|")[2]
+    except Exception:                       # noqa: BLE001
+        live_digest = ""
     ok, refused = [], []
     for name, m in sorted(row.items()):
+        measured_digest = str(m.get("cache_stamp") or "").split("|")
+        measured_digest = measured_digest[2] if len(measured_digest) > 2 else ""
+        if live_digest and measured_digest and measured_digest != live_digest:
+            refused.append((name, f"measured under prompt {measured_digest}, "
+                                  f"live prompt is {live_digest} -- unmeasured "
+                                  f"for this wording (re-run measure.py rules)"))
+            continue
         if m.get("claim_pp"):
             ok.append(name)
         else:
@@ -960,6 +997,10 @@ def admitted_rerank(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
         d, _, a = kv[0].partition("@")
         return (int(d or 0), float(a or 0))
     for name, m in sorted(rows.items(), key=_key):
+        if m.get("zero_reason") == "trained-on-this-fold":
+            refused.append((str(name), "measured on the fold this model "
+                                       "trained on (R8) -- diagnostic only"))
+            continue
         if m.get("claim_pp"):
             ok.append(str(name))
         else:

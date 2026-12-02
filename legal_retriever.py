@@ -676,6 +676,28 @@ def apply_rerank(ranked: list, query_row: dict, cfg: RetrievalConfig,
     return sorted(head, key=lambda d: -_blend(d)) + tail
 
 
+def cache_trained_on(dataset: str, variant: str = "") -> str | None:
+    """Which dataset's LABELS this cache's model learned from, or None.
+
+    R8: a lever that learns from labels cannot be judged on the fold it
+    learned from. Every other lever in this project is label-free -- a
+    config field, a rewriting rule, a bundle -- so "which fold did we
+    measure on" was never part of a verdict. A reranker is the first lever
+    trained on qrels, and the three admission gates (CI over zero, mean over
+    floor, endpoint over theta_0) cannot see contamination: on 2026-12-02 the
+    pointwise reranker was ADMITTED on seven settings of the LeCaRDv2 train
+    fold it had memorised, while the same checkpoint scored -0.0019 to
+    -0.0137 on LeCaRD, which no model had seen.
+    """
+    suffix = f"__{variant}" if variant else ""
+    try:
+        with open(f"{RERANK_DIR}/{dataset}{suffix}.meta.json",
+                  encoding="utf-8") as f:
+            return (json.load(f).get("trained_on") or {}).get("dataset")
+    except (OSError, ValueError):
+        return None
+
+
 def cache_stamp(dataset: str, kind: str = "rerank") -> str:
     """The `stamp` field of a cache's sidecar, or "" when there is none.
 

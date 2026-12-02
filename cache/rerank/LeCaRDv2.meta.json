@@ -23,7 +23,9 @@
   "pool": "우리 파이프라인(rrf 4-view, FUSED)의 상위 200. 기존 bert_aux_finetuned.pt 는 그쪽 BM25 상위 30 에서 학습됐고 우리 후보에 적용하면 NDCG@30 -0.0238 이었다",
   "negatives_per_query": 60,
   "label_note": "qrels 가 정답 30개에서 잘려 있어 라벨 없는 후보를 0 으로 쓴다. 깊이를 200(재현율 69%)으로 제한한 이유가 이것이다",
-  "splits": "train+val 만. test fold 는 검색하지 않았다"
+  "splits": "train+val 만. test fold 는 검색하지 않았다",
+  "dataset": "LeCaRDv2",
+  "labels_seen": "LeCaRDv2 train+val qrels. R8: 라벨에서 배우는 레버는 배운 fold 에서 판정할 수 없다 -- 이 캐시로 LeCaRDv2 에서 측정한 행은 진단이고 수용 대상이 아니다"
  },
  "scoring": {
   "method": "expected grade  sum_k k * p(k)",

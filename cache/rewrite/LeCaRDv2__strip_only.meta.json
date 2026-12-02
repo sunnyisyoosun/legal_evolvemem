@@ -1,0 +1,28 @@
+{
+ "kind": "query_rewrite",
+ "written": "2026-12-02 15:19:15",
+ "stamp": "decomp_strip_only|zh|openai/gpt-oss-120b|chars3000",
+ "backfilled": true,
+ "backfill_note": "생성 시점에 메타를 쓰지 않았다. 스크래치패드 스크립트가 write_cache_meta 를 호출하지 않아서, 숫자가 어느 모델에서 나왔는지를 파일이 스스로 증명하지 못했다. 아래는 실행 로그와 스크립트 소스에서 복원한 것이다 -- 생성 시 기록된 것과 구별해야 한다. 출처: /tmp/claude-1003/-home-yoosun-legal/0fb20f38-c757-4274-9424-b0e2730de3eb/scratchpad/gen_decomp.txt 1행 'LeCaRDv2: 800 쿼리, lang=zh, model=openai/gpt-oss-120b', 그리고 gen_decomp.py:19 의 make_llm_call(C.CORE_LLM_BASE_URL, C.CORE_LLM_MODEL, ...)",
+ "produced_by": {
+  "script": "scratchpad/gen_decomp.py",
+  "model": "openai/gpt-oss-120b",
+  "served_model": "(미기록 -- 응답 모델을 저장하기 전에 생성됐다. 2026-12-02 이후 캐시는 served_model 을 갖는다)",
+  "temperature": 0.0,
+  "max_completion_tokens": 2000,
+  "workers": 1
+ },
+ "rule": {
+  "condition": "strip_only",
+  "note": "지우기만 -- 당사자명·날짜·금액·사건번호 삭제, 더하기 없음",
+  "lang": "zh",
+  "why": "strip_normalize 규칙 하나가 두 일을 한다. 네 조건으로 분해해 어느 쪽이 효과를 내는지 쟀다 -- 결과: 두 쪽 다 혼자서는 해롭고(strip -0.0028 / expand -0.0119 train) 합친 것만 중성(+0.0029)이다. +0.0176 의 양의 상호작용이라 쪼개면 안 된다",
+  "max_chars_of_query": 3000
+ },
+ "content": {
+  "entries": 800,
+  "empty": 8,
+  "median_chars": 242
+ },
+ "how_used": "측정 시 legal_retriever._REWRITES 에 주입해 조건을 바꿔 끼운다. 라이브 캐시를 덮지 않는다"
+}

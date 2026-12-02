@@ -16,7 +16,7 @@ engine's own loop (diagnose -> propose -> guard -> revert) stays untouched:
 
 Usage:
     python legal_evolve.py --dataset LeCaRDv2 --rounds 7 \
-        --base-url http://localhost:8000/v1 --model Qwen/Qwen3-4B-Instruct
+        --base-url https://openrouter.ai/api/v1 --model openai/gpt-oss-120b
 """
 from __future__ import annotations
 
@@ -1823,6 +1823,16 @@ def _qid_of(pair: dict):
     return meta.get("qid") or pair.get("query_id") or pair.get("id")
 
 
+# The endpoint and model every run has actually used since 2026-11-23. The
+# old default was a local vLLM on :8000, which has not been running for
+# weeks: a command without flags would silently fail to connect, or worse,
+# reach whatever happened to be listening on that port. Defaults should name
+# the thing in use. The key still comes from the environment -- never a
+# literal, and never argv, which is world-readable in `ps`.
+DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+
+
 def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
                   seed: int | None = 0, repair_json: bool = True):
     """OpenAI-compatible call in the (messages, max_tokens, temperature) shape.
@@ -1841,6 +1851,18 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
     from openai import OpenAI
     client = OpenAI(base_url=base_url, api_key=api_key)
 
+    # What the SERVER said it used, not what we asked for.
+    #
+    # Every stamp in this project records the requested model name. That
+    # proves we asked for `openai/gpt-oss-120b`; it does not prove the
+    # router served it. A hosted endpoint can route, fall back, or serve a
+    # quantised build under the same name, and our provenance could not tell
+    # the difference -- a gap of exactly the kind the cache sidecars exist to
+    # close. The response carries `model` (and OpenRouter also returns the
+    # upstream provider), so the first answer is recorded here and callers
+    # can put it beside the request in the sidecar.
+    served: dict[str, str] = {}
+
     def llm_call(messages: list[dict], max_tokens: int = 1024,
                  temperature: float = 0.0) -> str:
         # The floor exists so a diagnosis JSON is not cut off mid-object. It
@@ -1854,6 +1876,14 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
                 model=model, messages=msgs,
                 max_tokens=max_tokens, temperature=temperature,
                 **({"seed": seed} if seed is not None else {}))
+            if not served:
+                served["model"] = str(getattr(r, "model", "") or "")
+                prov = getattr(r, "provider", None)
+                if prov:
+                    served["provider"] = str(prov)
+                if served["model"] and served["model"] != model:
+                    print(f"!! requested {model}, served {served['model']}",
+                          flush=True)
             return r.choices[0].message.content or ""
 
         try:
@@ -1910,6 +1940,9 @@ def make_llm_call(base_url: str, model: str, api_key: str = "EMPTY",
             print(f"  [llm] {LLM_STATUS[-1]}: {str(e)[:600]}", flush=True)
             return ""                   # engine reads the status, not the ""
 
+    # Hung on the function so a caller can record it without changing the
+    # call signature every consumer already depends on.
+    llm_call.served = served          # type: ignore[attr-defined]
     return llm_call
 
 
@@ -2014,12 +2047,17 @@ def main():
                     choices=["train", "val", "test", "all"],
                     help="evolve on train; check on val; score test once")
     ap.add_argument("--rounds", type=int, default=7)
-    ap.add_argument("--base-url", default=os.environ.get("OPENAI_API_BASE",
-                                                         "http://localhost:8000/v1"))
-    ap.add_argument("--model", default=os.environ.get("EVOLVE_MODEL", ""))
-    ap.add_argument("--api-key", default=os.environ.get("OPENAI_API_KEY", "EMPTY"),
-                    help="EMPTY for a local vLLM; an OpenRouter key when "
-                         "--base-url points at openrouter.ai")
+    ap.add_argument("--base-url", default=os.environ.get(
+        "OPENAI_API_BASE", DEFAULT_BASE_URL))
+    ap.add_argument("--model", default=os.environ.get(
+        "EVOLVE_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--api-key",
+                    default=(os.environ.get("OPENAI_API_KEY")
+                             or os.environ.get("OPENROUTER_API_KEY")
+                             or "EMPTY"),
+                    help="prefer the environment; a key on the command line "
+                         "is world-readable in ps. EMPTY only for a local "
+                         "endpoint")
     ap.add_argument("--emb-tag", default="m3")
     ap.add_argument("--use-pool", action="store_true",
                     help="restrict retrieval to each query's candidate pool "

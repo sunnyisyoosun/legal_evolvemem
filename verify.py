@@ -195,6 +195,27 @@ def check_prompt(dataset: str) -> list[str]:
              f"{', '.join(_rk_live)} is proposable: "
              + ("; ".join(f"top_k@alpha {d}" for d, _ in _rk_ref)
                 if _rk_ref else "nothing measured for this model"))
+    # 4c4. an admitted alpha below 1.0 means the lever COMBINES AS A VIEW
+    #
+    # `s(d) = (1-a)/(60+fused_rank) + a/(60+rerank_rank)` is this registry's
+    # `view` combine -- rank-reciprocal fusion -- not `rerank`. The registry
+    # declares one coordinate per lever and cannot express "the coordinate
+    # depends on a field value", so the moment a blended setting is admitted
+    # the declared coordinate is false and the lever's name is wrong. Nothing
+    # is admitted today, so this check passes; it exists so the contradiction
+    # cannot be admitted quietly. Fixing it means moving the lever to `view`
+    # and renaming it, not widening this check.
+    if _rk_ok:
+        _rng = RL.rerank_alpha_range(dataset)
+        _lev = [l for l in REG.all_levers() if "rerank_alpha" in (l.fields or ())]
+        _comb = _lev[0].combine if _lev else "?"
+        if _rng and _rng[0] < 1.0 and _comb == "rerank":
+            fail(f"rerank_alpha {_rng} is admitted on {dataset}, so the "
+                 f"cross-encoder is combined as 1/(60+rank) alongside the "
+                 f"fused rank -- that is the `view` combine, but the lever "
+                 f"is registered as `{_comb}`. Move it to `view` and rename "
+                 f"it (METHODOLOGY: 재랭킹이 별개 층인가는 rerank_alpha 에 "
+                 f"달려 있다)")
     if _rk_ok and "rerank_alpha" in _rk_live:
         # The admitted interval must be what the engine actually clamps to,
         # or the loop can propose an alpha no measurement covers.
@@ -755,6 +776,103 @@ def check_seams(dataset: str) -> list[str]:
         elif _must_say not in _hit[0]:
             fail(f"proposal seam: {_field} was refused as {_why} but the line "
                  f"does not say so ({_hit[0][:80]!r})")
+
+    # 4c7. a rule row measured under a different prompt is unmeasured
+    #
+    # A rule's TEXT is the rule. When the three languages were aligned every
+    # prompt digest changed, and the table still held COLIEE and LEGAR rows
+    # admitted under the old wording (claim_pp 0.54 and 0.40) -- a verdict
+    # about a prompt that no longer exists. `admitted_rules` now compares the
+    # row's `cache_stamp` digest to the live one; this check is what stops
+    # the comparison being dropped again.
+    _rl_ok, _rl_ref = RL.admitted_rules(dataset)
+    try:
+        import query_rewrite as _QRv
+        from legal_meta import LANG_OF as _LANGv
+        _live_dg = _QRv.cache_stamp(_LANGv[dataset]).split("|")[2]
+    except Exception:                       # noqa: BLE001
+        _live_dg = ""
+    if _live_dg:
+        try:
+            with open(RL.RULE_LIFTS, encoding="utf-8") as _f:
+                _rl_rows = ((json.load(_f).get(dataset) or {}).get("rules")
+                            or {})
+        except (OSError, ValueError):
+            _rl_rows = {}
+        for _nm, _m in _rl_rows.items():
+            _dg = str(_m.get("cache_stamp") or "").split("|")
+            _dg = _dg[2] if len(_dg) > 2 else ""
+            if _dg and _dg != _live_dg and _nm in _rl_ok:
+                fail(f"rule {_nm} is admitted from a row measured under "
+                     f"prompt {_dg}, but the live prompt is {_live_dg}")
+
+    # 4c6. R8 -- a label-trained reranker must not be admitted on its own fold
+    #
+    # The three admission gates measure precision (CI over zero, mean over
+    # floor, endpoint over theta_0). None of them asks where the model's
+    # labels came from, and until the reranker every lever here was
+    # label-free. On 2026-12-02 `measure.py rerank` admitted seven settings
+    # of the pointwise reranker on the LeCaRDv2 train fold it had trained
+    # on, while the same checkpoint scored -0.0019 to -0.0137 on LeCaRD,
+    # which no model had seen. Memorisation and effect are indistinguishable
+    # in that cell.
+    if L.cache_trained_on(dataset) == dataset:
+        _ok_rows, _ = RL.admitted_rerank(dataset)
+        if _ok_rows:
+            fail(f"the live rerank cache trained on {dataset}'s own labels, "
+                 f"but {len(_ok_rows)} setting(s) are admitted from this "
+                 f"fold: {', '.join(_ok_rows)} (R8 -- measure it on a fold "
+                 f"the model did not train on)")
+
+    # 4c5. a recorded row whose n differs from the floor's n must say so
+    #
+    # The floor is the median CI95 half-width over fixed config pairs at one
+    # n. Judging a delta measured on fewer queries against it loosens the
+    # gate by sqrt(n_floor/n) -- 1.73x on LEGAR, whose rerank cache is a
+    # 1000-query sample of a 4228-query fold. `noise_floor(ds, n=...)` scales
+    # it and says so in the provenance string; this check is what stops the
+    # unscaled form coming back.
+    import json as _json
+    for _tbl in (RL.RULE_LIFTS, RL.RERANK_LIFTS, RL.BUNDLE_LIFTS):
+        try:
+            with open(_tbl, encoding="utf-8") as _f:
+                _rows = _json.load(_f)
+        except (OSError, ValueError):
+            continue
+        _ds_row = _rows.get(dataset) or {}
+        _n_meas = _ds_row.get("n")
+        if not _n_meas:
+            continue
+        _, _src_full = RL.noise_floor(dataset)
+        _, _src_at_n = RL.noise_floor(dataset, n=int(_n_meas))
+        if _src_full != _src_at_n and "scaled by" not in str(
+                _ds_row.get("floor_src") or _src_at_n):
+            fail(f"{os.path.basename(_tbl)} holds rows measured at "
+                 f"n={_n_meas} but the floor was measured at a different n "
+                 f"and the row does not record a scaling")
+
+    # 4c4 self-test: does the alpha-as-view gate actually fire?
+    # Runs LAST: `check_prompt` rebuilds the action space, which clears
+    # the clamp/refusal record the proposal-seam test above reads.
+    #
+    # Nothing is admitted today, so 4c4 passes vacuously on every dataset --
+    # which is exactly the state in which a broken gate looks healthy. The
+    # first version of this self-test patched `verify.fail`, and `fail` is a
+    # nested function appending to a local list, so the patch did nothing and
+    # the test reported "the contradiction passes" about itself rather than
+    # about the gate. Read the returned failures.
+    _rk_save = (RL.admitted_rerank, RL.rerank_alpha_range)
+    try:
+        RL.admitted_rerank = lambda ds: (["100@0.25"], [])
+        RL.rerank_alpha_range = lambda ds: (0.25, 0.5)
+        _probe = check_prompt(dataset)
+    finally:
+        RL.admitted_rerank, RL.rerank_alpha_range = _rk_save
+    if not any("registered as" in x for x in _probe):
+        fail("gate 4c4 does not fire: an admitted rerank_alpha below 1.0 "
+             "combines the cross-encoder as a view, and the lever is "
+             "registered as `rerank`, but nothing failed")
+
     if len(_lines.splitlines()) != 4:
         fail(f"proposal seam: expected 4 distinct refusal reasons, got "
              f"{len(_lines.splitlines())}")
