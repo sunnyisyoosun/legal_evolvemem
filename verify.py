@@ -777,6 +777,35 @@ def check_seams(dataset: str) -> list[str]:
             fail(f"proposal seam: {_field} was refused as {_why} but the line "
                  f"does not say so ({_hit[0][:80]!r})")
 
+    # 4c7. a rule row measured under a different prompt is unmeasured
+    #
+    # A rule's TEXT is the rule. When the three languages were aligned every
+    # prompt digest changed, and the table still held COLIEE and LEGAR rows
+    # admitted under the old wording (claim_pp 0.54 and 0.40) -- a verdict
+    # about a prompt that no longer exists. `admitted_rules` now compares the
+    # row's `cache_stamp` digest to the live one; this check is what stops
+    # the comparison being dropped again.
+    _rl_ok, _rl_ref = RL.admitted_rules(dataset)
+    try:
+        import query_rewrite as _QRv
+        from legal_meta import LANG_OF as _LANGv
+        _live_dg = _QRv.cache_stamp(_LANGv[dataset]).split("|")[2]
+    except Exception:                       # noqa: BLE001
+        _live_dg = ""
+    if _live_dg:
+        try:
+            with open(RL.RULE_LIFTS, encoding="utf-8") as _f:
+                _rl_rows = ((json.load(_f).get(dataset) or {}).get("rules")
+                            or {})
+        except (OSError, ValueError):
+            _rl_rows = {}
+        for _nm, _m in _rl_rows.items():
+            _dg = str(_m.get("cache_stamp") or "").split("|")
+            _dg = _dg[2] if len(_dg) > 2 else ""
+            if _dg and _dg != _live_dg and _nm in _rl_ok:
+                fail(f"rule {_nm} is admitted from a row measured under "
+                     f"prompt {_dg}, but the live prompt is {_live_dg}")
+
     # 4c6. R8 -- a label-trained reranker must not be admitted on its own fold
     #
     # The three admission gates measure precision (CI over zero, mean over

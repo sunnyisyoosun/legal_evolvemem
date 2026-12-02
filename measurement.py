@@ -865,8 +865,28 @@ def admitted_rules(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
     except (OSError, ValueError):
         return ([], [])
     row = (table.get(dataset) or {}).get("rules") or {}
+    # The row says which PROMPT produced the cache it measured. Compare it
+    # to the prompt in force now, because a rule's text is the rule: when
+    # the three languages were aligned on 2026-12-02 every digest changed,
+    # and COLIEE and LEGAR still held rows measured under the old wording --
+    # admitted, with claim_pp 0.54 and 0.40, from a prompt that no longer
+    # exists. The identity of the input belongs in the verdict key; this is
+    # the same hole the rerank table had when it was keyed by depth alone.
+    try:
+        import query_rewrite as _QR
+        from legal_meta import LANG_OF as _LANG
+        live_digest = _QR.cache_stamp(_LANG[dataset]).split("|")[2]
+    except Exception:                       # noqa: BLE001
+        live_digest = ""
     ok, refused = [], []
     for name, m in sorted(row.items()):
+        measured_digest = str(m.get("cache_stamp") or "").split("|")
+        measured_digest = measured_digest[2] if len(measured_digest) > 2 else ""
+        if live_digest and measured_digest and measured_digest != live_digest:
+            refused.append((name, f"measured under prompt {measured_digest}, "
+                                  f"live prompt is {live_digest} -- unmeasured "
+                                  f"for this wording (re-run measure.py rules)"))
+            continue
         if m.get("claim_pp"):
             ok.append(name)
         else:
