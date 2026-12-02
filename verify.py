@@ -777,6 +777,51 @@ def check_seams(dataset: str) -> list[str]:
             fail(f"proposal seam: {_field} was refused as {_why} but the line "
                  f"does not say so ({_hit[0][:80]!r})")
 
+    # 4c6. R8 -- a label-trained reranker must not be admitted on its own fold
+    #
+    # The three admission gates measure precision (CI over zero, mean over
+    # floor, endpoint over theta_0). None of them asks where the model's
+    # labels came from, and until the reranker every lever here was
+    # label-free. On 2026-12-02 `measure.py rerank` admitted seven settings
+    # of the pointwise reranker on the LeCaRDv2 train fold it had trained
+    # on, while the same checkpoint scored -0.0019 to -0.0137 on LeCaRD,
+    # which no model had seen. Memorisation and effect are indistinguishable
+    # in that cell.
+    if L.cache_trained_on(dataset) == dataset:
+        _ok_rows, _ = RL.admitted_rerank(dataset)
+        if _ok_rows:
+            fail(f"the live rerank cache trained on {dataset}'s own labels, "
+                 f"but {len(_ok_rows)} setting(s) are admitted from this "
+                 f"fold: {', '.join(_ok_rows)} (R8 -- measure it on a fold "
+                 f"the model did not train on)")
+
+    # 4c5. a recorded row whose n differs from the floor's n must say so
+    #
+    # The floor is the median CI95 half-width over fixed config pairs at one
+    # n. Judging a delta measured on fewer queries against it loosens the
+    # gate by sqrt(n_floor/n) -- 1.73x on LEGAR, whose rerank cache is a
+    # 1000-query sample of a 4228-query fold. `noise_floor(ds, n=...)` scales
+    # it and says so in the provenance string; this check is what stops the
+    # unscaled form coming back.
+    import json as _json
+    for _tbl in (RL.RULE_LIFTS, RL.RERANK_LIFTS, RL.BUNDLE_LIFTS):
+        try:
+            with open(_tbl, encoding="utf-8") as _f:
+                _rows = _json.load(_f)
+        except (OSError, ValueError):
+            continue
+        _ds_row = _rows.get(dataset) or {}
+        _n_meas = _ds_row.get("n")
+        if not _n_meas:
+            continue
+        _, _src_full = RL.noise_floor(dataset)
+        _, _src_at_n = RL.noise_floor(dataset, n=int(_n_meas))
+        if _src_full != _src_at_n and "scaled by" not in str(
+                _ds_row.get("floor_src") or _src_at_n):
+            fail(f"{os.path.basename(_tbl)} holds rows measured at "
+                 f"n={_n_meas} but the floor was measured at a different n "
+                 f"and the row does not record a scaling")
+
     # 4c4 self-test: does the alpha-as-view gate actually fire?
     # Runs LAST: `check_prompt` rebuilds the action space, which clears
     # the clamp/refusal record the proposal-seam test above reads.

@@ -1,0 +1,42 @@
+{
+ "kind": "rerank",
+ "written": "2026-12-02 13:47:15",
+ "stamp": "bert_aux_hardneg|zh|hfl/chinese-roberta-wwm-ext-large|ep1|d200",
+ "produced_by": {
+  "script": "scratchpad/hardneg_cache.py",
+  "plm": "hfl/chinese-roberta-wwm-ext-large",
+  "checkpoint": {
+   "path": "/home/yoosun/legal/result/LeCaRDv2/bert_aux_hardneg.pt",
+   "bytes": 1302275380,
+   "mtime": "2026-12-02 13:31"
+  },
+  "epoch": "1 (학습 진행 중 -- 중간 체크포인트)",
+  "selected_by": "val NDCG@30"
+ },
+ "trained_on": {
+  "depth": 200,
+  "negatives_per_query": 60,
+  "negative_composition": "하드 40(현재 모델이 가장 높게 준 라벨 없는 문서) + 무작위 20",
+  "why": "침입자 진단: 모델이 상위 30 에 올린 라벨 없는 22개는 죄명 일치율 0.7373 로 대조군(0.7111)과 같고 정답(0.9213)과 멀다. 판정 누락이 아니라 배워야 할 음성이다",
+  "splits": "train+val",
+  "dataset": "LeCaRDv2",
+  "labels_seen": "LeCaRDv2 train+val qrels. R8: 라벨에서 배우는 레버는 배운 fold 에서 판정할 수 없다 -- 이 캐시로 LeCaRDv2 에서 측정한 행은 진단이고 수용 대상이 아니다"
+ },
+ "scoring": {
+  "method": "expected grade  sum_k k * p(k)",
+  "inputs": "h1=(query desc, doc Fact) h2=(query charge, doc Reason) h3=(doc Result)",
+  "max_len": {
+   "h1": 384,
+   "h2": 384,
+   "h3": 128
+  }
+ },
+ "content": {
+  "queries": 640,
+  "pairs": 128000,
+  "score_min": 0.5357,
+  "score_median": 1.0696,
+  "score_max": 2.8483
+ },
+ "how_used": "측정 시 legal_retriever._RERANK 에 주입한다"
+}

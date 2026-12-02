@@ -1,0 +1,33 @@
+{
+ "kind": "rerank",
+ "written": "2026-12-02 13:45:32",
+ "stamp": "bert_aux_hardneg_ep1|zh|hfl/chinese-roberta-wwm-ext-large|trained-on-LeCaRDv2|d200",
+ "produced_by": {
+  "script": "scratchpad/transfer_lecard.py",
+  "plm": "hfl/chinese-roberta-wwm-ext-large",
+  "checkpoint": {
+   "path": "/home/yoosun/legal/result/LeCaRDv2/bert_aux_hardneg.pt",
+   "bytes": 1302275380,
+   "mtime": "2026-12-02 13:31"
+  }
+ },
+ "trained_on": {
+  "dataset": "LeCaRDv2 (이 캐시의 데이터셋이 아니다)",
+  "why": "오염은 채점할 질의의 라벨을 봤는지다. 이 모델은 LeCaRD 의 qrels 를 본 적이 없으므로 LeCaRD train fold 는 홀드아웃이다",
+  "caveat": "LeCaRD 의 Fact 가 중앙값 4132자, LeCaRDv2 는 516자다. h1 이 384 토큰이라 전이 실패가 말뭉치 탓인지 길이 탓인지 이 측정만으로는 못 가린다"
+ },
+ "scoring": {
+  "method": "expected grade",
+  "max_len": {
+   "h1": 384,
+   "h2": 384,
+   "h3": 128
+  }
+ },
+ "content": {
+  "queries": 87,
+  "pairs": 17400,
+  "score_median": 0.9365
+ },
+ "how_used": "측정 시 legal_retriever._RERANK 에 주입한다"
+}

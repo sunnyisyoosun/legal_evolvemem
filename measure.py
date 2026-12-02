@@ -241,7 +241,7 @@ def run_rerank(a) -> None:
                   f"{L.MIN_REWRITE_COVERAGE:.0%} -- nothing measurable yet",
                   flush=True)
             continue
-        floor, floor_src = RL.noise_floor(ds)
+        floor, floor_src = RL.noise_floor(ds, n=len(rows))
         t0cfg = weak_config()
         base_cfg = replace(t0cfg, **{**FUSED, "max_context": max(RERANK_DEPTHS)})
         t0mean = st.fmean(per_query(index, rows, labels, t0cfg))
@@ -253,7 +253,12 @@ def run_rerank(a) -> None:
             print(f"[{ds}] the rerank cache has no .meta.json stamp -- a "
                   f"verdict would not say which model it is about", flush=True)
             continue
-        print(f"  cache {stamp}", flush=True)
+        trained_on = L.cache_trained_on(ds, variant)
+        contaminated = (trained_on == ds)
+        print(f"  cache {stamp}"
+              + (f"  !! trained on {trained_on} -- rows are DIAGNOSTIC "
+                 f"(R8: 라벨에서 배우는 레버는 배운 fold 에서 판정할 수 없다)"
+                 if contaminated else ""), flush=True)
         out, base_scores = {}, None
         for k in RERANK_DEPTHS:
           for alpha in RERANK_ALPHAS:
@@ -267,7 +272,15 @@ def run_rerank(a) -> None:
                   ("<t0", m["after"] > t0mean))
             claim = round(m["delta"] * 100, 2) if all(v for _, v in ok) else 0.0
             why = "" if claim else " [" + ",".join(n for n, v in ok if not v) + "]"
+            if contaminated:
+                # The three gates measure precision, not provenance. This
+                # model read this fold's labels, so a positive delta here is
+                # consistent with memorisation and cannot be told apart from
+                # an effect. The row is kept -- it is evidence ABOUT the
+                # contamination -- with the claim zeroed.
+                claim, why = 0.0, " [trained-on-this-fold]"
             out[f"{k}@{alpha:g}"] = {
+                "trained_on": trained_on,
                 "depth": k, "alpha": alpha,
                 "delta": round(m["delta"], 5),
                 "ci95": [round(m["ci95"][0], 5), round(m["ci95"][1], 5)],
@@ -287,6 +300,10 @@ def run_rerank(a) -> None:
         # the previous checkpoint's refusal.
         prev = (table.get(ds) or {}).get("by_stamp") or {}
         table[ds] = {"n": len(rows), "split": a.split,
+                     # The floor the gate used, and where it came from. A row
+                     # without this cannot be re-judged later: the floor may
+                     # have been scaled for this n (gate 4c5).
+                     "floor": floor, "floor_src": floor_src,
                      "by_stamp": {**prev, stamp: out}}
         _save(table, a.out)
     print(f"{a.out}: {', '.join(sorted(table))}", flush=True)
@@ -312,7 +329,7 @@ def run_rules(a) -> None:
                   f"{L.MIN_REWRITE_COVERAGE:.0%} -- the rule cannot be "
                   f"measured here yet, so nothing is written", flush=True)
             continue
-        floor, floor_src = RL.noise_floor(ds)
+        floor, floor_src = RL.noise_floor(ds, n=len(rows))
         t0cfg = weak_config()
         base_cfg = replace(t0cfg, **FUSED)
         t0v = per_query(index, rows, labels, t0cfg)
