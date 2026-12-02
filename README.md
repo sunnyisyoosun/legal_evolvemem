@@ -124,7 +124,7 @@ RRF가 이 일을 못 하는 이유는 가중치가 `1/(60+rank)`라는 것이�
 정답을 끌어올릴 수 없다.
 
 - 점수는 `cache/rerank/<dataset>.json`에서 읽는다. `(질의, 문서)` 쌍에만
-  의존하고 **설정과 무관**하므로 한 번 뽑으면 모든 `rerank_top_k`가 공짜다
+  의존하고 **설정과 무관**하므로 한 번 뽑으면 모든 `rerank_top_k`·`rerank_alpha`가 공짜다
 - **엔진은 모델을 로드하지 않는다.** `evolve_legal`에 `torch` 의존이 없고,
   두 프로젝트의 결합은 JSON 파일 하나다. 모델은 `/home/yoosun/legal`의
   `train_bert_aux.py` 등이 학습한다
@@ -134,15 +134,20 @@ RRF가 이 일을 못 하는 이유는 가중치가 `1/(60+rank)`라는 것이�
 재랭킹은 규칙·번들과 **같은 판정 규율**을 받는다:
 
 ```
-measure.py rerank            깊이 30/100/200 을 각각 재서 rerank_lifts.json
-admitted_rerank(dataset)     전부 거절이면 액션스페이스에서 두 필드를 뺀다
+measure.py rerank            깊이 x alpha 를 각각 재서 rerank_lifts.json
+admitted_rerank(dataset)     살아 있는 캐시의 stamp 행만 읽는다
+rerank_alpha_range()         수용 구간을 ② 로 넘긴다 (argmax 가 아니다)
 rerank_coverage()            캐시가 95% 미만이면 inert
 verify.py 4c3                거절된 깊이가 제안 가능하면 실패
 ```
 
-깊이별로 기록하는 이유는 **"재랭킹이 돕는다"가 한 주장이 아니기** 때문이다 —
+키가 `(캐시 stamp, 깊이, alpha)` 세 좌표인 이유는 **"재랭킹이 돕는다"가 한 주장이 아니기** 때문이다 —
 깊이 30과 200은 모델에게 다른 후보를 넘기고 완벽한 재랭커의 상한이 +0.0921
-대 +0.3319로 4배 차이다. 그리고 깊을수록 학습 분포 밖 문서가 늘어난다.
+대 +0.3319로 4배 차이다. 모델이 키에서 빠지면 새 캐시가 이전 체크포인트의
+거절을 물려받고, alpha 가 빠지면 부호가 반대인 두 주장이 한 행에 섞인다 —
+LeCaRDv2 깊이 100 에서 교체(α=1)는 −0.0475, 혼합(α=0.25)은 +0.0152 다.
+그리고 **미측정은 허가가 아니다**: stamp 가 맞는 행이 하나도 없으면 거절과
+똑같이 드롭된다.
 
 ## 캐시의 provenance
 

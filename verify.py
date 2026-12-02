@@ -182,12 +182,29 @@ def check_prompt(dataset: str) -> list[str]:
     # unread: a claim the measurement refused stayed in the action space
     # because nothing connected the verdict to the loop.
     _rk_ok, _rk_ref = RL.admitted_rerank(dataset)
-    _rk_live = [f for f in ("enable_rerank", "rerank_top_k") if f in fields]
+    _rk_live = [f for f in ("enable_rerank", "rerank_top_k", "rerank_alpha")
+                if f in fields]
     _rk_n, _rk_tot, _rk_cov = L.rerank_coverage(dataset, labeled_qids(dataset))
-    if _rk_live and _rk_ref and not _rk_ok:
-        fail(f"every measured rerank depth is refused here, but "
-             f"{', '.join(_rk_live)} is still proposable: "
-             + "; ".join(f"top_k {d}" for d, _ in _rk_ref))
+    if _rk_live and not _rk_ok:
+        # Not "refused and not admitted": UNMEASURED must fail too. A
+        # verdict keyed by (stamp, depth, alpha) means swapping the cache
+        # file empties the measured set without refusing anything, and the
+        # old condition read that empty set as permission.
+        fail(f"no rerank setting is admitted for the live cache "
+             f"({L.cache_stamp(dataset, 'rerank') or 'no stamp'}), but "
+             f"{', '.join(_rk_live)} is proposable: "
+             + ("; ".join(f"top_k@alpha {d}" for d, _ in _rk_ref)
+                if _rk_ref else "nothing measured for this model"))
+    if _rk_ok and "rerank_alpha" in _rk_live:
+        # The admitted interval must be what the engine actually clamps to,
+        # or the loop can propose an alpha no measurement covers.
+        _rng = RL.rerank_alpha_range(dataset)
+        _live = getattr(DIAG.MemoryDiagnostics, "FLOAT_RANGES", {}).get(
+            "rerank_alpha")
+        if _rng and _live and (round(_live[0], 6), round(_live[1], 6)) != (
+                round(_rng[0], 6), round(_rng[1], 6)):
+            fail(f"rerank_alpha is clamped to {_live} but the admitted "
+                 f"interval is {_rng}")
     if _rk_live and _rk_cov < L.MIN_REWRITE_COVERAGE:
         fail(f"{', '.join(_rk_live)} is proposable but the rerank cache "
              f"covers only {_rk_n}/{_rk_tot} = {_rk_cov:.1%} of {dataset}")
@@ -714,11 +731,23 @@ def check_seams(dataset: str) -> list[str]:
              f"be applied, got {sorted(_applied)} -- a 150 that did not land "
              f"means the INT_RANGES seam is not installed on this path")
     _lines = LE.refusal_report()
+    # The expected wording comes from the SAME string table the report
+    # renders from, in the language the report is rendering in. Hardcoding
+    # the English ("budget", "Allowed", "no such field") made this check
+    # fail on every zh and ko dataset while passing on en -- a gate that
+    # blocks a legitimate run for speaking Chinese, which is worse than no
+    # gate, because the operator learns to read a failure as noise.
+    def _frag(_key: str) -> str:
+        """A distinctive run of the rendered template, placeholders removed."""
+        import re as _re
+        _parts = [x for x in _re.split(r"\{[a-z_]+\}", DP.t(_key))
+                  if len(x.strip()) > 6]
+        return max(_parts, key=len).strip() if _parts else ""
     for _field, _why, _must_say in (
-            ("structured_top_k", "cap", "budget"),
-            ("enable_intent_planning", "action space", "action space"),
-            ("fusion_mode", "illegal enum value", "Allowed"),
-            ("semantic_topk", "misspelled field", "no such field")):
+            ("structured_top_k", "cap", _frag("refuse.cap")),
+            ("enable_intent_planning", "action space", _frag("refuse.dead")),
+            ("fusion_mode", "illegal enum value", _frag("refuse.badvalue")),
+            ("semantic_topk", "misspelled field", _frag("refuse.unknown"))):
         _hit = [l for l in _lines.splitlines() if f"`{_field}`" in l]
         if not _hit:
             fail(f"proposal seam: {_field} was refused ({_why}) but no reason "

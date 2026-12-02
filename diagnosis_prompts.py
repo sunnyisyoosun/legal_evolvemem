@@ -1013,6 +1013,13 @@ FIELD_DOCS = {
         "gold is reachable (the fused top-30 holds 10.8 of 27.9 relevant "
         "documents on LeCaRDv2 train, the top-200 holds 19.3), and also "
         "more documents the reranker was not trained on. 0 = off."),
+    "rerank_alpha": (
+        "- rerank_alpha (float): how much of the fused order to discard. 1.0 "
+        "= the cross-encoder decides the order outright; lower values keep "
+        "the fused rank as a prior and let the reranker be one more opinion. "
+        "Measured on LeCaRDv2 at depth 100: -0.0475 at 1.0 and +0.0152 at "
+        "0.25, so replacement and blending disagree in sign. You may only "
+        "choose inside the interval the measurement admitted."),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9): post-fusion MMR rerank. 0 = off. Use when the top ranks are near-duplicate documents of the same case.",
         "per_category_overrides": "- per_category_overrides (dict): {{category: {{field: value}}}} applies a different config to one category only. Use it when ONE category lags and a global change would cost the others.",
     },
@@ -1034,6 +1041,11 @@ FIELD_DOCS = {
         "- rerank_top_k (int, 0-200)：重排深度。越深可触及的相关文书越多"
         "（LeCaRDv2 train 融合前 30 条含 10.8/27.9 条相关，前 200 条含 "
         "19.3 条），同时也包含越多模型未训练过的文书。0 表示关闭。"),
+    "rerank_alpha": (
+        "- rerank_alpha (float)：丢弃多少融合顺序。1.0 表示完全由 "
+        "cross-encoder 决定顺序；更低的值保留融合排名作为先验，让重排器只"
+        "作为一个额外意见。LeCaRDv2 深度 100 实测：1.0 时 -0.0475，0.25 时 "
+        "+0.0152，即替换与混合的符号相反。只能在测量所准许的区间内取值。"),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9)：融合后的 MMR 重排。0 表示关闭。当排名前列是同一案件的近重复文书时使用。",
         "per_category_overrides": "- per_category_overrides (dict)：{{category: {{field: value}}}}，只对某一个类别应用不同的配置。当**某一个**类别明显落后、而全局改动会损害其他类别时使用。",
     },
@@ -1056,6 +1068,12 @@ FIELD_DOCS = {
         "- rerank_top_k (int, 0-200): 재정렬 깊이. 깊을수록 닿을 수 있는 정답이 "
         "많아지지만(LeCaRDv2 train 에서 융합 상위 30 에 정답 10.8/27.9, 상위 "
         "200 에 19.3) 모델이 학습하지 않은 문서도 늘어난다. 0 이면 끈다."),
+    "rerank_alpha": (
+        "- rerank_alpha (float): 융합 순서를 얼마나 버리는가. 1.0 이면 "
+        "cross-encoder 가 순서를 전부 정하고, 낮을수록 융합 순위가 사전확률로 "
+        "남아 재랭커는 의견 하나로만 들어간다. LeCaRDv2 깊이 100 실측: 1.0 "
+        "에서 -0.0475, 0.25 에서 +0.0152 -- 교체와 혼합은 부호가 반대다. "
+        "측정이 수용한 구간 안에서만 고를 수 있다."),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9): 융합 후 MMR 재순위. 0이면 끈다. 상위 순위가 같은 사건의 거의 중복인 문서들로 차 있을 때 쓴다.",
         "per_category_overrides": "- per_category_overrides (dict): {{category: {{field: value}}}} 형태로 한 카테고리에만 다른 설정을 적용한다. **한** 카테고리가 뒤처지고 전역 변경이 다른 카테고리를 희생시킬 때 쓴다.",
     },

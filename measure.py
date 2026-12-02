@@ -185,6 +185,11 @@ def _cache_provenance(ds: str) -> tuple[str, str]:
 
 
 RERANK_DEPTHS = (30, 100, 200)
+# alpha 1.0 is replacement -- the fused order is discarded. It is kept in
+# the sweep because it is the claim "a separate reranking STAGE works",
+# which is the one the literature makes; the lower values make the
+# reranker a fifth RRF view instead, a weaker and different claim.
+RERANK_ALPHAS = (1.0, 0.75, 0.5, 0.25)
 
 
 def run_rerank(a) -> None:
@@ -215,18 +220,27 @@ def run_rerank(a) -> None:
         t0mean = st.fmean(per_query(index, rows, labels, t0cfg))
         print(f"[{ds}] {a.split} n={len(rows)}  theta_0 {t0mean:.4f}  "
               f"floor {floor:.5f}\n  floor source: {floor_src}", flush=True)
+        stamp = L.cache_stamp(ds, "rerank")
+        if not stamp:
+            print(f"[{ds}] the rerank cache has no .meta.json stamp -- a "
+                  f"verdict would not say which model it is about", flush=True)
+            continue
+        print(f"  cache {stamp}", flush=True)
         out, base_scores = {}, None
         for k in RERANK_DEPTHS:
+          for alpha in RERANK_ALPHAS:
             t = time.time()
             m = RL.measure_pair(index, rows, labels, base_cfg,
-                                {"enable_rerank": True, "rerank_top_k": k},
+                                {"enable_rerank": True, "rerank_top_k": k,
+                                 "rerank_alpha": alpha},
                                 base_scores=base_scores)
             base_scores = m["base_scores"]
             ok = (("ci", m["ci95"][0] > 0), ("size", m["delta"] > floor),
                   ("<t0", m["after"] > t0mean))
             claim = round(m["delta"] * 100, 2) if all(v for _, v in ok) else 0.0
             why = "" if claim else " [" + ",".join(n for n, v in ok if not v) + "]"
-            out[str(k)] = {
+            out[f"{k}@{alpha:g}"] = {
+                "depth": k, "alpha": alpha,
                 "delta": round(m["delta"], 5),
                 "ci95": [round(m["ci95"][0], 5), round(m["ci95"][1], 5)],
                 "base": round(m["base"], 4), "after": round(m["after"], 4),
@@ -236,11 +250,16 @@ def run_rerank(a) -> None:
                 "coverage": [cov_n, cov_tot],
                 "zero_reason": why.strip(" []"),
             }
-            print(f"  top_k={k:<5d} {m['delta']:+.4f}  CI95 "
+            print(f"  top_k={k:<4d} a={alpha:<4g} {m['delta']:+.4f}  CI95 "
                   f"[{m['ci95'][0]:+.4f},{m['ci95'][1]:+.4f}]  "
                   f"claim {claim:+.2f}pp{why}  ({time.time() - t:.0f}s)",
                   flush=True)
-        table[ds] = {"n": len(rows), "split": a.split, "depths": out}
+        # Keyed by the cache's stamp. A row is a claim about ONE model at
+        # one depth at one alpha; dropping the stamp let a new cache inherit
+        # the previous checkpoint's refusal.
+        prev = (table.get(ds) or {}).get("by_stamp") or {}
+        table[ds] = {"n": len(rows), "split": a.split,
+                     "by_stamp": {**prev, stamp: out}}
         _save(table, a.out)
     print(f"{a.out}: {', '.join(sorted(table))}", flush=True)
 
