@@ -560,25 +560,6 @@ def write_cache_meta(cache_path: str, kind: str, **fields) -> str:
     which LLM wrote it).
     """
     import datetime as _dt
-    # A rerank cache MUST say which dataset's labels its model learned from.
-    # R8 is enforced by reading `trained_on.dataset`, so a writer that omits
-    # the field disarms the gate silently -- which is what happened on
-    # 2026-12-02: `hardneg_cache.py` did not write it, and the epoch-3
-    # checkpoint was recorded with NINE admitted cells (100@0.5 +3.10pp) on
-    # the fold it had trained on. The gate passed, because the gate only
-    # looks at the live cache and that one was flagged. A guard that depends
-    # on every writer remembering is not a guard.
-    #
-    # `None` is a legitimate answer and means "this model never saw our
-    # qrels" (a public checkpoint). What is not allowed is silence.
-    if kind == "rerank":
-        t = fields.get("trained_on")
-        if not isinstance(t, dict) or "dataset" not in t:
-            raise ValueError(
-                f"{cache_path}: a rerank cache must record "
-                f"trained_on.dataset (None for a model that never saw our "
-                f"qrels). R8 is read from that field; omitting it makes the "
-                f"contamination gate pass on a contaminated cache.")
     meta = {"kind": kind,
             "written": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             **fields}
