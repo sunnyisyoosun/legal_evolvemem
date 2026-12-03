@@ -231,5 +231,44 @@
     }
    }
   ]
+ },
+ "LeCaRD": {
+  "theta0": {
+   "train": 0.6637,
+   "val": 0.506,
+   "test": 0.6179
+  },
+  "n": {
+   "train": 79,
+   "val": 8,
+   "test": 20
+  },
+  "floor_scaled": {
+   "train": 0.01033,
+   "val": 0.03246,
+   "test": 0.02053
+  },
+  "replicates": [
+   {
+    "run": "20261203_14:22",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:23",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:25",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:26",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:27",
+    "selected": null
+   }
+  ]
  }
 }

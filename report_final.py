@@ -193,8 +193,22 @@ def main() -> None:
                       "n": {s: len(folds[s][1]) for s in folds},
                       "floor_scaled": {s: round(floor[s], 5) for s in folds},
                       "replicates": rows}
+    # MERGE, and re-read first. Writing `report` whole replaced the file:
+    # a run with `--datasets LeCaRDv2` deleted LeCaRD's entry, which had
+    # taken 40 minutes to produce. `measure.py._save` already carries this
+    # lesson -- "two of these processes each load the table at startup and
+    # write the whole thing back, so whichever finishes last silently
+    # deletes the other's rows" -- and this script repeated it.
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    json.dump(report, open(a.out, "w", encoding="utf-8"),
+    on_disk = {}
+    if os.path.exists(a.out):
+        try:
+            with open(a.out, encoding="utf-8") as f:
+                on_disk = json.load(f)
+        except (OSError, ValueError):
+            on_disk = {}
+    on_disk.update(report)
+    json.dump(on_disk, open(a.out, "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     print(f"\n저장 {a.out}", flush=True)
     print("* = CI95 하한 > 0 이고 해당 fold 의 n 으로 보정한 floor 초과", flush=True)
