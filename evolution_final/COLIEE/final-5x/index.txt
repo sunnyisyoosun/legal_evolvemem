@@ -3,3 +3,4 @@
 folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
 ----------------------------------------------------------------------------------------------------------
 20261203_14:22     final-5x                  7 bundles      1 elitist    0.0029   0.2475   0.2461   0.0014
+20261203_15:10     final-5x                  7 bundles      2 elitist    0.0029   0.2462   0.2444   0.0018
