@@ -806,6 +806,41 @@ def check_seams(dataset: str) -> list[str]:
                 fail(f"rule {_nm} is admitted from a row measured under "
                      f"prompt {_dg}, but the live prompt is {_live_dg}")
 
+    # 4c9. a rule row must have been measured by the LIVE rewrite writer
+    #
+    # 4c7 compares the prompt digest. The stamp also carries the model, and
+    # until 2026-12-03 nothing compared it: swap `REWRITE_LLM_MODEL`,
+    # regenerate, and every old verdict reads as valid because the prompt is
+    # unchanged. A rule's effect is the effect of that instruction AS
+    # EXECUTED BY that writer.
+    #
+    # Self-test below, because this gate passes vacuously while the writer
+    # never changes -- which is the state a broken version of it would also
+    # produce.
+    _rw_live = RL._live_rewrite_model(dataset)
+    if _rw_live:
+        try:
+            with open(RL.RULE_LIFTS, encoding="utf-8") as _f:
+                _rr = ((json.load(_f).get(dataset) or {}).get("rules") or {})
+        except (OSError, ValueError):
+            _rr = {}
+        _rl_ok2, _ = RL.admitted_rules(dataset)
+        for _nm, _m in _rr.items():
+            _fl = str(_m.get("cache_stamp") or "").split("|")
+            _mdl = _fl[3] if len(_fl) > 3 else ""
+            if _mdl and _mdl != _rw_live and _nm in _rl_ok2:
+                fail(f"rule {_nm} is admitted from a row written by {_mdl}, "
+                     f"but the live cache was written by {_rw_live}")
+        _save_rw = RL._live_rewrite_model
+        try:
+            RL._live_rewrite_model = lambda ds: "some/other-model"
+            _probe2 = RL.admitted_rules(dataset)[1]
+        finally:
+            RL._live_rewrite_model = _save_rw
+        if _rr and not any("writer" in w for _n, w in _probe2):
+            fail("gate 4c9 does not fire: with a different live writer every "
+                 "rule row should be reported as unmeasured for this writer")
+
     # 4c8. an admitted rerank row must say what its model trained on
     #
     # R8 is read from the cache's `trained_on.dataset`. On 2026-12-02 one
