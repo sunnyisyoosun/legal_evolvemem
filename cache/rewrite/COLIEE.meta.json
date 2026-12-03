@@ -1,17 +1,16 @@
 {
  "kind": "query_rewrite",
- "written": "2026-12-03 12:27:08",
- "stamp": "strip_normalize|en|691021a8ae36|anthropic/claude-haiku-5.5|chars12000",
+ "written": "2026-12-02 15:19:02",
+ "stamp": "strip_normalize|en|691021a8ae36|openai/gpt-oss-120b|chars12000",
  "produced_by": {
-  "model": "anthropic/claude-haiku-5.5",
+  "model": "openai/gpt-oss-120b",
   "temperature": 0.0,
   "max_completion_tokens": 2000,
   "workers": 16,
   "retries_per_call": 4,
   "failed_after_retries": 0,
-  "served_model": "anthropic/claude-haiku-5.5",
-  "served_provider": "Claude Platform on AWS",
-  "note": "temperature 0 does not make a hosted endpoint reproducible; see sigma_run"
+  "note": "temperature 0 does not make a hosted endpoint reproducible; see sigma_run",
+  "served_model": "(미기록) 이 캐시는 응답 모델 포착(2026-12-02 ~15:35, legal_evolve.make_llm_call)이 추가되기 전에 시작한 프로세스가 생성했다. 요청은 openai/gpt-oss-120b 로 증명된다(stamp, produced_by.model, 실행 명령줄). 같은 엔드포인트·같은 모델명에 대해 같은 날 별도 실측에서 응답이 openai/gpt-oss-120b / provider AkashML 이었으나, 그것은 이 캐시의 호출에 대한 기록이 아니다. 추측으로 채우지 않는다."
  },
  "rule": {
   "names": [
@@ -24,9 +23,9 @@
  "content": {
   "entries": 1673,
   "empty": 0,
-  "median_chars": 1029,
-  "min_chars": 122,
-  "max_chars": 2806
+  "median_chars": 451,
+  "min_chars": 72,
+  "max_chars": 1980
  },
  "how_used": "legal_retriever.expand_query appends the value to the BM25 query text; the semantic view is pinned to the row text and never sees it"
 }

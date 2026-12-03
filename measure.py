@@ -175,14 +175,13 @@ def run_floor(a) -> None:
     print(f"{a.out}: {', '.join(sorted(table))}")
 
 
-def _cache_provenance(ds: str, variant: str = "") -> tuple[str, str]:
+def _cache_provenance(ds: str) -> tuple[str, str]:
     """(stamp on disk, note). Empty stamp means the cache predates stamping."""
-    name = f"{ds}__{variant}.stamp" if variant else f"{ds}.stamp"
     try:
-        with open(os.path.join(L.REWRITE_DIR, name), encoding="utf-8") as f:
+        with open(os.path.join(L.REWRITE_DIR, f"{ds}.stamp"), encoding="utf-8") as f:
             return (f.read().strip(), "")
     except OSError:
-        return ("", f"no {name}: cache predates stamping, assumed seed rule")
+        return ("", f"no {ds}.stamp: cache predates stamping, assumed seed rule")
 
 
 RERANK_DEPTHS = (30, 100, 200)
@@ -313,19 +312,7 @@ def run_rerank(a) -> None:
 def run_rules(a) -> None:
     table = _load_table(a.out)
     for ds in a.datasets:
-        rvar = getattr(a, "variant", "") or ""
-        if rvar:
-            # A rewrite variant is a different WRITER on the same prompt.
-            # Injecting it leaves the live cache on disk untouched, so the
-            # old verdict and the new one can sit in the same table instead
-            # of one overwriting the other.
-            vp = f"{L.REWRITE_DIR}/{ds}__{rvar}.json"
-            if not os.path.exists(vp):
-                print(f"[{ds}] no such rewrite variant: {vp}", flush=True)
-                continue
-            with open(vp, encoding="utf-8") as f:
-                L._REWRITES[ds] = json.load(f)
-        stamp, note = _cache_provenance(ds, rvar)
+        stamp, note = _cache_provenance(ds)
         index, rows, labels = load_fold(ds, a.split)
         # Coverage, not existence. `expand_query` hands back the untouched
         # query for every id the cache misses, so measuring a rule on a
@@ -393,13 +380,7 @@ def run_rules(a) -> None:
                   f"[{m['ci95'][0]:+.4f},{m['ci95'][1]:+.4f}]  "
                   f"claim {claim:+.2f}pp{why}  ({time.time() - t:.0f}s)",
                   flush=True)
-        # A variant goes under its OWN dataset key. Writing it to `table[ds]`
-        # would overwrite the live verdict, and the point of a variant is to
-        # sit beside the live one: `admitted_rules(ds)` reads `table[ds]`
-        # only, so a variant can never widen the action space by accident.
-        key = f"{ds}__{rvar}" if rvar else ds
-        table[key] = {"n": len(rows), "split": a.split, "rules": rows_out,
-                      "writer_variant": rvar or None}
+        table[ds] = {"n": len(rows), "split": a.split, "rules": rows_out}
         _save(table, a.out)
     print(f"{a.out}: {', '.join(sorted(table))}")
 
@@ -508,7 +489,7 @@ def _cli_measure() -> int:
         p.add_argument("--split", default="train",
                        help="the fold the loop optimises on")
         p.add_argument("--out", default=out)
-        if name in ("rerank", "rules"):
+        if name == "rerank":
             # A cache variant is a DIFFERENT MODEL, and a model is one of the
             # three coordinates of a reranking verdict. Measuring
             # `<ds>__bge.json` writes rows under bge's own stamp, so the
@@ -517,9 +498,8 @@ def _cli_measure() -> int:
             # still reads the live cache's stamp alone, so recording an arm
             # can never make it proposable.
             p.add_argument("--variant", default="",
-                           help="cache suffix: rerank -> cache/rerank/"
-                                "<ds>__<v>.json, rules -> cache/rewrite/"
-                                "<ds>__<v>.json (default: the live cache)")
+                           help="cache suffix, e.g. bge -> cache/rerank/"
+                                "<ds>__bge.json (default: the live cache)")
         p.set_defaults(fn=fn)
     a = ap.parse_args()
     a.fn(a)

@@ -843,22 +843,6 @@ def noise_floor(dataset: str, n: int | None = None) -> tuple[float, str]:
             f"(n={row['n']}) -- run measure.py (floor) to replace it")
 
 
-def _live_rewrite_model(dataset: str) -> str:
-    """The model that wrote the rewrite cache now on disk.
-
-    Read from the cache's own `.stamp`, not from config: config says what the
-    NEXT generation would use, and the question here is what produced the
-    numbers in the table.
-    """
-    import legal_retriever as _L
-    try:
-        with open(f"{_L.REWRITE_DIR}/{dataset}.stamp", encoding="utf-8") as f:
-            parts = f.read().strip().split("|")
-        return parts[3] if len(parts) > 3 else ""
-    except OSError:
-        return ""
-
-
 def admitted_rules(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
     """Which rewriting Rules earned their place on this dataset.
 
@@ -888,41 +872,20 @@ def admitted_rules(dataset: str) -> tuple[list[str], list[tuple[str, str]]]:
     # admitted, with claim_pp 0.54 and 0.40, from a prompt that no longer
     # exists. The identity of the input belongs in the verdict key; this is
     # the same hole the rerank table had when it was keyed by depth alone.
-    # And WHICH MODEL wrote it. The stamp is
-    #
-    #     strip_normalize | zh | <prompt digest> | <model> | chars3000
-    #
-    # and until 2026-12-03 only field [2] was compared. A rule's effect is
-    # the effect of "that instruction as executed by THAT writer": swap the
-    # rewrite model, regenerate the cache, and the digest is unchanged
-    # because the prompt is unchanged -- so every old verdict would read as
-    # still valid. `config.py` keeps `REWRITE_LLM_*` separate from
-    # `CORE_LLM_*` precisely so the writer CAN be swapped, which makes this
-    # the next hole over from the one the digest closed.
-    def _parts(stamp: str) -> tuple[str, str]:
-        f = str(stamp or "").split("|")
-        return (f[2] if len(f) > 2 else "", f[3] if len(f) > 3 else "")
-
     try:
         import query_rewrite as _QR
         from legal_meta import LANG_OF as _LANG
-        live_digest, _ = _parts(_QR.cache_stamp(_LANG[dataset]))
-        live_model = _live_rewrite_model(dataset)
+        live_digest = _QR.cache_stamp(_LANG[dataset]).split("|")[2]
     except Exception:                       # noqa: BLE001
-        live_digest, live_model = "", ""
+        live_digest = ""
     ok, refused = [], []
     for name, m in sorted(row.items()):
-        measured_digest, measured_model = _parts(m.get("cache_stamp"))
+        measured_digest = str(m.get("cache_stamp") or "").split("|")
+        measured_digest = measured_digest[2] if len(measured_digest) > 2 else ""
         if live_digest and measured_digest and measured_digest != live_digest:
             refused.append((name, f"measured under prompt {measured_digest}, "
                                   f"live prompt is {live_digest} -- unmeasured "
                                   f"for this wording (re-run measure.py rules)"))
-            continue
-        if live_model and measured_model and measured_model != live_model:
-            refused.append((name, f"measured with writer {measured_model}, "
-                                  f"the live cache was written by "
-                                  f"{live_model} -- unmeasured for this "
-                                  f"writer (re-run measure.py rules)"))
             continue
         if m.get("claim_pp"):
             ok.append(name)
