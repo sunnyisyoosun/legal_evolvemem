@@ -48,6 +48,44 @@ def round_configs(run_dir: str) -> list[tuple[str, RetrievalConfig]]:
     return out
 
 
+def provenance(ds: str, run_dirs: list[str]) -> dict:
+    """Which models produced these numbers.
+
+    Two different roles, and the table was silent about both. The DIAGNOSIS
+    model is the loop's head -- it proposes the config each round, so it is
+    the subject of the experiment. The rewrite WRITER produced a cached
+    input: the rule's effect is the effect of that instruction as executed
+    by that writer, which is why swapping it moved COLIEE from refused to
+    admitted. A result that does not name them cannot be repeated.
+    """
+    out = {"diagnosis_model": None, "base_url": None,
+           "rewrite_stamp": None, "rewrite_writer": None,
+           "rewrite_prompt_digest": None}
+    for rd in run_dirs:
+        f = os.path.join(rd, "config.yaml")
+        if not os.path.exists(f):
+            continue
+        txt = open(f, encoding="utf-8").read()
+        for line in txt.splitlines():
+            t = line.strip()
+            if t.startswith("model:") and not out["diagnosis_model"]:
+                out["diagnosis_model"] = t.split(":", 1)[1].strip().strip('"\'')
+            if t.startswith("base_url:") and not out["base_url"]:
+                out["base_url"] = t.split(":", 1)[1].strip().strip('"\'')
+        break
+    try:
+        import legal_retriever as _L
+        with open(f"{_L.REWRITE_DIR}/{ds}.stamp", encoding="utf-8") as fh:
+            st_ = fh.read().strip()
+        parts = st_.split("|")
+        out["rewrite_stamp"] = st_
+        out["rewrite_prompt_digest"] = parts[2] if len(parts) > 2 else None
+        out["rewrite_writer"] = parts[3] if len(parts) > 3 else None
+    except OSError:
+        pass
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="evolution_final")
@@ -66,6 +104,10 @@ def main() -> None:
         folds = {}
         for split in ("train", "val", "test"):
             folds[split] = E.load_fold(ds, split)
+        prov = provenance(ds, runs)
+        print(f"\n  진단 모델   {prov['diagnosis_model']}  ({prov['base_url']})")
+        print(f"  재작성 작성자 {prov['rewrite_writer']}  "
+              f"프롬프트 {prov['rewrite_prompt_digest']}")
         t0 = E.weak_config()
         base = {s: E.per_query(*folds[s], t0) for s in folds}
         floor = {s: M.noise_floor(ds, n=len(folds[s][1]))[0] for s in folds}
@@ -123,7 +165,8 @@ def main() -> None:
                       f"범위 [{min(v):+.4f}, {max(v):+.4f}]  "
                       f"유의 {sum(1 for r in got if r[s]['sep'] and r[s]['over_floor'])}/{len(got)}",
                       flush=True)
-        report[ds] = {"theta0": {s: round(st.fmean(base[s]), 4) for s in folds},
+        report[ds] = {"provenance": prov,
+                      "theta0": {s: round(st.fmean(base[s]), 4) for s in folds},
                       "n": {s: len(folds[s][1]) for s in folds},
                       "floor_scaled": {s: round(floor[s], 5) for s in folds},
                       "replicates": rows}
