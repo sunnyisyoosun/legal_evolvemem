@@ -806,6 +806,56 @@ def check_seams(dataset: str) -> list[str]:
                 fail(f"rule {_nm} is admitted from a row measured under "
                      f"prompt {_dg}, but the live prompt is {_live_dg}")
 
+    # 4c8. an admitted rerank row must say what its model trained on
+    #
+    # R8 is read from the cache's `trained_on.dataset`. On 2026-12-02 one
+    # writer omitted the field and the epoch-3 checkpoint was recorded with
+    # NINE admitted cells (100@0.5 +3.10pp) on the fold it trained on. 4c6
+    # did not fire because 4c6 inspects the LIVE cache, and that one was
+    # flagged -- the trap was latent: install the other cache and the nine
+    # cells become admitted, unflagged. `write_cache_meta` now refuses to
+    # write a rerank sidecar without the field; this check covers rows that
+    # were recorded before it did.
+    try:
+        with open(RL.RERANK_LIFTS, encoding="utf-8") as _f:
+            _rk_tbl = ((json.load(_f).get(dataset) or {}).get("by_stamp")
+                       or {})
+    except (OSError, ValueError):
+        _rk_tbl = {}
+    # Compare the row's RECORDED trained_on against what the cache's sidecar
+    # says NOW. A row recorded while the field was missing carries None, and
+    # None is also the legitimate value for a public checkpoint, so the key's
+    # presence proves nothing -- the disagreement does. That is precisely the
+    # epoch-3 case: rows say None, the sidecar now says LeCaRDv2.
+    import glob as _glob
+    _stamp_truth = {}
+    for _mf in _glob.glob(f"{L.RERANK_DIR}/*.meta.json"):
+        try:
+            with open(_mf, encoding="utf-8") as _f:
+                _md = json.load(_f)
+        except (OSError, ValueError):
+            continue
+        if _md.get("stamp"):
+            _stamp_truth[str(_md["stamp"])] = (
+                (_md.get("trained_on") or {}).get("dataset"))
+    for _st, _rows in _rk_tbl.items():
+        _claimed = {k: v for k, v in _rows.items() if v.get("claim_pp")}
+        if not _claimed:
+            continue
+        _truth = _stamp_truth.get(_st, "(no sidecar)")
+        _rec = next(iter(_claimed.values())).get("trained_on", "(absent)")
+        if _truth == "(no sidecar)":
+            fail(f"rerank rows under {_st[:40]} claim a gain but no cache "
+                 f"sidecar carries that stamp -- provenance is unverifiable")
+        elif _truth != _rec:
+            fail(f"rerank rows under {_st[:40]} were recorded with "
+                 f"trained_on={_rec!r} but the sidecar now says {_truth!r}; "
+                 f"{len(_claimed)} cell(s) claim a gain. Re-run "
+                 f"measure.py rerank for that variant (R8)")
+        elif _truth and str(_truth).startswith(dataset):
+            fail(f"rerank rows under {_st[:40]} claim {len(_claimed)} "
+                 f"gain(s) on {dataset}, the fold this model trained on (R8)")
+
     # 4c6. R8 -- a label-trained reranker must not be admitted on its own fold
     #
     # The three admission gates measure precision (CI over zero, mean over

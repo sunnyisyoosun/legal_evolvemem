@@ -70,16 +70,16 @@
   "split": "train",
   "rules": {
    "strip_normalize": {
-    "delta": 0.00539,
+    "delta": 0.00243,
     "ci95": [
-     0.00299,
-     0.00808
+     -0.00035,
+     0.00547
     ],
     "base": 0.247,
-    "after": 0.2524,
+    "after": 0.2495,
     "theta0": 0.2413,
-    "vs_theta0": 0.0111,
-    "claim_pp": 0.54,
+    "vs_theta0": 0.0081,
+    "claim_pp": 0.0,
     "measured_from": {
      "fusion_mode": "rrf",
      "semantic_top_k": 100,
@@ -89,12 +89,12 @@
      "weight_semantic": 0.3,
      "weight_structured": 0.1
     },
-    "cache_stamp": "strip_normalize|en|048ac4067552|openai/gpt-oss-120b|chars12000",
+    "cache_stamp": "strip_normalize|en|691021a8ae36|openai/gpt-oss-120b|chars12000",
     "coverage": [
      1148,
      1148
     ],
-    "zero_reason": ""
+    "zero_reason": "ci,size"
    }
   }
  },
@@ -103,16 +103,16 @@
   "split": "train",
   "rules": {
    "strip_normalize": {
-    "delta": 0.00404,
+    "delta": 0.00317,
     "ci95": [
-     0.00269,
-     0.0055
+     0.00192,
+     0.00451
     ],
     "base": 0.059,
-    "after": 0.063,
+    "after": 0.0621,
     "theta0": 0.0516,
-    "vs_theta0": 0.0114,
-    "claim_pp": 0.4,
+    "vs_theta0": 0.0106,
+    "claim_pp": 0.32,
     "measured_from": {
      "fusion_mode": "rrf",
      "semantic_top_k": 100,
@@ -122,9 +122,9 @@
      "weight_semantic": 0.3,
      "weight_structured": 0.1
     },
-    "cache_stamp": "strip_normalize|ko|6eb1d2258f9e|openai/gpt-oss-120b|chars8000",
+    "cache_stamp": "strip_normalize|ko|251f3b8a9c8e|openai/gpt-oss-120b|chars8000",
     "coverage": [
-     4226,
+     4227,
      4228
     ],
     "zero_reason": ""

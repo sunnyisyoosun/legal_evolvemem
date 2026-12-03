@@ -18,7 +18,10 @@
   "negatives_per_query": 60,
   "negative_composition": "하드 40(현재 모델이 가장 높게 준 라벨 없는 문서) + 무작위 20",
   "why": "침입자 진단: 모델이 상위 30 에 올린 라벨 없는 22개는 죄명 일치율 0.7373 로 대조군(0.7111)과 같고 정답(0.9213)과 멀다. 판정 누락이 아니라 배워야 할 음성이다",
-  "splits": "train+val"
+  "splits": "train+val",
+  "dataset": "LeCaRDv2",
+  "labels_seen": "LeCaRDv2 train+val qrels (R8: 그 fold 에서 판정할 수 없다)",
+  "backfilled_field": "trained_on.dataset 를 2026-12-03 에 보강했다. 이 필드가 없는 동안 R8 이 작동하지 않았다"
  },
  "scoring": {
   "method": "expected grade  sum_k k * p(k)",
