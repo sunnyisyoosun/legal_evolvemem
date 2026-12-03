@@ -805,6 +805,32 @@ def check_seams(dataset: str) -> list[str]:
                 fail(f"rule {_nm} is admitted from a row measured under "
                      f"prompt {_dg}, but the live prompt is {_live_dg}")
 
+    # 4c10. a Rule must say the same thing in all three languages
+    #
+    # The three strings are independent entries in `Rule.text`, and each
+    # dataset only ever sees one of them, so a divergence is invisible from
+    # inside a run. That is how `strip_normalize` came to delete 6 kinds of
+    # span in zh, 5 in ko and 4 in en while asserting the case was criminal
+    # in two of the three -- wrong for COLIEE. Aligning them fixed that
+    # instance; this is what stops the next one.
+    try:
+        REG.check_rule_texts()
+    except Exception as e:                  # noqa: BLE001
+        fail(f"rule texts: {e}")
+    # And the guard must actually fire: a vacuous pass looks identical to a
+    # broken check while the texts happen to agree.
+    try:
+        import copy as _copy
+        _probe = _copy.deepcopy(REG.RULES[0])
+        _probe.text["ko"] = _probe.text["ko"].replace("3.", "", 1)
+        REG.check_rule_texts((_probe,))
+        fail("gate 4c10 does not fire: a rule with a dropped numbered item "
+             "in one language passed the alignment check")
+    except AssertionError:
+        raise
+    except Exception:                       # noqa: BLE001 -- expected
+        pass
+
     # 4c9. a rule row must have been measured by the LIVE rewrite writer
     #
     # 4c7 compares the prompt digest. The stamp also carries the model, and
