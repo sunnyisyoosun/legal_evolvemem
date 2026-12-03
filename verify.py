@@ -214,8 +214,7 @@ def check_prompt(dataset: str) -> list[str]:
                  f"cross-encoder is combined as 1/(60+rank) alongside the "
                  f"fused rank -- that is the `view` combine, but the lever "
                  f"is registered as `{_comb}`. Move it to `view` and rename "
-                 f"it (METHODOLOGY: 재랭킹이 별개 층인가는 rerank_alpha 에 "
-                 f"달려 있다)")
+                 f"it (JOURNAL §59: 재랭킹을 논문에서 뺀다)")
     if _rk_ok and "rerank_alpha" in _rk_live:
         # The admitted interval must be what the engine actually clamps to,
         # or the loop can propose an alpha no measurement covers.

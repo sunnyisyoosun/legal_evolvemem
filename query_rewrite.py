@@ -273,6 +273,11 @@ def main():
         "OPENAI_API_BASE", DEFAULT_BASE_URL))
     ap.add_argument("--model", default=os.environ.get(
         "EVOLVE_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--out-tag", default="",
+                    help="write cache/rewrite/<ds>__<tag>.json instead of the "
+                         "live slot. A different WRITER is a different "
+                         "measurement, so the old cache has to survive for "
+                         "the two to be compared at all.")
     ap.add_argument("--no-eval", action="store_true",
                     help="write the cache and stop; skip the retrieval demo")
     ap.add_argument("--workers", type=int, default=1,
@@ -283,9 +288,26 @@ def main():
     # sits in /proc/<pid>/cmdline, which is world-readable: on a shared
     # machine every other user can read it out of `ps`. The environment of a
     # process is readable only by its owner and root.
+    def _key_from_config() -> str:
+        """`config.py`'s key, the way `listwise_rerank.py` reads it.
+
+        Going through the shell (`export VAR="$(python -c ...)"`) produced
+        401 "Missing Authentication header" twice: whatever the subshell
+        captured was not the credential. Importing the module here removes
+        the shell as a link in the chain, and keeps the key out of argv,
+        where `/proc/<pid>/cmdline` would expose it on a shared machine.
+        """
+        try:
+            sys.path.insert(0, "/home/yoosun/evolve")
+            import config as _C
+            return str(getattr(_C, "CORE_LLM_API_KEY", "") or "")
+        except Exception:                   # noqa: BLE001
+            return ""
+
     ap.add_argument("--api-key",
                     default=(os.environ.get("OPENAI_API_KEY")
                              or os.environ.get("OPENROUTER_API_KEY")
+                             or _key_from_config()
                              or "EMPTY"),
                     help="prefer the OPENROUTER_API_KEY / OPENAI_API_KEY "
                          "environment variable; passing it on the command "
@@ -330,7 +352,9 @@ def main():
     rw = rewrite_all(make_llm_call(a.base_url, a.model, api_key=a.api_key,
                                repair_json=False),
                      a.dataset, rows, lang,
-                     cache_path=f"{CACHE}/{a.dataset}.json", model=a.model,
+                     cache_path=(f"{CACHE}/{a.dataset}"
+                                 + (f"__{a.out_tag}" if a.out_tag else "")
+                                 + ".json"), model=a.model,
                      workers=a.workers)
     print(f"  rewrite {time.time()-t0:.0f}s", flush=True)
     shown = next((r for r in rows if rw.get(r["query_id"])), None)
