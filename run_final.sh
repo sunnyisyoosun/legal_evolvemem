@@ -60,3 +60,7 @@ for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
   python3 runs.py select --dataset "$ds" --dir "$OUT" >> $LOG 2>&1
 done
 echo "##### $(date '+%H:%M:%S') SELECT DONE" >> $LOG
+
+echo "##### $(date '+%H:%M:%S') 최종 보고: train / val / test (반복별)" >> $LOG
+python3 report_final.py --dir "$OUT" --label "$LABEL" >> $LOG 2>&1
+echo "##### $(date '+%H:%M:%S') REPORT DONE" >> $LOG
