@@ -4,15 +4,15 @@
   "split": "train",
   "rules": {
    "strip_normalize": {
-    "delta": -0.01524,
+    "delta": -0.0205,
     "ci95": [
-     -0.02807,
-     -0.0023
+     -0.04329,
+     0.00104
     ],
     "base": 0.6862,
-    "after": 0.671,
+    "after": 0.6657,
     "theta0": 0.6637,
-    "vs_theta0": 0.0072,
+    "vs_theta0": 0.002,
     "claim_pp": 0.0,
     "measured_from": {
      "fusion_mode": "rrf",
@@ -23,29 +23,30 @@
      "weight_semantic": 0.3,
      "weight_structured": 0.1
     },
-    "cache_stamp": "strip_normalize|zh|de2b8a386ab8|openai/gpt-oss-120b|chars2500",
+    "cache_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars2500",
     "coverage": [
      79,
      79
     ],
     "zero_reason": "ci,size"
    }
-  }
+  },
+  "writer_variant": null
  },
  "LeCaRDv2": {
   "n": 576,
   "split": "train",
   "rules": {
    "strip_normalize": {
-    "delta": 0.0026,
+    "delta": 0.00508,
     "ci95": [
-     -0.00148,
-     0.00664
+     -0.00056,
+     0.01057
     ],
     "base": 0.4058,
-    "after": 0.4085,
+    "after": 0.4109,
     "theta0": 0.3885,
-    "vs_theta0": 0.02,
+    "vs_theta0": 0.0225,
     "claim_pp": 0.0,
     "measured_from": {
      "fusion_mode": "rrf",
@@ -56,29 +57,98 @@
      "weight_semantic": 0.3,
      "weight_structured": 0.1
     },
-    "cache_stamp": "strip_normalize|zh|de2b8a386ab8|openai/gpt-oss-120b|chars3000",
+    "cache_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars3000",
     "coverage": [
      576,
      576
     ],
     "zero_reason": "ci"
    }
-  }
+  },
+  "writer_variant": null
  },
  "COLIEE": {
   "n": 1148,
   "split": "train",
   "rules": {
    "strip_normalize": {
-    "delta": 0.00243,
+    "delta": 0.00794,
     "ci95": [
-     -0.00035,
-     0.00547
+     0.00501,
+     0.01114
     ],
     "base": 0.247,
-    "after": 0.2495,
+    "after": 0.255,
     "theta0": 0.2413,
-    "vs_theta0": 0.0081,
+    "vs_theta0": 0.0136,
+    "claim_pp": 0.79,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|en|691021a8ae36|anthropic/claude-haiku-5.5|chars12000",
+    "coverage": [
+     1148,
+     1148
+    ],
+    "zero_reason": ""
+   }
+  },
+  "writer_variant": null
+ },
+ "LEGAR_stricter": {
+  "n": 4228,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": 0.00589,
+    "ci95": [
+     0.00444,
+     0.00749
+    ],
+    "base": 0.059,
+    "after": 0.0649,
+    "theta0": 0.0516,
+    "vs_theta0": 0.0133,
+    "claim_pp": 0.59,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|ko|251f3b8a9c8e|anthropic/claude-haiku-5.5|chars8000",
+    "coverage": [
+     4228,
+     4228
+    ],
+    "zero_reason": ""
+   }
+  },
+  "writer_variant": null
+ },
+ "LeCaRD__haiku55": {
+  "n": 79,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": -0.0205,
+    "ci95": [
+     -0.04329,
+     0.00104
+    ],
+    "base": 0.6862,
+    "after": 0.6657,
+    "theta0": 0.6637,
+    "vs_theta0": 0.002,
     "claim_pp": 0.0,
     "measured_from": {
      "fusion_mode": "rrf",
@@ -89,30 +159,31 @@
      "weight_semantic": 0.3,
      "weight_structured": 0.1
     },
-    "cache_stamp": "strip_normalize|en|691021a8ae36|openai/gpt-oss-120b|chars12000",
+    "cache_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars2500",
     "coverage": [
-     1148,
-     1148
+     79,
+     79
     ],
     "zero_reason": "ci,size"
    }
-  }
+  },
+  "writer_variant": "haiku55"
  },
- "LEGAR_stricter": {
-  "n": 4228,
+ "LeCaRDv2__haiku55": {
+  "n": 576,
   "split": "train",
   "rules": {
    "strip_normalize": {
-    "delta": 0.00317,
+    "delta": 0.00508,
     "ci95": [
-     0.00192,
-     0.00451
+     -0.00056,
+     0.01057
     ],
-    "base": 0.059,
-    "after": 0.0621,
-    "theta0": 0.0516,
-    "vs_theta0": 0.0106,
-    "claim_pp": 0.32,
+    "base": 0.4058,
+    "after": 0.4109,
+    "theta0": 0.3885,
+    "vs_theta0": 0.0225,
+    "claim_pp": 0.0,
     "measured_from": {
      "fusion_mode": "rrf",
      "semantic_top_k": 100,
@@ -122,13 +193,48 @@
      "weight_semantic": 0.3,
      "weight_structured": 0.1
     },
-    "cache_stamp": "strip_normalize|ko|251f3b8a9c8e|openai/gpt-oss-120b|chars8000",
+    "cache_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars3000",
     "coverage": [
-     4227,
-     4228
+     576,
+     576
+    ],
+    "zero_reason": "ci"
+   }
+  },
+  "writer_variant": "haiku55"
+ },
+ "COLIEE__haiku55": {
+  "n": 1148,
+  "split": "train",
+  "rules": {
+   "strip_normalize": {
+    "delta": 0.00794,
+    "ci95": [
+     0.00501,
+     0.01114
+    ],
+    "base": 0.247,
+    "after": 0.255,
+    "theta0": 0.2413,
+    "vs_theta0": 0.0136,
+    "claim_pp": 0.79,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 100,
+     "weight_semantic": 0.3,
+     "weight_structured": 0.1
+    },
+    "cache_stamp": "strip_normalize|en|691021a8ae36|anthropic/claude-haiku-5.5|chars12000",
+    "coverage": [
+     1148,
+     1148
     ],
     "zero_reason": ""
    }
-  }
+  },
+  "writer_variant": "haiku55"
  }
 }

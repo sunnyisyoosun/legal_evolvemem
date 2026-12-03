@@ -1,14 +1,16 @@
 {
  "kind": "query_rewrite",
- "written": "2026-12-02 16:34:28",
- "stamp": "strip_normalize|ko|251f3b8a9c8e|openai/gpt-oss-120b|chars8000",
+ "written": "2026-12-03 13:44:55",
+ "stamp": "strip_normalize|ko|251f3b8a9c8e|anthropic/claude-haiku-5.5|chars8000",
  "produced_by": {
-  "model": "openai/gpt-oss-120b",
+  "model": "anthropic/claude-haiku-5.5",
   "temperature": 0.0,
   "max_completion_tokens": 2000,
   "workers": 16,
   "retries_per_call": 4,
-  "failed_after_retries": 2,
+  "failed_after_retries": 0,
+  "served_model": "anthropic/claude-haiku-5.5",
+  "served_provider": "Claude Platform on AWS",
   "note": "temperature 0 does not make a hosted endpoint reproducible; see sigma_run"
  },
  "rule": {
@@ -21,10 +23,10 @@
  },
  "content": {
   "entries": 5803,
-  "empty": 2,
-  "median_chars": 237,
-  "min_chars": 50,
-  "max_chars": 1700
+  "empty": 0,
+  "median_chars": 425,
+  "min_chars": 89,
+  "max_chars": 1614
  },
  "how_used": "legal_retriever.expand_query appends the value to the BM25 query text; the semantic view is pinned to the row text and never sees it"
 }

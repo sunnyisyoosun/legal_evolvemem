@@ -23,15 +23,29 @@ LABEL="final-5x"
 REPS=5
 
 echo "##### $(date '+%H:%M:%S') 승격 완료 대기 (LEGAR 라이브 stamp 가 haiku 인가)" >> $LOG
-until grep -q "anthropic/claude-haiku-5.5" cache/rewrite/LEGAR_stricter.stamp 2>/dev/null; do sleep 60; done
+# Two conditions, not one. The live stamp flips the moment the cache is
+# copied, but the VERDICT row is still the one measured with the old writer,
+# and gate 4c9 then refuses it -- correctly -- so LEGAR would start its runs
+# with the rewrite lever dropped while a fresh measurement might admit it.
+# Wait for the row to name the live writer too.
+until grep -q "anthropic/claude-haiku-5.5" cache/rewrite/LEGAR_stricter.stamp 2>/dev/null \
+   && python3 -c "
+import json,sys
+r=((json.load(open('measurements/rule_lifts.json')).get('LEGAR_stricter') or {}).get('rules') or {}).get('strip_normalize') or {}
+sys.exit(0 if 'haiku' in str(r.get('cache_stamp','')) else 1)" 2>/dev/null; do sleep 60; done
 for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
   echo "  $ds: $(cat cache/rewrite/$ds.stamp)" >> $LOG
 done
 
 echo "##### $(date '+%H:%M:%S') 게이트 (네 데이터셋 x 3)" >> $LOG
 bad=0
+# All five gate groups, all four datasets. Three of them (levers, prompt,
+# seams) were what I ran by habit; `vectors` checks that the embeddings match
+# the text they were built from, and `main` checks the wiring of the entry
+# point itself. A run that skips either can still be wrong in a way the
+# other three cannot see.
 for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
-  for g in levers prompt seams; do
+  for g in levers prompt seams vectors main; do
     out=$(python3 verify.py --only $g --dataset $ds 2>&1 | tail -1)
     echo "  $ds/$g: $out" >> $LOG
     case "$out" in *"GATE OK"*) ;; *) bad=1 ;; esac

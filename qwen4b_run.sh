@@ -11,7 +11,7 @@ export HF_HUB_OFFLINE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 LOG=logs/qwen4b.log
 echo "##### $(date '+%H:%M:%S') 4B 캐시 (깊이 100, bs 8, cuda:2)" >> $LOG
 QWEN_MODEL=/home/yoosun/models/Qwen3-Reranker-4B QWEN_TAG=qwen4b \
-QWEN_STAMP=Qwen3-Reranker-4B QWEN_BS=8 QWEN_DEV=cuda:2 \
+QWEN_STAMP=Qwen3-Reranker-4B QWEN_BS=32 QWEN_DEV=cuda:2 \
 python3 -u $SP/qwen_any.py >> $LOG 2>&1
 echo "##### $(date '+%H:%M:%S') 기록" >> $LOG
 python3 measure.py rerank --datasets LeCaRDv2 --variant qwen4b >> $LOG 2>&1
