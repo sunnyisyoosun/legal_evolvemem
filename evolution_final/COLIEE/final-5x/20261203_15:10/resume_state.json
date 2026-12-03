@@ -1,9 +1,9 @@
 {
-  "round": 4,
+  "round": 5,
   "ret_config": {
     "semantic_top_k": 200,
     "keyword_top_k": 100,
-    "structured_top_k": 0,
+    "structured_top_k": 30,
     "max_context": 100,
     "enable_entity_swap": true,
     "entity_swap_semantic_k": 15,
@@ -11,7 +11,7 @@
     "fusion_mode": "rrf",
     "weight_semantic": 0.3,
     "weight_keyword": 1.0,
-    "weight_structured": 0.5,
+    "weight_structured": 0.3,
     "enable_rerank": false,
     "rerank_top_k": 0,
     "rerank_alpha": 1.0,
@@ -55,17 +55,17 @@
     "mmr_diversity_weight": 0.0,
     "mmr_candidate_pool": 40
   },
-  "best_f1": 0.244425800213556,
-  "best_round": 2,
+  "best_f1": 0.24594152860222437,
+  "best_round": 5,
   "best_config": {
     "semantic_top_k": 200,
     "keyword_top_k": 100,
     "structured_top_k": 0,
     "max_context": 100,
-    "enable_entity_swap": false,
+    "enable_entity_swap": true,
     "entity_swap_semantic_k": 15,
     "entity_swap_keyword_k": 100,
-    "fusion_mode": "weighted_sum",
+    "fusion_mode": "rrf",
     "weight_semantic": 0.3,
     "weight_keyword": 1.0,
     "weight_structured": 0.5,
@@ -233,18 +233,40 @@
       "accepted": false,
       "llm_status": "ok",
       "inert_fields": []
+    },
+    {
+      "round": 5,
+      "diff": {
+        "fusion_mode": [
+          "weighted_sum",
+          "rrf"
+        ],
+        "enable_entity_swap": [
+          false,
+          true
+        ]
+      },
+      "f1_before": 0.244425800213556,
+      "f1_after": 0.24594152860222437,
+      "delta": 0.0015157283886683692,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": [
+        "weight_structured",
+        "structured_top_k"
+      ]
     }
   ],
   "pending_diff": {
-    "fusion_mode": [
-      "weighted_sum",
-      "rrf"
+    "weight_structured": [
+      0.5,
+      0.3
     ],
-    "enable_entity_swap": [
-      false,
-      true
+    "structured_top_k": [
+      0,
+      30
     ]
   },
-  "consec_noaccept": 2,
+  "consec_noaccept": 0,
   "pending_llm_status": "ok"
 }
