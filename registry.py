@@ -520,6 +520,59 @@ Output only the rewritten query.""",
 RULES: tuple[Rule, ...] = (SEED_REWRITE,)
 
 
+def check_rule_texts(rules=None) -> None:
+    """Raise unless a Rule says the same thing in all three languages.
+
+    The three strings are INDEPENDENT entries in `Rule.text`, which is how
+    they drifted apart: by 2026-12-02 `strip_normalize` deleted 6 kinds of
+    span in zh, 5 in ko and 4 in en, preserved different things in each, was
+    prose in en against numbered lists elsewhere, and asserted the case was
+    CRIMINAL in zh and ko -- wrong for COLIEE, which is Japanese civil case
+    law. Four rule verdicts rested on four different instructions and the
+    one that passed was the loosest.
+
+    Aligning them fixed that instance. Nothing stopped the next one: edit a
+    single language and the texts diverge again, silently, because each
+    dataset only ever sees one of them. `diagnosis_prompts.check_blocks()`
+    guards the runtime blocks this way already; rule texts had no equivalent.
+
+    What is compared is structure, not wording -- a translation is supposed
+    to differ. Item count, because that is what "delete 6 things" versus
+    "delete 4 things" was. The `{text}` placeholder, because a rule without
+    it silently drops the query. And the declared case type, because naming
+    one is a claim about the corpus that only some corpora satisfy.
+    """
+    import re as _re
+    rules = RULES if rules is None else rules
+    langs = ("zh", "ko", "en")
+    # Case-type words that a charge-neutral rule must not contain. A rule
+    # that names one is making a claim about every dataset it is used on.
+    CASE_TYPE = ("刑事", "형사", "criminal", "民事", "민사", "civil")
+    bad = []
+    for r in rules:
+        missing = [lg for lg in langs if not str(r.text.get(lg, "")).strip()]
+        if missing:
+            bad.append(f"{r.name}: missing {missing}")
+            continue
+        for lg in langs:
+            if "{text}" not in r.text[lg]:
+                bad.append(f"{r.name}/{lg}: no {{text}} placeholder -- the "
+                           f"query would never reach the model")
+        # Numbered items: "1." / "2." at a line start in any script.
+        items = {lg: len(_re.findall(r"(?m)^\s*\d+[.)]", r.text[lg]))
+                 for lg in langs}
+        if len(set(items.values())) > 1:
+            bad.append(f"{r.name}: numbered items differ {items} -- one "
+                       f"language is instructing for more or fewer things")
+        named = {lg: [w for w in CASE_TYPE if w in r.text[lg]] for lg in langs}
+        if any(named.values()):
+            bad.append(f"{r.name}: names a case type {named}. COLIEE is "
+                       f"civil and LeCaRD is criminal; a rule used on both "
+                       f"cannot assert either")
+    if bad:
+        raise ValueError("rule texts are not aligned:\n  " + "\n  ".join(bad))
+
+
 def assemble_rewrite_prompt(lang: str, rules: tuple[Rule, ...] = RULES) -> str:
     """The prompt the rewrite LLM receives, built from the rule pool.
 

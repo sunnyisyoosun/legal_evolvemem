@@ -2051,9 +2051,25 @@ def main():
         "OPENAI_API_BASE", DEFAULT_BASE_URL))
     ap.add_argument("--model", default=os.environ.get(
         "EVOLVE_MODEL", DEFAULT_MODEL))
+    def _key_from_config() -> str:
+        """`config.py`'s key, so a DETACHED run is not silently keyless.
+
+        A run launched with `setsid` inherits no exported variables, and an
+        empty key reaches the OpenAI client as "no credentials" -- which is
+        how four rewrite caches were emptied before anything was written on
+        2026-12-02. `query_rewrite` reads config the same way.
+        """
+        try:
+            sys.path.insert(0, "/home/yoosun/evolve")
+            import config as _C
+            return str(getattr(_C, "CORE_LLM_API_KEY", "") or "")
+        except Exception:                   # noqa: BLE001
+            return ""
+
     ap.add_argument("--api-key",
                     default=(os.environ.get("OPENAI_API_KEY")
                              or os.environ.get("OPENROUTER_API_KEY")
+                             or _key_from_config()
                              or "EMPTY"),
                     help="prefer the environment; a key on the command line "
                          "is world-readable in ps. EMPTY only for a local "
