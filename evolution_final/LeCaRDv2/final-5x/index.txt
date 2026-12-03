@@ -6,3 +6,4 @@ folder             label                  rnds recipes   seed rule          thr 
 20261203_14:30     final-5x                  7 bundles      2 elitist    0.0023   0.4086   0.4065   0.0021
 20261203_14:36     final-5x                  7 bundles      3 elitist    0.0023   0.4092   0.4092   0.0000
 20261203_14:43     final-5x                  7 bundles      4 elitist    0.0023   0.4071   0.4065   0.0007
+20261203_14:54     final-5x                  7 bundles      5 elitist    0.0023   0.4070   0.4060   0.0010
