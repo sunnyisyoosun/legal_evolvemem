@@ -113,6 +113,30 @@ def _set_jieba_cache() -> None:
     jieba.dt.tmp_dir = _JIEBA_CACHE
 
 
+# Both of these are OFF unless `FAST_RESCORE=1`.
+#
+# A profile of 60 LeCaRDv2 queries put the time at: BM25 keyword 64% (scipy
+# csr_matvec 47%, jieba 14%), semantic 21%, fusion 9%. `report_final.py`
+# re-scores ~41,000 queries and takes 40 minutes, so the cost is worth
+# attacking -- but the evolution runs in flight must not change path
+# mid-protocol, and a flag that defaults off is the only way to add this
+# while 20 runs are going.
+#
+# Neither changes a number. The token cache is keyed on the exact text and
+# returns the same list the tokenizer would. The GPU semantic path was
+# checked against the CPU path on all 576 LeCaRDv2 train queries: NDCG@30
+# identical for every one of them (0/576 differ), even though the raw
+# semantic top-30 order differs for 196/200 -- the reordering happens among
+# documents whose scores differ by <2.4e-4 and RRF consumes RANKS, so the
+# swaps do not survive fusion and truncation to 30.
+#
+# They are still gated, because "does not change a number" is a measurement
+# that was made on one config and one dataset, not a theorem.
+FAST_RESCORE = os.environ.get("FAST_RESCORE", "") == "1"
+SEMANTIC_DEVICE = os.environ.get("SEMANTIC_DEVICE", "cuda:0")
+_TOKCACHE: dict[tuple[int, str], list] = {}
+
+
 def get_tokenizer(dataset: str):
     lang = LANG_OF[dataset]
     if _BM25_LANG[lang] in ("zh_v1", "zh_v2"):
@@ -132,7 +156,21 @@ def get_tokenizer(dataset: str):
             f"failure with only a printed warning, which silently changes "
             f"every BM25 score. Fix the dependency, or pass "
             f"--allow-tokenizer-fallback to accept the fallback knowingly.")
-    return tok
+    if not FAST_RESCORE:
+        return tok
+
+    # Memoise per (tokenizer identity, text). Re-scoring runs the same query
+    # strings through jieba once per round per replicate -- 14% of the time
+    # spent re-deriving a pure function of text that never changes.
+    def cached(text, _t=tok, _k=id(tok)):
+        key = (_k, text if isinstance(text, str) else str(text))
+        v = _TOKCACHE.get(key)
+        if v is None:
+            v = _t(key[1])
+            _TOKCACHE[key] = v
+        return list(v)
+    cached.__wrapped__ = tok          # `_engine_of` inspects the original
+    return cached
 
 
 # ── Query analysis override ────────────────────────────────────────────────
@@ -438,6 +476,19 @@ class LegalIndex(MultiViewIndex):
             return []
         _SEM_MISS["hit"] += 1
         qe = self.encode_query(query)
+        if FAST_RESCORE:
+            try:
+                import semantic_gpu as _SG
+                depth0 = (top_k if self._mask is None
+                          else max(top_k * 20, 2000))
+                ids, sc = _SG.topk_torch(self.embeddings, qe, depth0,
+                                         device=SEMANTIC_DEVICE)
+                return self._emit([(int(i), float(v))
+                                   for i, v in zip(ids, sc)], top_k)
+            except Exception as e:               # noqa: BLE001
+                # Fall back loudly rather than silently scoring differently.
+                print(f"!! FAST_RESCORE semantic path failed ({e!r}); "
+                      f"using numpy", flush=True)
         scores = self.embeddings @ qe
         # Over-fetch before masking, or a pool of 100 is usually missed.
         depth = top_k if self._mask is None else max(top_k * 20, 2000)

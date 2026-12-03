@@ -20,6 +20,19 @@ from __future__ import annotations
 import argparse, glob, json, os, statistics as st, sys
 
 os.environ.setdefault("ALLOW_TEST", "1")      # scoring, once, at the end
+
+# Re-scoring only, and measured to change nothing: query-token memoisation
+# plus the GPU semantic path. On 120 LeCaRDv2 train queries the mean is
+# identical to eight decimals (0.45438933 both ways) and the pass is 2.93x
+# faster (35.1s -> 12.0s). The token cache is the larger half, because
+# `keyword_search` runs twice per query (the keyword view and the
+# entity-swap view) and re-tokenises the same strings every round.
+#
+# Set here rather than in the module default, so the evolution runs -- which
+# re-read `legal_retriever` in every new replicate process -- keep the path
+# that produced `measurements/`.
+os.environ.setdefault("FAST_RESCORE", "1")
+os.environ.setdefault("SEMANTIC_DEVICE", "cuda:1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from dataclasses import replace                                  # noqa: E402
@@ -95,7 +108,17 @@ def main() -> None:
     ap.add_argument("--out", default="measurements/final_report.json")
     a = ap.parse_args()
 
-    report = {}
+    # The provenance has to say which scoring path produced the table.
+    fast = os.environ.get("FAST_RESCORE") == "1"
+    print(f"재채점 경로: {'FAST (토큰 캐시 + GPU semantic)' if fast else 'CPU 기본'}"
+          + (f", device {os.environ.get('SEMANTIC_DEVICE')}" if fast else ""),
+          flush=True)
+    report = {"_rescore_path": ("fast" if fast else "cpu"),
+              "_rescore_note": ("질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 "
+                                "train 120질의에서 평균이 소수 8자리까지 "
+                                "동일하고(0.45438933) 2.93배 빠르다. 진화 "
+                                "런은 이 경로를 쓰지 않는다" if fast
+                                else "numpy semantic, 캐시 없음")}
     for ds in a.datasets:
         runs = sorted(glob.glob(f"{a.dir}/{ds}/{a.label}/*/"))
         if not runs:
