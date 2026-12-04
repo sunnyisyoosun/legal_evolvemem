@@ -1,0 +1,275 @@
+{
+  "round": 6,
+  "ret_config": {
+    "semantic_top_k": 100,
+    "keyword_top_k": 200,
+    "structured_top_k": 100,
+    "max_context": 100,
+    "enable_entity_swap": true,
+    "entity_swap_semantic_k": 15,
+    "entity_swap_keyword_k": 200,
+    "fusion_mode": "weighted_sum",
+    "weight_semantic": 0.5,
+    "weight_keyword": 1.0,
+    "weight_structured": 0.5,
+    "enable_rerank": false,
+    "rerank_top_k": 0,
+    "rerank_alpha": 1.0,
+    "enable_query_rewrite": false,
+    "query_rewrite_repeat": 1,
+    "enable_chapter_filter": false,
+    "time_decay_half_life_days": null,
+    "recency_weight": 0.0,
+    "reference_date": null,
+    "reflection_rounds": 0,
+    "answer_style": "concise",
+    "per_category_overrides": {
+      "4": {
+        "keyword_top_k": 200
+      },
+      "8": {
+        "keyword_top_k": 200
+      }
+    },
+    "enable_query_decomposition": false,
+    "decomposition_max_subqs": 3,
+    "decomposition_merge_top_k": 10,
+    "enable_intent_planning": false,
+    "intent_max_subqs": 4,
+    "intent_merge_top_k": 15,
+    "intent_final_context": 25,
+    "enable_coverage_reflection": false,
+    "coverage_max_rounds": 2,
+    "coverage_gap_max_queries": 3,
+    "enable_kg_expansion": false,
+    "kg_expand_top_k": 10,
+    "kg_seed_top_k": 10,
+    "kg_min_score": 2.0,
+    "kg_keep_strategy": "replace_tail",
+    "enable_answer_verification": false,
+    "verification_style": "strict",
+    "locomo_cat5_mcq": false,
+    "locomo_cat1_single_fact": false,
+    "locomo_cat2_temporal_format": false,
+    "locomo_cat3_inferential_nuanced": false,
+    "locomo_cat4_verbatim_copy": false,
+    "answer_model": null,
+    "answer_model_ensemble": null,
+    "mmr_diversity_weight": 0.0,
+    "mmr_candidate_pool": 40
+  },
+  "best_f1": 0.40599410740569264,
+  "best_round": 6,
+  "best_config": {
+    "semantic_top_k": 100,
+    "keyword_top_k": 200,
+    "structured_top_k": 100,
+    "max_context": 100,
+    "enable_entity_swap": true,
+    "entity_swap_semantic_k": 15,
+    "entity_swap_keyword_k": 100,
+    "fusion_mode": "rrf",
+    "weight_semantic": 0.5,
+    "weight_keyword": 1.0,
+    "weight_structured": 0.5,
+    "enable_rerank": false,
+    "rerank_top_k": 0,
+    "rerank_alpha": 1.0,
+    "enable_query_rewrite": false,
+    "query_rewrite_repeat": 1,
+    "enable_chapter_filter": false,
+    "time_decay_half_life_days": null,
+    "recency_weight": 0.0,
+    "reference_date": null,
+    "reflection_rounds": 0,
+    "answer_style": "concise",
+    "per_category_overrides": {
+      "4": {
+        "keyword_top_k": 200
+      },
+      "8": {
+        "keyword_top_k": 200
+      }
+    },
+    "enable_query_decomposition": false,
+    "decomposition_max_subqs": 3,
+    "decomposition_merge_top_k": 10,
+    "enable_intent_planning": false,
+    "intent_max_subqs": 4,
+    "intent_merge_top_k": 15,
+    "intent_final_context": 25,
+    "enable_coverage_reflection": false,
+    "coverage_max_rounds": 2,
+    "coverage_gap_max_queries": 3,
+    "enable_kg_expansion": false,
+    "kg_expand_top_k": 10,
+    "kg_seed_top_k": 10,
+    "kg_min_score": 2.0,
+    "kg_keep_strategy": "replace_tail",
+    "enable_answer_verification": false,
+    "verification_style": "strict",
+    "locomo_cat5_mcq": false,
+    "locomo_cat1_single_fact": false,
+    "locomo_cat2_temporal_format": false,
+    "locomo_cat3_inferential_nuanced": false,
+    "locomo_cat4_verbatim_copy": false,
+    "answer_model": null,
+    "answer_model_ensemble": null,
+    "mmr_diversity_weight": 0.0,
+    "mmr_candidate_pool": 40
+  },
+  "attempt_history": [
+    {
+      "round": 0,
+      "diff": {},
+      "f1_before": null,
+      "f1_after": 0.38847430549678763,
+      "delta": 0.0,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": [
+        "weight_semantic",
+        "semantic_top_k",
+        "weight_structured",
+        "structured_top_k",
+        "fusion_mode"
+      ]
+    },
+    {
+      "round": 1,
+      "diff": {
+        "weight_semantic": [
+          1.0,
+          0.5
+        ],
+        "semantic_top_k": [
+          0,
+          100
+        ],
+        "fusion_mode": [
+          "keyword_only",
+          "weighted_sum"
+        ]
+      },
+      "f1_before": 0.38847430549678763,
+      "f1_after": 0.3919642621666199,
+      "delta": 0.0034899566698322615,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": [
+        "weight_structured",
+        "structured_top_k"
+      ]
+    },
+    {
+      "round": 2,
+      "diff": {
+        "structured_top_k": [
+          0,
+          100
+        ],
+        "enable_entity_swap": [
+          false,
+          true
+        ]
+      },
+      "f1_before": 0.3919642621666199,
+      "f1_after": 0.3895196855025018,
+      "delta": -0.00244457666411807,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 3,
+      "diff": {
+        "structured_top_k": [
+          0,
+          100
+        ],
+        "fusion_mode": [
+          "weighted_sum",
+          "rrf"
+        ]
+      },
+      "f1_before": 0.3919642621666199,
+      "f1_after": 0.4017379822872272,
+      "delta": 0.009773720120607288,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 4,
+      "diff": {
+        "enable_entity_swap": [
+          false,
+          true
+        ]
+      },
+      "f1_before": 0.4017379822872272,
+      "f1_after": 0.40571090271652355,
+      "delta": 0.003972920429296367,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 5,
+      "diff": {
+        "semantic_top_k": [
+          100,
+          50
+        ],
+        "entity_swap_keyword_k": [
+          100,
+          30
+        ]
+      },
+      "f1_before": 0.40571090271652355,
+      "f1_after": 0.39872356904341294,
+      "delta": -0.006987333673110607,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 6,
+      "diff": {
+        "keyword_top_k": [
+          100,
+          200
+        ],
+        "per_category_overrides": [
+          {},
+          {
+            "4": {
+              "keyword_top_k": 200
+            },
+            "8": {
+              "keyword_top_k": 200
+            }
+          }
+        ]
+      },
+      "f1_before": 0.40571090271652355,
+      "f1_after": 0.40599410740569264,
+      "delta": 0.00028320468916909203,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    }
+  ],
+  "pending_diff": {
+    "fusion_mode": [
+      "rrf",
+      "weighted_sum"
+    ],
+    "entity_swap_keyword_k": [
+      100,
+      200
+    ]
+  },
+  "consec_noaccept": 0,
+  "pending_llm_status": "ok"
+}

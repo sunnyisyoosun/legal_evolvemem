@@ -1,13 +1,13 @@
 {
-  "round": 0,
+  "round": 6,
   "ret_config": {
     "semantic_top_k": 200,
-    "keyword_top_k": 150,
-    "structured_top_k": 0,
+    "keyword_top_k": 200,
+    "structured_top_k": 200,
     "max_context": 100,
-    "enable_entity_swap": false,
+    "enable_entity_swap": true,
     "entity_swap_semantic_k": 15,
-    "entity_swap_keyword_k": 100,
+    "entity_swap_keyword_k": 200,
     "fusion_mode": "rrf",
     "weight_semantic": 0.5,
     "weight_keyword": 1.0,
@@ -15,7 +15,7 @@
     "enable_rerank": false,
     "rerank_top_k": 0,
     "rerank_alpha": 1.0,
-    "enable_query_rewrite": false,
+    "enable_query_rewrite": true,
     "query_rewrite_repeat": 1,
     "enable_chapter_filter": false,
     "time_decay_half_life_days": null,
@@ -23,7 +23,12 @@
     "reference_date": null,
     "reflection_rounds": 0,
     "answer_style": "concise",
-    "per_category_overrides": {},
+    "per_category_overrides": {
+      "3": {
+        "structured_top_k": 0,
+        "semantic_top_k": 200
+      }
+    },
     "enable_query_decomposition": false,
     "decomposition_max_subqs": 3,
     "decomposition_merge_top_k": 10,
@@ -51,24 +56,24 @@
     "mmr_diversity_weight": 0.0,
     "mmr_candidate_pool": 40
   },
-  "best_f1": 0.241327512547512,
-  "best_round": 0,
+  "best_f1": 0.2554968562669695,
+  "best_round": 6,
   "best_config": {
-    "semantic_top_k": 0,
-    "keyword_top_k": 100,
-    "structured_top_k": 0,
+    "semantic_top_k": 200,
+    "keyword_top_k": 200,
+    "structured_top_k": 200,
     "max_context": 100,
-    "enable_entity_swap": false,
+    "enable_entity_swap": true,
     "entity_swap_semantic_k": 15,
-    "entity_swap_keyword_k": 100,
-    "fusion_mode": "keyword_only",
-    "weight_semantic": 1.0,
+    "entity_swap_keyword_k": 200,
+    "fusion_mode": "rrf",
+    "weight_semantic": 0.5,
     "weight_keyword": 1.0,
     "weight_structured": 0.5,
     "enable_rerank": false,
     "rerank_top_k": 0,
     "rerank_alpha": 1.0,
-    "enable_query_rewrite": false,
+    "enable_query_rewrite": true,
     "query_rewrite_repeat": 1,
     "enable_chapter_filter": false,
     "time_decay_half_life_days": null,
@@ -76,7 +81,11 @@
     "reference_date": null,
     "reflection_rounds": 0,
     "answer_style": "concise",
-    "per_category_overrides": {},
+    "per_category_overrides": {
+      "3": {
+        "structured_top_k": 200
+      }
+    },
     "enable_query_decomposition": false,
     "decomposition_max_subqs": 3,
     "decomposition_merge_top_k": 10,
@@ -120,24 +129,150 @@
         "structured_top_k",
         "fusion_mode"
       ]
+    },
+    {
+      "round": 1,
+      "diff": {
+        "fusion_mode": [
+          "keyword_only",
+          "rrf"
+        ],
+        "keyword_top_k": [
+          100,
+          150
+        ],
+        "semantic_top_k": [
+          0,
+          200
+        ],
+        "weight_semantic": [
+          1.0,
+          0.5
+        ]
+      },
+      "f1_before": 0.241327512547512,
+      "f1_after": 0.24420381455857562,
+      "delta": 0.0028763020110636195,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": [
+        "weight_structured",
+        "structured_top_k"
+      ]
+    },
+    {
+      "round": 2,
+      "diff": {
+        "per_category_overrides": [
+          {},
+          {
+            "3": {
+              "structured_top_k": 100
+            }
+          }
+        ],
+        "keyword_top_k": [
+          150,
+          200
+        ]
+      },
+      "f1_before": 0.24420381455857562,
+      "f1_after": 0.24625052018386068,
+      "delta": 0.0020467056252850557,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 3,
+      "diff": {
+        "enable_entity_swap": [
+          false,
+          true
+        ],
+        "structured_top_k": [
+          0,
+          200
+        ]
+      },
+      "f1_before": 0.24625052018386068,
+      "f1_after": 0.2484289991186731,
+      "delta": 0.0021784789348124334,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 4,
+      "diff": {
+        "structured_top_k": [
+          200,
+          0
+        ]
+      },
+      "f1_before": 0.2484289991186731,
+      "f1_after": 0.24650324773722534,
+      "delta": -0.0019257513814477656,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 5,
+      "diff": {
+        "enable_query_rewrite": [
+          false,
+          true
+        ],
+        "entity_swap_keyword_k": [
+          100,
+          200
+        ]
+      },
+      "f1_before": 0.2484289991186731,
+      "f1_after": 0.2548358988861187,
+      "delta": 0.006406899767445573,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 6,
+      "diff": {
+        "per_category_overrides": [
+          {
+            "3": {
+              "structured_top_k": 100
+            }
+          },
+          {
+            "3": {
+              "structured_top_k": 200
+            }
+          }
+        ]
+      },
+      "f1_before": 0.2548358988861187,
+      "f1_after": 0.2554968562669695,
+      "delta": 0.0006609573808508129,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
     }
   ],
   "pending_diff": {
-    "fusion_mode": [
-      "keyword_only",
-      "rrf"
-    ],
-    "keyword_top_k": [
-      100,
-      150
-    ],
-    "semantic_top_k": [
-      0,
-      200
-    ],
-    "weight_semantic": [
-      1.0,
-      0.5
+    "per_category_overrides": [
+      {
+        "3": {
+          "structured_top_k": 200
+        }
+      },
+      {
+        "3": {
+          "structured_top_k": 0,
+          "semantic_top_k": 200
+        }
+      }
     ]
   },
   "consec_noaccept": 0,

@@ -1,0 +1,88 @@
+run:
+  started: '2026-12-03 16:47:06'
+  folder: evolution_final/COLIEE/final-5x/20261203_16:47
+  git_commit: 4fd3796-dirty
+  engine_commit: 2e4408f-dirty
+  metric: NDCG@30
+  label: final-5x
+data:
+  dataset: COLIEE
+  split: train
+  queries: 1148
+  use_pool: false
+  emb_tag: m3
+  legal_class: null
+loop:
+  rounds: 7
+  step_cap: 2
+  recipes: bundles
+  seed: 4
+  update_rule: elitist
+decision_rule:
+  acceptance_threshold: 0.00286
+  acceptance_source: median CI95 half-width over 11 config pairs on COLIEE train (n=1148,
+    measure.py (floor))
+  tau_rev: 0.00286
+  tau_rev_source: median CI95 half-width over 11 config pairs on COLIEE train (n=1148,
+    measure.py (floor))
+  known_gap: 'ELITISM-SOFT-ACCEPT: the engine updates the incumbent on delta > 0,
+    without the threshold. Use `runs.py replay` on this folder.'
+llm:
+  model: openai/gpt-oss-120b
+  base_url: https://openrouter.ai/api/v1
+  temperature: 0.0
+  seed: 4
+  min_completion_tokens: 8192
+  determinism: temperature 0 and a fixed seed do NOT reproduce on a hosted endpoint;
+    see sigma_run in METHODOLOGY 5
+action_space:
+  proposable:
+  - enable_chapter_filter
+  - enable_entity_swap
+  - enable_query_rewrite
+  - entity_swap_keyword_k
+  - fusion_mode
+  - keyword_top_k
+  - mmr_diversity_weight
+  - per_category_overrides
+  - semantic_top_k
+  - structured_top_k
+  - weight_keyword
+  - weight_semantic
+  - weight_structured
+  count: 13
+  of_total_fields: 49
+  int_range_mode: measured
+  int_ranges:
+    entity_swap_keyword_k:
+    - 0
+    - 200
+    keyword_top_k:
+    - 0
+    - 200
+    semantic_top_k:
+    - 0
+    - 200
+    structured_top_k:
+    - 0
+    - 200
+rule:
+  admitted:
+  - strip_normalize
+  refused: []
+  rewrite_coverage: 1673/1673 = 100.0%
+per_category_seed: null
+theta_0:
+  enable_chapter_filter: false
+  enable_entity_swap: false
+  enable_query_rewrite: false
+  entity_swap_keyword_k: 100
+  fusion_mode: keyword_only
+  keyword_top_k: 100
+  mmr_diversity_weight: 0.0
+  per_category_overrides: {}
+  semantic_top_k: 0
+  structured_top_k: 0
+  weight_keyword: 1.0
+  weight_semantic: 1.0
+  weight_structured: 0.5

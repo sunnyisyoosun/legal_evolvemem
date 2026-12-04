@@ -1,0 +1,141 @@
+{
+ "best_round": 6,
+ "best_NDCG@30": 0.40599410740569264,
+ "final_config": {
+  "semantic_top_k": 100,
+  "keyword_top_k": 200,
+  "structured_top_k": 100,
+  "max_context": 100,
+  "enable_entity_swap": true,
+  "entity_swap_semantic_k": 15,
+  "entity_swap_keyword_k": 100,
+  "fusion_mode": "rrf",
+  "weight_semantic": 0.5,
+  "weight_keyword": 1.0,
+  "weight_structured": 0.5,
+  "enable_rerank": false,
+  "rerank_top_k": 0,
+  "rerank_alpha": 1.0,
+  "enable_query_rewrite": false,
+  "query_rewrite_repeat": 1,
+  "enable_chapter_filter": false,
+  "time_decay_half_life_days": null,
+  "recency_weight": 0.0,
+  "reference_date": null,
+  "reflection_rounds": 0,
+  "answer_style": "concise",
+  "per_category_overrides": {
+   "4": {
+    "keyword_top_k": 200
+   },
+   "8": {
+    "keyword_top_k": 200
+   }
+  },
+  "enable_query_decomposition": false,
+  "decomposition_max_subqs": 3,
+  "decomposition_merge_top_k": 10,
+  "enable_intent_planning": false,
+  "intent_max_subqs": 4,
+  "intent_merge_top_k": 15,
+  "intent_final_context": 25,
+  "enable_coverage_reflection": false,
+  "coverage_max_rounds": 2,
+  "coverage_gap_max_queries": 3,
+  "enable_kg_expansion": false,
+  "kg_expand_top_k": 10,
+  "kg_seed_top_k": 10,
+  "kg_min_score": 2.0,
+  "kg_keep_strategy": "replace_tail",
+  "enable_answer_verification": false,
+  "verification_style": "strict",
+  "locomo_cat5_mcq": false,
+  "locomo_cat1_single_fact": false,
+  "locomo_cat2_temporal_format": false,
+  "locomo_cat3_inferential_nuanced": false,
+  "locomo_cat4_verbatim_copy": false,
+  "answer_model": null,
+  "answer_model_ensemble": null,
+  "mmr_diversity_weight": 0.0,
+  "mmr_candidate_pool": 40
+ },
+ "trajectory": [
+  {
+   "round": 0,
+   "NDCG@30": 0.38847430549678763,
+   "zero": 14,
+   "mems": 55192,
+   "improvements": [
+    "weight_semantic: 1.0 -> 0.5",
+    "semantic_top_k: 0 -> 100",
+    "fusion_mode: keyword_only -> weighted_sum"
+   ]
+  },
+  {
+   "round": 1,
+   "NDCG@30": 0.3919642621666199,
+   "zero": 14,
+   "mems": 55192,
+   "improvements": [
+    "ELITISM-ACCEPT: delta=+0.0035, new best",
+    "structured_top_k: 0 -> 100",
+    "enable_entity_swap: False -> True"
+   ]
+  },
+  {
+   "round": 2,
+   "NDCG@30": 0.3895196855025018,
+   "zero": 13,
+   "mems": 55192,
+   "improvements": [
+    "ELITISM-REJECT: delta=-0.0024 ≤ threshold, revert to round 1 (f1=0.3920)",
+    "structured_top_k: 0 -> 100",
+    "fusion_mode: weighted_sum -> rrf"
+   ]
+  },
+  {
+   "round": 3,
+   "NDCG@30": 0.4017379822872272,
+   "zero": 14,
+   "mems": 55192,
+   "improvements": [
+    "ELITISM-ACCEPT: delta=+0.0098, new best",
+    "enable_entity_swap: False -> True"
+   ]
+  },
+  {
+   "round": 4,
+   "NDCG@30": 0.40571090271652355,
+   "zero": 13,
+   "mems": 55192,
+   "improvements": [
+    "ELITISM-ACCEPT: delta=+0.0040, new best",
+    "semantic_top_k: 100 -> 50",
+    "entity_swap_keyword_k: 100 -> 30"
+   ]
+  },
+  {
+   "round": 5,
+   "NDCG@30": 0.39872356904341294,
+   "zero": 12,
+   "mems": 55192,
+   "improvements": [
+    "ELITISM-REJECT: delta=-0.0070 ≤ threshold, revert to round 4 (f1=0.4057)",
+    "keyword_top_k: 100 -> 200",
+    "per_category_overrides: {} -> {'4': {'keyword_top_k': 200}, '8': {'keyword_top_k': 200}}"
+   ]
+  },
+  {
+   "round": 6,
+   "NDCG@30": 0.40599410740569264,
+   "zero": 12,
+   "mems": 55192,
+   "improvements": [
+    "ELITISM-SOFT-ACCEPT: delta=+0.0003 (below +0.002 threshold, kept as new baseline)",
+    "fusion_mode: rrf -> weighted_sum",
+    "entity_swap_keyword_k: 100 -> 200"
+   ]
+  }
+ ],
+ "total_duration": 460.2550368309021
+}
