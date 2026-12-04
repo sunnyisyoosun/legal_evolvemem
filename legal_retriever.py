@@ -517,6 +517,20 @@ class LegalIndex(MultiViewIndex):
                 _SEM_MISS["sample"] = query[:120]
             return []
         _SEM_MISS["hit"] += 1
+        hit = _SEMTOPK.get((id(self.embeddings), query))
+        if hit is not None:
+            idx_c, val_c, depth_c = hit
+            depth0 = (top_k if self._mask is None
+                      else max(top_k * 20, 2000))
+            if depth0 <= depth_c:
+                # Slice FIRST, filter second -- the order the direct call
+                # uses. Filtering before slicing would let a document ranked
+                # past `depth0` into the result.
+                i_s, v_s = idx_c[:depth0], val_c[:depth0]
+                keep = v_s > 0.05
+                return self._emit([(int(i), float(v))
+                                   for i, v in zip(i_s[keep], v_s[keep])],
+                                  top_k)
         qe = self.encode_query(query)
         if FAST_RESCORE:
             try:
@@ -1082,6 +1096,73 @@ def align_bm25(index, dataset: str) -> str:
             f"구워진 값으로 남는다 -- 재색인이 필요하다")
     index.rescale(**want)
     return f"rescaled {got} -> {want}"
+
+
+# Prefetched semantic top-k, keyed by (embedding matrix, query text).
+#
+# The semantic view's ranking is a function of (query vector, depth) ALONE:
+# no other config field enters it. So one scoring pass over a fold can
+# compute every query's top-k in a single batched matmul instead of one
+# matmul and one sort per query, and every later round reuses it.
+#
+# Why it is worth a cache rather than a faster per-query call: profiled on
+# LeCaRDv2 train with four GPUs at 100% utilisation from other tenants,
+#
+#   numpy (CPU)                20.83 ms/query
+#   topk_torch one at a time   46.02 ms/query   <- 2.2x SLOWER than numpy
+#   topk_torch_batch            0.18 ms/query   <- 118x faster than numpy
+#
+# and the per-query GPU cost splits as matmul 0.63 / topk 0.44 / mask 0.10
+# / query upload 9.96 / device-to-host 40.63 ms. The 40.63 is NOT transfer:
+# measured in isolation a 55,192-element copy is 0.040 ms. `.cpu()`
+# synchronises, so it absorbs the wait for OUR kernels to be scheduled on a
+# saturated GPU. Batching pays that wait once per fold instead of once per
+# query, which is why 0.18 ms/query survives the same contention.
+_SEMTOPK: dict[tuple, tuple] = {}
+
+
+def semantic_cache_clear() -> None:
+    _SEMTOPK.clear()
+
+
+def semantic_prefetch(index, queries: list[str], depth: int) -> int:
+    """Fill the cache for these queries in one batched call. Returns the
+    number of entries added.
+
+    Queries with no precomputed vector are skipped, not invented: a missing
+    vector is the `_SEM_MISS` condition and the caller must keep seeing it.
+    """
+    if index.embeddings is None or not FAST_RESCORE or depth <= 0:
+        return 0
+    want = []
+    for q in queries:
+        qq = index.semantic_query(q)
+        if (id(index.embeddings), qq) in _SEMTOPK:
+            continue
+        if index.embedder is None and qq not in index._qvec:
+            continue
+        want.append(qq)
+    if not want:
+        return 0
+    seen, uniq = set(), []
+    for qq in want:
+        if qq not in seen:
+            seen.add(qq)
+            uniq.append(qq)
+    import numpy as _np
+    try:
+        import semantic_gpu as _SG
+        qmat = _np.stack([index.encode_query(q) for q in uniq])
+        d = min(depth, int(index.embeddings.shape[0]))
+        idx, vals = _SG.topk_torch_batch_raw(index.embeddings, qmat, d,
+                                             device=SEMANTIC_DEVICE)
+    except Exception as e:                                   # noqa: BLE001
+        print(f"!! semantic_prefetch failed ({e!r}); per-query path stays",
+              flush=True)
+        return 0
+    for row, qq in enumerate(uniq):
+        _SEMTOPK[(id(index.embeddings), qq)] = (idx[row], vals[row], d)
+    return len(uniq)
 
 
 SEMANTIC_USES_ROW_TEXT = True

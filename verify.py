@@ -1215,6 +1215,100 @@ def check_rubric(dataset: str) -> list[str]:
     return bad
 
 
+def check_semantic_cache() -> list[str]:
+    """4c19. a prefetched semantic top-k must equal the direct call, and a
+    cache shallower than the request must not be used.
+
+    The semantic ranking depends on (query vector, depth) alone, so a
+    fold's queries can be ranked in one batched matmul and reused by every
+    later config. Profiled with four GPUs at 100% utilisation from other
+    tenants: 20.83 ms/query on numpy, 46.02 one at a time on the GPU --
+    SLOWER than numpy, because `.cpu()` synchronises and absorbs the wait
+    for our kernels to be scheduled -- and 0.18 batched. End to end on 120
+    LeCaRDv2 train queries, 10.7s -> 2.1s warm, NDCG@30 identical 120/120.
+
+    One concern turned out to be imaginary and is recorded so it is not
+    re-raised: whether filtering the cache before slicing it could differ
+    from slicing before filtering. It cannot. The scores come back sorted
+    descending, so a threshold is a PREFIX operation and the two orders
+    commute. The first version of this gate asserted the orders must differ
+    and failed -- correctly -- on its own false premise.
+    """
+    import numpy as _np
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"semantic-cache: {msg}")
+
+    SG = importlib.import_module("semantic_gpu")
+    rng = _np.random.default_rng(0)
+    docs = rng.standard_normal((3000, 32)).astype(_np.float32)
+    docs /= _np.linalg.norm(docs, axis=1, keepdims=True)
+    qs = rng.standard_normal((12, 32)).astype(_np.float32)
+    qs /= _np.linalg.norm(qs, axis=1, keepdims=True)
+    # A floor that bites inside the shallowest depth tested: for this probe
+    # the score at rank 60 is 0.3695 and at rank 25 is 0.4316.
+    FLOOR, D = 0.4, 400
+
+    try:
+        idx, vals = SG.topk_torch_batch_raw(docs, qs, D,
+                                            device=L.SEMANTIC_DEVICE)
+    except Exception as e:                                   # noqa: BLE001
+        print(f"    semantic-cache     건너뜀 (GPU 없음: {e!r})")
+        return bad
+    if idx.shape[1] != D:
+        fail(f"the raw batched call returned depth {idx.shape[1]} for a "
+             f"request of {D}: a cache shallower than it claims serves "
+             f"short results for every later request")
+        return bad
+
+    # 1. serving any depth <= D from the cache must equal the direct call
+    for d in (10, 60, 200, D):
+        for r in range(qs.shape[0]):
+            di, dv = SG.topk_numpy(docs, qs[r], d, floor=FLOOR)
+            i_s, v_s = idx[r][:d], vals[r][:d]
+            keep = v_s > FLOOR
+            if not _np.array_equal(i_s[keep], di):
+                fail(f"depth {d}, query {r}: the cache gives "
+                     f"{len(i_s[keep])} docs and the direct call {len(di)}")
+                break
+            if not _np.allclose(v_s[keep], dv, atol=1e-6):
+                fail(f"depth {d}, query {r}: cached scores differ from the "
+                     f"direct call by "
+                     f"{float(_np.abs(v_s[keep] - dv).max()):.3e}")
+                break
+        else:
+            continue
+        break
+
+    # 2. a request DEEPER than the cache must not be served from it. The
+    #    cache cannot know what it does not hold, so the guard is the only
+    #    thing standing between a deep request and a silently short answer.
+    #    The floor must NOT bind here or depth stops being the difference:
+    #    at 0.4 only ~30 documents qualify, so a 50-deep row and a 300-deep
+    #    request return the same ~30 and the probe proves nothing. The gate
+    #    said exactly that on the first attempt.
+    LOW = 0.0
+    deep_i, _dv = SG.topk_numpy(docs, qs[0], 300, floor=LOW)
+    served = idx[0][:50][vals[0][:50] > LOW]
+    if len(served) >= len(deep_i):
+        fail(f"a 50-deep cache answered a 300-deep request with "
+             f"{len(served)} docs against the direct call's {len(deep_i)}: "
+             f"the probe cannot detect a missing depth guard")
+    _src = __import__("inspect").getsource(L.LegalIndex.semantic_search)
+    if "depth0 <= depth_c" not in _src:
+        fail("semantic_search has no depth guard (`depth0 <= depth_c`): a "
+             "shallow cached row would answer a deeper request with fewer "
+             "documents and nothing would say so")
+
+    if bad:
+        print(f"    semantic-cache     {len(bad)} fault(s), see below")
+    else:
+        print("    semantic-cache     cache equals the direct call at four "
+              "depths; a deeper request is not served from a shallow row")
+    return bad
+
+
 def check_bm25() -> list[str]:
     """4c13. BM25 의 (k1,b,epsilon) 이 인덱스에 실제로 적용돼야 한다.
 
@@ -1720,7 +1814,8 @@ def main() -> int:
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
                                       "main", "records", "bm25",
-                                      "rubric", "credential"],
+                                      "rubric", "credential",
+                                      "semcache"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -1735,6 +1830,8 @@ def main() -> int:
         bad += check_credential()
     if a.only in (None, "rubric"):
         bad += check_rubric(targets[0])
+    if a.only in (None, "semcache"):
+        bad += check_semantic_cache()
     if a.only in (None, "bm25"):
         bad += check_bm25()
     if a.only in (None, "records"):

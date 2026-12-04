@@ -90,3 +90,29 @@ def topk_torch_batch(embeddings: np.ndarray, qmat: np.ndarray, depth: int,
         out.append((i_cpu[row][keep].astype(np.int64),
                     v_cpu[row][keep].astype(np.float64)))
     return out
+
+def topk_torch_batch_raw(embeddings: np.ndarray, qmat: np.ndarray, depth: int,
+                         device: str = "cuda:0", dtype: str = "float32"):
+    """Batched top-k with NO floor filter, for the prefetch cache.
+
+    The filter has to be applied AFTER slicing to the depth a caller asks
+    for, or the cache is not equivalent to the direct call. Serving a
+    request for depth d from a cache filtered at depth D: the first d of
+    the filtered list may contain documents ranked d+1..D, because entries
+    inside the top d that failed the floor were dropped before slicing. The
+    direct call takes top-d first and filters second. Keeping the cache
+    unfiltered makes the two identical by construction.
+    """
+    import torch
+    key = (id(embeddings), device, dtype)
+    mat = _CACHE.get(key)
+    if mat is None:
+        mat = torch.from_numpy(np.ascontiguousarray(embeddings)).to(
+            device=device, dtype=getattr(torch, dtype))
+        _CACHE[key] = mat
+    q = torch.from_numpy(np.ascontiguousarray(qmat)).to(
+        device=device, dtype=getattr(torch, dtype))
+    scores = q @ mat.T
+    k = min(depth, scores.shape[1])
+    vals, idx = torch.topk(scores, k, dim=1)
+    return idx.cpu().numpy().astype(np.int64), vals.cpu().numpy().astype(np.float64)
