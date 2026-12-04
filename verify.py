@@ -214,8 +214,7 @@ def check_prompt(dataset: str) -> list[str]:
                  f"cross-encoder is combined as 1/(60+rank) alongside the "
                  f"fused rank -- that is the `view` combine, but the lever "
                  f"is registered as `{_comb}`. Move it to `view` and rename "
-                 f"it (METHODOLOGY: 재랭킹이 별개 층인가는 rerank_alpha 에 "
-                 f"달려 있다)")
+                 f"it (JOURNAL §59: 재랭킹을 논문에서 뺀다)")
     if _rk_ok and "rerank_alpha" in _rk_live:
         # The admitted interval must be what the engine actually clamps to,
         # or the loop can propose an alpha no measurement covers.
@@ -805,6 +804,117 @@ def check_seams(dataset: str) -> list[str]:
             if _dg and _dg != _live_dg and _nm in _rl_ok:
                 fail(f"rule {_nm} is admitted from a row measured under "
                      f"prompt {_dg}, but the live prompt is {_live_dg}")
+
+    # 4c10. a Rule must say the same thing in all three languages
+    #
+    # The three strings are independent entries in `Rule.text`, and each
+    # dataset only ever sees one of them, so a divergence is invisible from
+    # inside a run. That is how `strip_normalize` came to delete 6 kinds of
+    # span in zh, 5 in ko and 4 in en while asserting the case was criminal
+    # in two of the three -- wrong for COLIEE. Aligning them fixed that
+    # instance; this is what stops the next one.
+    try:
+        REG.check_rule_texts()
+    except Exception as e:                  # noqa: BLE001
+        fail(f"rule texts: {e}")
+    # And the guard must actually fire: a vacuous pass looks identical to a
+    # broken check while the texts happen to agree.
+    try:
+        import copy as _copy
+        _probe = _copy.deepcopy(REG.RULES[0])
+        _probe.text["ko"] = _probe.text["ko"].replace("3.", "", 1)
+        REG.check_rule_texts((_probe,))
+        fail("gate 4c10 does not fire: a rule with a dropped numbered item "
+             "in one language passed the alignment check")
+    except AssertionError:
+        raise
+    except Exception:                       # noqa: BLE001 -- expected
+        pass
+
+    # 4c9. a rule row must have been measured by the LIVE rewrite writer
+    #
+    # 4c7 compares the prompt digest. The stamp also carries the model, and
+    # until 2026-12-03 nothing compared it: swap `REWRITE_LLM_MODEL`,
+    # regenerate, and every old verdict reads as valid because the prompt is
+    # unchanged. A rule's effect is the effect of that instruction AS
+    # EXECUTED BY that writer.
+    #
+    # Self-test below, because this gate passes vacuously while the writer
+    # never changes -- which is the state a broken version of it would also
+    # produce.
+    _rw_live = RL._live_rewrite_model(dataset)
+    if _rw_live:
+        try:
+            with open(RL.RULE_LIFTS, encoding="utf-8") as _f:
+                _rr = ((json.load(_f).get(dataset) or {}).get("rules") or {})
+        except (OSError, ValueError):
+            _rr = {}
+        _rl_ok2, _ = RL.admitted_rules(dataset)
+        for _nm, _m in _rr.items():
+            _fl = str(_m.get("cache_stamp") or "").split("|")
+            _mdl = _fl[3] if len(_fl) > 3 else ""
+            if _mdl and _mdl != _rw_live and _nm in _rl_ok2:
+                fail(f"rule {_nm} is admitted from a row written by {_mdl}, "
+                     f"but the live cache was written by {_rw_live}")
+        _save_rw = RL._live_rewrite_model
+        try:
+            RL._live_rewrite_model = lambda ds: "some/other-model"
+            _probe2 = RL.admitted_rules(dataset)[1]
+        finally:
+            RL._live_rewrite_model = _save_rw
+        if _rr and not any("writer" in w for _n, w in _probe2):
+            fail("gate 4c9 does not fire: with a different live writer every "
+                 "rule row should be reported as unmeasured for this writer")
+
+    # 4c8. an admitted rerank row must say what its model trained on
+    #
+    # R8 is read from the cache's `trained_on.dataset`. On 2026-12-02 one
+    # writer omitted the field and the epoch-3 checkpoint was recorded with
+    # NINE admitted cells (100@0.5 +3.10pp) on the fold it trained on. 4c6
+    # did not fire because 4c6 inspects the LIVE cache, and that one was
+    # flagged -- the trap was latent: install the other cache and the nine
+    # cells become admitted, unflagged. `write_cache_meta` now refuses to
+    # write a rerank sidecar without the field; this check covers rows that
+    # were recorded before it did.
+    try:
+        with open(RL.RERANK_LIFTS, encoding="utf-8") as _f:
+            _rk_tbl = ((json.load(_f).get(dataset) or {}).get("by_stamp")
+                       or {})
+    except (OSError, ValueError):
+        _rk_tbl = {}
+    # Compare the row's RECORDED trained_on against what the cache's sidecar
+    # says NOW. A row recorded while the field was missing carries None, and
+    # None is also the legitimate value for a public checkpoint, so the key's
+    # presence proves nothing -- the disagreement does. That is precisely the
+    # epoch-3 case: rows say None, the sidecar now says LeCaRDv2.
+    import glob as _glob
+    _stamp_truth = {}
+    for _mf in _glob.glob(f"{L.RERANK_DIR}/*.meta.json"):
+        try:
+            with open(_mf, encoding="utf-8") as _f:
+                _md = json.load(_f)
+        except (OSError, ValueError):
+            continue
+        if _md.get("stamp"):
+            _stamp_truth[str(_md["stamp"])] = (
+                (_md.get("trained_on") or {}).get("dataset"))
+    for _st, _rows in _rk_tbl.items():
+        _claimed = {k: v for k, v in _rows.items() if v.get("claim_pp")}
+        if not _claimed:
+            continue
+        _truth = _stamp_truth.get(_st, "(no sidecar)")
+        _rec = next(iter(_claimed.values())).get("trained_on", "(absent)")
+        if _truth == "(no sidecar)":
+            fail(f"rerank rows under {_st[:40]} claim a gain but no cache "
+                 f"sidecar carries that stamp -- provenance is unverifiable")
+        elif _truth != _rec:
+            fail(f"rerank rows under {_st[:40]} were recorded with "
+                 f"trained_on={_rec!r} but the sidecar now says {_truth!r}; "
+                 f"{len(_claimed)} cell(s) claim a gain. Re-run "
+                 f"measure.py rerank for that variant (R8)")
+        elif _truth and str(_truth).startswith(dataset):
+            fail(f"rerank rows under {_st[:40]} claim {len(_claimed)} "
+                 f"gain(s) on {dataset}, the fold this model trained on (R8)")
 
     # 4c6. R8 -- a label-trained reranker must not be admitted on its own fold
     #
