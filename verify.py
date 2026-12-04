@@ -214,8 +214,7 @@ def check_prompt(dataset: str) -> list[str]:
                  f"cross-encoder is combined as 1/(60+rank) alongside the "
                  f"fused rank -- that is the `view` combine, but the lever "
                  f"is registered as `{_comb}`. Move it to `view` and rename "
-                 f"it (METHODOLOGY: 재랭킹이 별개 층인가는 rerank_alpha 에 "
-                 f"달려 있다)")
+                 f"it (JOURNAL §59: 재랭킹을 논문에서 뺀다)")
     if _rk_ok and "rerank_alpha" in _rk_live:
         # The admitted interval must be what the engine actually clamps to,
         # or the loop can propose an alpha no measurement covers.
@@ -806,6 +805,117 @@ def check_seams(dataset: str) -> list[str]:
                 fail(f"rule {_nm} is admitted from a row measured under "
                      f"prompt {_dg}, but the live prompt is {_live_dg}")
 
+    # 4c10. a Rule must say the same thing in all three languages
+    #
+    # The three strings are independent entries in `Rule.text`, and each
+    # dataset only ever sees one of them, so a divergence is invisible from
+    # inside a run. That is how `strip_normalize` came to delete 6 kinds of
+    # span in zh, 5 in ko and 4 in en while asserting the case was criminal
+    # in two of the three -- wrong for COLIEE. Aligning them fixed that
+    # instance; this is what stops the next one.
+    try:
+        REG.check_rule_texts()
+    except Exception as e:                  # noqa: BLE001
+        fail(f"rule texts: {e}")
+    # And the guard must actually fire: a vacuous pass looks identical to a
+    # broken check while the texts happen to agree.
+    try:
+        import copy as _copy
+        _probe = _copy.deepcopy(REG.RULES[0])
+        _probe.text["ko"] = _probe.text["ko"].replace("3.", "", 1)
+        REG.check_rule_texts((_probe,))
+        fail("gate 4c10 does not fire: a rule with a dropped numbered item "
+             "in one language passed the alignment check")
+    except AssertionError:
+        raise
+    except Exception:                       # noqa: BLE001 -- expected
+        pass
+
+    # 4c9. a rule row must have been measured by the LIVE rewrite writer
+    #
+    # 4c7 compares the prompt digest. The stamp also carries the model, and
+    # until 2026-12-03 nothing compared it: swap `REWRITE_LLM_MODEL`,
+    # regenerate, and every old verdict reads as valid because the prompt is
+    # unchanged. A rule's effect is the effect of that instruction AS
+    # EXECUTED BY that writer.
+    #
+    # Self-test below, because this gate passes vacuously while the writer
+    # never changes -- which is the state a broken version of it would also
+    # produce.
+    _rw_live = RL._live_rewrite_model(dataset)
+    if _rw_live:
+        try:
+            with open(RL.RULE_LIFTS, encoding="utf-8") as _f:
+                _rr = ((json.load(_f).get(dataset) or {}).get("rules") or {})
+        except (OSError, ValueError):
+            _rr = {}
+        _rl_ok2, _ = RL.admitted_rules(dataset)
+        for _nm, _m in _rr.items():
+            _fl = str(_m.get("cache_stamp") or "").split("|")
+            _mdl = _fl[3] if len(_fl) > 3 else ""
+            if _mdl and _mdl != _rw_live and _nm in _rl_ok2:
+                fail(f"rule {_nm} is admitted from a row written by {_mdl}, "
+                     f"but the live cache was written by {_rw_live}")
+        _save_rw = RL._live_rewrite_model
+        try:
+            RL._live_rewrite_model = lambda ds: "some/other-model"
+            _probe2 = RL.admitted_rules(dataset)[1]
+        finally:
+            RL._live_rewrite_model = _save_rw
+        if _rr and not any("writer" in w for _n, w in _probe2):
+            fail("gate 4c9 does not fire: with a different live writer every "
+                 "rule row should be reported as unmeasured for this writer")
+
+    # 4c8. an admitted rerank row must say what its model trained on
+    #
+    # R8 is read from the cache's `trained_on.dataset`. On 2026-12-02 one
+    # writer omitted the field and the epoch-3 checkpoint was recorded with
+    # NINE admitted cells (100@0.5 +3.10pp) on the fold it trained on. 4c6
+    # did not fire because 4c6 inspects the LIVE cache, and that one was
+    # flagged -- the trap was latent: install the other cache and the nine
+    # cells become admitted, unflagged. `write_cache_meta` now refuses to
+    # write a rerank sidecar without the field; this check covers rows that
+    # were recorded before it did.
+    try:
+        with open(RL.RERANK_LIFTS, encoding="utf-8") as _f:
+            _rk_tbl = ((json.load(_f).get(dataset) or {}).get("by_stamp")
+                       or {})
+    except (OSError, ValueError):
+        _rk_tbl = {}
+    # Compare the row's RECORDED trained_on against what the cache's sidecar
+    # says NOW. A row recorded while the field was missing carries None, and
+    # None is also the legitimate value for a public checkpoint, so the key's
+    # presence proves nothing -- the disagreement does. That is precisely the
+    # epoch-3 case: rows say None, the sidecar now says LeCaRDv2.
+    import glob as _glob
+    _stamp_truth = {}
+    for _mf in _glob.glob(f"{L.RERANK_DIR}/*.meta.json"):
+        try:
+            with open(_mf, encoding="utf-8") as _f:
+                _md = json.load(_f)
+        except (OSError, ValueError):
+            continue
+        if _md.get("stamp"):
+            _stamp_truth[str(_md["stamp"])] = (
+                (_md.get("trained_on") or {}).get("dataset"))
+    for _st, _rows in _rk_tbl.items():
+        _claimed = {k: v for k, v in _rows.items() if v.get("claim_pp")}
+        if not _claimed:
+            continue
+        _truth = _stamp_truth.get(_st, "(no sidecar)")
+        _rec = next(iter(_claimed.values())).get("trained_on", "(absent)")
+        if _truth == "(no sidecar)":
+            fail(f"rerank rows under {_st[:40]} claim a gain but no cache "
+                 f"sidecar carries that stamp -- provenance is unverifiable")
+        elif _truth != _rec:
+            fail(f"rerank rows under {_st[:40]} were recorded with "
+                 f"trained_on={_rec!r} but the sidecar now says {_truth!r}; "
+                 f"{len(_claimed)} cell(s) claim a gain. Re-run "
+                 f"measure.py rerank for that variant (R8)")
+        elif _truth and str(_truth).startswith(dataset):
+            fail(f"rerank rows under {_st[:40]} claim {len(_claimed)} "
+                 f"gain(s) on {dataset}, the fold this model trained on (R8)")
+
     # 4c6. R8 -- a label-trained reranker must not be admitted on its own fold
     #
     # The three admission gates measure precision (CI over zero, mean over
@@ -901,6 +1011,351 @@ def check_seams(dataset: str) -> list[str]:
     return bad
 
 
+def check_bm25() -> list[str]:
+    """4c13. BM25 의 (k1,b,epsilon) 이 인덱스에 실제로 적용돼야 한다.
+
+    k1/b 는 `FastBM25Okapi._build` 에서 행렬에 구워진다. 그래서 파라미터를
+    바꾸는 모든 경로에 같은 함정이 있다: 값을 어디에 적어도 인덱스가 다른
+    값으로 구워져 있으면 점수는 옛 값으로 남고, 기록에는 "새 값을 시도했고
+    효과 0" 으로 남는다. 이것이 BM25 를 ② 레버로 올리기 전에 막아야 하는
+    구멍이다 -- 열어 놓고 측정하면 열두 칸의 0 을 얻고 그것을 "BM25 튜닝은
+    듣지 않는다" 로 읽게 된다(`entity_swap_semantic_k` 에서 실제로 그랬다).
+
+    소스를 읽지 않고 `align_bm25` 를 **불러서** 확인한다. 작은 합성
+    코퍼스로 충분하다 -- 진짜 코퍼스 토큰화는 COLIEE 에서 14 분이고, 이
+    게이트가 재는 것은 배선이지 토큰화가 아니다.
+    """
+    import random as _rnd
+    import numpy as _np
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"bm25: {msg}")
+
+    MBR = L.MBR
+    _r = _rnd.Random(0)
+    _vocab = [f"t{i}" for i in range(200)]
+    _corpus = [[_r.choice(_vocab) for _ in range(_r.randint(5, 400))]
+               for _ in range(200)]
+    _ids = [f"d{i}" for i in range(200)]
+    _qs = [[_r.choice(_vocab) for _ in range(4)] for _ in range(12)]
+
+    def _sc(ix):
+        return _np.array([ix.get_scores(q) for q in _qs])
+
+    for ds in sorted(LANG_OF):
+        want = L.bm25_params(ds)
+
+        # 1. 요청값으로 빌드하면 align 이 할 일이 없어야 한다
+        ix = MBR.FastBM25Okapi(_corpus, _ids, **want)
+        if ix.params() != want:
+            fail(f"{ds}: 요청값 {want} 로 빌드했는데 인덱스가 "
+                 f"{ix.params()} 를 들고 있다")
+        if L.align_bm25(ix, ds) != "ok":
+            fail(f"{ds}: 이미 맞는 인덱스에 align 이 손을 댔다")
+
+        # 2. 다른 값으로 구워진 인덱스는 맞춰져야 하고, 그 결과가 새로
+        #    빌드한 것과 같아야 한다. 같지 않으면 rescale 이 수식을
+        #    복제했다는 뜻이고, 그 복제가 드리프트의 자리다.
+        wrong = {"k1": want["k1"] + 0.3, "b": min(0.95, want["b"] - 0.35),
+                 "epsilon": want["epsilon"]}
+        ix2 = MBR.FastBM25Okapi(_corpus, _ids, **wrong)
+        note = L.align_bm25(ix2, ds)
+        if not note.startswith("rescaled"):
+            fail(f"{ds}: {wrong} 로 구워진 인덱스를 align 이 그냥 "
+                 f"통과시켰다 ({note!r}) -- 점수는 구워진 값으로 남는다")
+        elif not _np.array_equal(_sc(ix2), _sc(ix)):
+            fail(f"{ds}: align 후 점수가 요청값으로 새로 빌드한 것과 "
+                 f"다르다 (최대차 "
+                 f"{float(abs(_sc(ix2) - _sc(ix)).max()):.3e})")
+
+    # 3. rescale 할 수 없는 인덱스는 거부해야 한다. 조용히 통과시키는
+    #    것이 이 게이트가 막는 결함 그 자체다.
+    ds0 = sorted(LANG_OF)[0]
+    crippled = MBR.FastBM25Okapi(_corpus, _ids,
+                                 **{**L.bm25_params(ds0), "b": 0.1})
+    try:
+        del crippled.tf
+    except AttributeError:
+        pass
+    try:
+        L.align_bm25(crippled, ds0)
+        fail("원시 tf 가 없어 rescale 할 수 없는 인덱스를 align 이 "
+             "거부하지 않았다")
+    except RuntimeError:
+        pass
+
+    if bad:
+        print(f"    bm25             {len(bad)} fault(s), see below")
+    else:
+        print(f"    bm25             (k1,b,epsilon) 이 인덱스에 실제로 "
+              f"적용되고, 불일치는 rescale 로 교정되거나 거부된다")
+    return bad
+
+
+def check_records(_selftest: bool = False) -> list[str]:
+    """4c11. A measurement record must sit with the rounds it read, and
+    whoever writes it must read first.
+
+    Two faults already cost real work, and both were in the WRITER, not in
+    the measurement:
+
+    - `measurements/final_report.json` held four datasets in one file, and
+      `report_final.py` wrote the whole dict back. A run with
+      `--datasets LeCaRDv2` deleted LeCaRD's entry -- 40 minutes of
+      rescoring -- and nothing noticed, because the file still parsed and
+      still looked like a report. `measure.py._save` already carried this
+      lesson ("whichever finishes last silently deletes the other's rows")
+      and this script repeated it, which is the argument for a gate rather
+      than a second careful author.
+    - The path was a CONSTANT while the data was read from
+      `<dir>/<ds>/<label>/`. A constant destination cannot follow its
+      source: the same file can outlive the replicates, or describe a
+      different `--label`, and the record gives no sign of either.
+
+    So the gate asserts the two properties a correct writer has, by calling
+    it -- not by reading the source. A default is not a guarantee; a caller
+    passing `--out` is free to mix datasets again, and the gate says so.
+    """
+    import importlib, json as _json, tempfile, shutil
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"records: {msg}")
+
+    RF = importlib.import_module("report_final")
+
+    # 1. the default destination is derived from the read path, not fixed
+    _src = __import__("inspect").getsource(RF.main)
+    if '"--out", default=None' not in _src and "'--out', default=None" not in _src:
+        fail("report_final's --out still has a constant default: the record "
+             "then cannot follow the run it read, and four datasets share "
+             "one file again")
+    if "a.dir, ds, a.label" not in _src:
+        fail("report_final's default destination is not built from the "
+             "directory it read (`a.dir`/ds/`a.label`), so a record can "
+             "describe one --label while sitting beside another")
+
+    # 2. the writer MERGES -- exercise it, do not read it
+    #
+    # This is the half that a source check cannot do honestly: `json.load`
+    # before `json.dump` can be present and still be wrong (wrong key,
+    # wrong order, swallowed exception). So run the real function twice
+    # with disjoint keys and require both to survive.
+    _tmp = tempfile.mkdtemp(prefix="verify_records_")
+    try:
+        _f = os.path.join(_tmp, "deep", "select_cv.json")
+        _mw = RF._merge_write
+        _mw(_f, {"A": {"n": 1}})
+        _mw(_f, {"B": {"n": 2}})
+        with open(_f, encoding="utf-8") as _fh:
+            _got = _json.load(_fh)
+        if set(_got) != {"A", "B"}:
+            fail(f"the report writer does not merge: writing B left "
+                 f"{sorted(_got)} instead of ['A', 'B'] -- a per-dataset "
+                 f"run deletes the other datasets' rows")
+        _mw(_f, {"A": {"n": 3}})
+        with open(_f, encoding="utf-8") as _fh:
+            _got2 = _json.load(_fh)
+        if _got2.get("A", {}).get("n") != 3 or "B" not in _got2:
+            fail("the report writer does not update in place: re-measuring "
+                 "one dataset must replace that dataset's row and leave "
+                 "the others")
+    except AttributeError:
+        fail("report_final exposes no module-level `_merge_write` to "
+             "exercise: the merge gate can then only be a source-text "
+             "check, which passes on a broken merge")
+    finally:
+        shutil.rmtree(_tmp, ignore_errors=True)
+
+    # 3. records on disk must match the run beside them
+    #
+    # The point of moving the file was that it cannot drift. Check that it
+    # has not: each `select_*.json` names datasets, and it sits in a
+    # directory whose replicate count is knowable.
+    for _ds in sorted(LANG_OF):
+        _rundir = os.path.join("evolution_final", _ds, "final-5x")
+        if not os.path.isdir(_rundir):
+            continue
+        _reps = sorted(d for d in os.listdir(_rundir)
+                       if os.path.isdir(os.path.join(_rundir, d))
+                       and d[0].isdigit())
+        for _name in sorted(os.listdir(_rundir)):
+            if not _name.startswith("select_") or not _name.endswith(".json"):
+                continue
+            _path = os.path.join(_rundir, _name)
+            try:
+                with open(_path, encoding="utf-8") as _fh:
+                    _rec = _json.load(_fh)
+            except (OSError, ValueError) as _e:
+                fail(f"{_path} does not parse ({_e})")
+                continue
+            if set(_rec) - {_ds}:
+                fail(f"{_path} holds rows for {sorted(set(_rec) - {_ds})} "
+                     f"but sits under {_ds}: the record and the rounds it "
+                     f"describes have come apart")
+            _rows = (_rec.get(_ds) or {}).get("replicates") or []
+            if _rows and len(_rows) != len(_reps):
+                fail(f"{_path} reports {len(_rows)} replicates but "
+                     f"{len(_reps)} run directories sit beside it -- one of "
+                     f"the two is stale")
+    # 4c12. a live cache's stamp must describe the body sitting next to it
+    #
+    # The split is structural, not accidental: `.stamp` and `.meta.json` are
+    # TRACKED (provenance is the only record of what a number rests on) and
+    # the body `.json` is gitignored (it is regenerable and large). So any
+    # git operation moves one and not the other. On 2026-12-04 a merge that
+    # pulled in a revert did exactly this: the four live rewrite caches held
+    # haiku-5.5 bodies under gpt-oss-120b stamps, and a cv selection run
+    # recorded `rewrite_writer: openai/gpt-oss-120b` over haiku data before
+    # anything noticed. Nothing in the pipeline could have caught it --
+    # `measure.py` compares the stamp to what it EXPECTS, never to the body.
+    #
+    # The body is checked through `query_rewrite.content_fingerprint`, the
+    # writer's own function, so the gate cannot drift from it. The
+    # fingerprint discriminates: the two writers' LeCaRDv2 bodies differ at
+    # median 148 vs 80 chars and min 45 vs 11.
+    import query_rewrite as _QR
+
+    def _live_cache_faults(body: str, stamp_p: str, meta_p: str) -> list[str]:
+        out = []
+        for _p in (stamp_p, meta_p):
+            if not os.path.exists(_p):
+                out.append(f"{body} has no {os.path.basename(_p)}: the body "
+                           f"is gitignored, so without it there is no record "
+                           f"of what produced these numbers")
+        if out:
+            return out
+        _stamp = open(stamp_p, encoding="utf-8").read().strip()
+        try:
+            _meta = _json.load(open(meta_p, encoding="utf-8"))
+        except ValueError as _e:
+            return [f"{meta_p} does not parse ({_e})"]
+        if _stamp != str(_meta.get("stamp", "")).strip():
+            out.append(f"{body}: .stamp says {_stamp!r} and .meta.json says "
+                       f"{_meta.get('stamp')!r} -- the two provenance files "
+                       f"have come apart")
+        _said = _meta.get("content")
+        if _said:
+            try:
+                _got = _QR.content_fingerprint(
+                    _json.load(open(body, encoding="utf-8")))
+            except (OSError, ValueError) as _e:
+                return out + [f"{body} does not parse ({_e})"]
+            if _got != _said:
+                out.append(f"{body}: the body does not match the provenance "
+                           f"beside it -- meta records {_said} and the file "
+                           f"is {_got}. The stamp is tracked and the body is "
+                           f"not, so one moved without the other, and the "
+                           f"cache is now lying about its own contents")
+        _w = (_meta.get("produced_by") or {}).get("model")
+        if _w and _w not in _stamp:
+            out.append(f"{body}: .meta.json names writer {_w!r} but the "
+                       f"stamp does not contain it")
+        return out
+
+    for _ds in sorted(LANG_OF):
+        _body = os.path.join("cache", "rewrite", f"{_ds}.json")
+        if not os.path.exists(_body):
+            continue
+        for _m in _live_cache_faults(_body, _body[:-5] + ".stamp",
+                                     _body[:-5] + ".meta.json"):
+            fail(_m)
+
+    # 4c14. a replicate that admitted nothing counts as delta 0
+    #
+    # Keeping theta_0 IS that replicate's outcome, not a missing
+    # observation. Dropping those rows answers "how much does the loop gain
+    # WHEN IT FINDS SOMETHING" and calls it the loop's lift, and it shrinks
+    # the significance denominator so the ratio IMPROVES as more replicates
+    # fail. With one of three admitted at +0.0150 the two readings are
+    # +0.0050 and +0.0150 -- a factor of three, from a list comprehension.
+    #
+    # The cv selection rule makes this urgent rather than academic: it is a
+    # stricter filter than maxval, so it returns None more often, and the
+    # bias grows exactly as the rule gets more honest.
+    _mixed = [{"selected": "round_3",
+               "train": {"delta": 0.03, "sep": True, "over_floor": True},
+               "val": {"delta": 0.02, "sep": True, "over_floor": True},
+               "test": {"delta": 0.015, "sep": True, "over_floor": True}},
+              {"selected": None}, {"selected": None}]
+    _d = RF.replicate_distribution(_mixed)
+    if _d.get("replicates") != 3 or _d.get("admitted") != 1:
+        fail(f"replicate_distribution miscounts: {_d.get('admitted')} of "
+             f"{_d.get('replicates')} for a 1-of-3 input")
+    if abs(_d["test"]["mean"] - 0.005) > 1e-12:
+        fail(f"replicate_distribution drops the replicates that admitted "
+             f"nothing: test mean is {_d['test']['mean']:.4f} for one "
+             f"+0.0150 among three, and the honest value is +0.0050 -- "
+             f"the reported lift is conditioned on the loop succeeding")
+    if _d["test"]["n_significant"] != 1 or _d["replicates"] != 3:
+        fail("the significance count must be out of ALL replicates: a "
+             "denominator of only the admitted ones improves as more "
+             "replicates fail")
+    if _d["test"]["min"] != 0.0:
+        fail(f"the range must include the replicates that gained nothing "
+             f"(min is {_d['test']['min']}, expected 0.0)")
+
+    if _selftest:
+        return bad
+
+    # 4c12 self-test: point the check at a body the stamp does not describe.
+    # The pre-promotion backup is exactly the wrong body -- the one the
+    # merge put back under a haiku stamp -- so if a .bak is on disk, use it.
+    _bak = [os.path.join("cache", "rewrite", f)
+            for f in sorted(os.listdir(os.path.join("cache", "rewrite")))
+            if f.endswith(".bak") and ".json." in f] \
+        if os.path.isdir(os.path.join("cache", "rewrite")) else []
+    if _bak:
+        _b = _bak[0]
+        _ds0 = os.path.basename(_b).split(".json.")[0]
+        _probe12 = _live_cache_faults(
+            _b, os.path.join("cache", "rewrite", f"{_ds0}.stamp"),
+            os.path.join("cache", "rewrite", f"{_ds0}.meta.json"))
+        if not any("lying about its own contents" in x for x in _probe12):
+            fail("gate 4c12 does not fire: the pre-promotion body under the "
+                 "current stamp is the exact state the merge produced, and "
+                 "nothing failed")
+
+    # 4c11 self-test: does the merge half actually fire?
+    #
+    # The on-disk half (3) passes vacuously whenever no `select_*.json`
+    # exists yet, and the merge half passes on a correct writer -- both are
+    # the state in which a dead gate looks healthy. So substitute a writer
+    # that overwrites, the exact fault that cost LeCaRD's 40 minutes, and
+    # require the gate to name it. Read the returned list: `fail` is a
+    # nested function and patching it does nothing (the 4c4 self-test
+    # learned that about itself).
+    _save = RF._merge_write
+
+    def _clobber(path, rows):
+        d = os.path.dirname(path)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            _json.dump(rows, fh)
+    try:
+        RF._merge_write = _clobber
+        _probe = check_records(_selftest=True)
+    finally:
+        RF._merge_write = _save
+    if not any("does not merge" in x for x in _probe):
+        fail("gate 4c11 does not fire: a report writer that overwrites "
+             "instead of merging deletes the other datasets' rows, and "
+             "nothing failed")
+
+    # Say what was found, not what was hoped. The first version printed
+    # "writer merges (exercised)" unconditionally and printed it while the
+    # merge check was failing -- the gate's own output asserting the thing
+    # the gate had just refuted.
+    if bad:
+        print(f"    records          {len(bad)} fault(s), see below")
+    else:
+        print("    records          --out derived from the read path, writer "
+              "merges (exercised), on-disk records match their run dirs")
+    return bad
+
+
 def check_main_wiring() -> list[str]:
     """Run `main()` for one round against a dead endpoint. The gate had no
     check that the program starts.
@@ -970,7 +1425,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
-                                      "main"],
+                                      "main", "records", "bm25"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -981,6 +1436,10 @@ def main() -> int:
         bad += check_levers()
     if a.only in (None, "seams"):
         bad += check_seams(targets[0])
+    if a.only in (None, "bm25"):
+        bad += check_bm25()
+    if a.only in (None, "records"):
+        bad += check_records()
     if a.only in (None, "main"):
         bad += check_main_wiring()
     for ds in targets:

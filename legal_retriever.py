@@ -412,7 +412,12 @@ class LegalIndex(MultiViewIndex):
         # the slowest step (spaCy over the full COLIEE corpus takes ~14 min),
         # so the token lists are cached against a digest of the inputs.
         self.bm25_corpus = self._tokenised_corpus(use_cache)
-        self.bm25 = MBR.FastBM25Okapi(self.bm25_corpus, self.doc_ids)
+        self.bm25 = MBR.FastBM25Okapi(self.bm25_corpus, self.doc_ids,
+                                      **bm25_params(dataset))
+        # Passing the parameters is not enough on its own: the guarantee is
+        # that the object actually HOLDS them, because they are baked into
+        # the matrix and a mismatch is silent.
+        self.bm25_aligned = align_bm25(self.bm25, dataset)
 
 
     def _tokenised_corpus(self, use_cache: bool) -> list[list[str]]:
@@ -648,6 +653,25 @@ def write_cache_meta(cache_path: str, kind: str, **fields) -> str:
     which LLM wrote it).
     """
     import datetime as _dt
+    # A rerank cache MUST say which dataset's labels its model learned from.
+    # R8 is enforced by reading `trained_on.dataset`, so a writer that omits
+    # the field disarms the gate silently -- which is what happened on
+    # 2026-12-02: `hardneg_cache.py` did not write it, and the epoch-3
+    # checkpoint was recorded with NINE admitted cells (100@0.5 +3.10pp) on
+    # the fold it had trained on. The gate passed, because the gate only
+    # looks at the live cache and that one was flagged. A guard that depends
+    # on every writer remembering is not a guard.
+    #
+    # `None` is a legitimate answer and means "this model never saw our
+    # qrels" (a public checkpoint). What is not allowed is silence.
+    if kind == "rerank":
+        t = fields.get("trained_on")
+        if not isinstance(t, dict) or "dataset" not in t:
+            raise ValueError(
+                f"{cache_path}: a rerank cache must record "
+                f"trained_on.dataset (None for a model that never saw our "
+                f"qrels). R8 is read from that field; omitting it makes the "
+                f"contamination gate pass on a contaminated cache.")
     meta = {"kind": kind,
             "written": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             **fields}
@@ -1008,6 +1032,58 @@ def resolve_config(config: RetrievalConfig, category) -> RetrievalConfig:
 # names (+16/+17 pp vs random) and its place names (+37/+51 pp), so
 # removing them is not a generalisation the labels reward (JOURNAL 41).
 # `_SEM_MISS` below is what catches the darkness if anyone does flip it.
+# BM25 의 (k1, b, epsilon) -- 아무도 고른 적 없는 기본값이다.
+#
+# rank_bm25 의 기본값 1.5/0.75/0.25 를 그대로 쓰고 있고, 이 벤치마크에서
+# 한 번도 측정된 적이 없다. BM25 는 계산의 64% 이고 RRF 의 주 view 이며,
+# 판례는 길이 편차가 극단적이므로 길이 정규화 b 가 가장 유망한 미탐색
+# 차원이다. 그래도 상수로 둔다 -- 범위를 여는 것은 ① 의 일이고, 넷을
+# 일괄로 한 값으로 바꾸면 기본값을 다른 기본값으로 바꾸는 것에 그친다(R3).
+# 딕셔너리인 것이 그 설계다: b 는 토큰 길이로 정규화하고, 토큰화가
+# 데이터셋마다 다르므로(한국어만 명사 한정, 불용어 746 대 119/149) 한
+# 데이터셋의 b 가 다른 데이터셋에서 같은 뜻이 아니다.
+BM25_PARAMS: dict[str, tuple[float, float, float]] = {
+    "LeCaRD": (1.5, 0.75, 0.25),
+    "LeCaRDv2": (1.5, 0.75, 0.25),
+    "COLIEE": (1.5, 0.75, 0.25),
+    "LEGAR_stricter": (1.5, 0.75, 0.25),
+}
+
+
+def bm25_params(dataset: str) -> dict:
+    k1, b, eps = BM25_PARAMS.get(dataset, (1.5, 0.75, 0.25))
+    return {"k1": k1, "b": b, "epsilon": eps}
+
+
+def align_bm25(index, dataset: str) -> str:
+    """인덱스가 실제로 들고 있는 (k1,b,epsilon) 을 요청값과 맞춘다.
+
+    k1/b 는 `FastBM25Okapi._build` 에서 **행렬에 구워진다**. 그래서
+    파라미터를 어딘가에서 바꿔도 인덱스가 다른 값으로 구워져 있으면
+    점수는 옛 값으로 남고, 라운드 기록에는 "새 값을 시도했고 효과 0" 으로
+    남는다. `entity_swap_semantic_k` 의 구조적 무효와 같은 모양이고,
+    그때는 레버가 안 듣는다고 읽었다.
+
+    맞으면 아무 일도 안 하고, 다르면 rescale 하고(수식이 동일하므로
+    새로 빌드한 것과 비트 단위로 같다) 무엇을 했는지 돌려준다. rescale
+    할 수 없는 인덱스는 거부한다 -- 조용히 통과시키는 것이 바로 그 결함이다.
+    """
+    want = bm25_params(dataset)
+    got = index.params() if hasattr(index, "params") else {
+        "k1": getattr(index, "k1", None), "b": getattr(index, "b", None),
+        "epsilon": getattr(index, "epsilon", None)}
+    if got == want:
+        return "ok"
+    if not (hasattr(index, "rescale") and getattr(index, "can_rescale", bool)()):
+        raise RuntimeError(
+            f"BM25 인덱스가 {got} 로 구워져 있는데 {dataset} 는 {want} 를 "
+            f"요청한다. 이 인덱스는 rescale 할 수 없다(원시 tf/doc_lens "
+            f"없음). 그대로 쓰면 요청한 값이 적용된 것처럼 보이면서 점수는 "
+            f"구워진 값으로 남는다 -- 재색인이 필요하다")
+    index.rescale(**want)
+    return f"rescaled {got} -> {want}"
+
+
 SEMANTIC_USES_ROW_TEXT = True
 
 _SEM_MISS = {"miss": 0, "hit": 0, "sample": None}

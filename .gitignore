@@ -54,3 +54,11 @@ config.py
 .env.*
 *.key
 *_secret*
+
+# Evolution run artefacts: `raw_results.jsonl` is the per-query ranking dump
+# and runs 7.2 MB per round -- 20 runs x 7 rounds would be ~1 GB in git for
+# data that `summary.json` already summarises and that any round can
+# regenerate from its config. The small files stay tracked: config.yaml,
+# round_*.json, summary.json, best_config*.json, evolution_final.json.
+evolution_*/**/raw_results.jsonl
+evolution_*/**/cache/

@@ -245,15 +245,29 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                   "lang": lang,
                   "prompt_sha256_12": cache_stamp(lang).split("|")[2],
                   "max_chars_of_query": max_chars},
-            content={"entries": len(cache), "empty": len(vals) - len(full),
-                     "median_chars": (round(_st.median([len(v) for v in full]))
-                                      if full else 0),
-                     "min_chars": min((len(v) for v in full), default=0),
-                     "max_chars": max((len(v) for v in full), default=0)},
+            content=content_fingerprint(cache),
             how_used="legal_retriever.expand_query appends the value to the "
                      "BM25 query text; the semantic view is pinned to the "
                      "row text and never sees it")
     return cache
+
+
+def content_fingerprint(cache: dict) -> dict:
+    """The `content` block of a rewrite cache's .meta.json.
+
+    Factored out so verify.py's gate 4c12 recomputes it with the SAME
+    arithmetic the writer used. A copy of the formula drifts: `int()`
+    instead of `round()` on an even-length median differs by one, and the
+    gate then reports a mismatch that is its own.
+    """
+    import statistics as _s
+    vals = [str(v) for v in cache.values()]
+    full = [v for v in vals if v.strip()]
+    return {"entries": len(cache), "empty": len(vals) - len(full),
+            "median_chars": (round(_s.median([len(v) for v in full]))
+                             if full else 0),
+            "min_chars": min((len(v) for v in full), default=0),
+            "max_chars": max((len(v) for v in full), default=0)}
 
 
 def rrf(lists: list[list[str]], k: int = 60, top_n: int = 30) -> list[str]:
@@ -273,6 +287,11 @@ def main():
         "OPENAI_API_BASE", DEFAULT_BASE_URL))
     ap.add_argument("--model", default=os.environ.get(
         "EVOLVE_MODEL", DEFAULT_MODEL))
+    ap.add_argument("--out-tag", default="",
+                    help="write cache/rewrite/<ds>__<tag>.json instead of the "
+                         "live slot. A different WRITER is a different "
+                         "measurement, so the old cache has to survive for "
+                         "the two to be compared at all.")
     ap.add_argument("--no-eval", action="store_true",
                     help="write the cache and stop; skip the retrieval demo")
     ap.add_argument("--workers", type=int, default=1,
@@ -283,9 +302,26 @@ def main():
     # sits in /proc/<pid>/cmdline, which is world-readable: on a shared
     # machine every other user can read it out of `ps`. The environment of a
     # process is readable only by its owner and root.
+    def _key_from_config() -> str:
+        """`config.py`'s key, the way `listwise_rerank.py` reads it.
+
+        Going through the shell (`export VAR="$(python -c ...)"`) produced
+        401 "Missing Authentication header" twice: whatever the subshell
+        captured was not the credential. Importing the module here removes
+        the shell as a link in the chain, and keeps the key out of argv,
+        where `/proc/<pid>/cmdline` would expose it on a shared machine.
+        """
+        try:
+            sys.path.insert(0, "/home/yoosun/evolve")
+            import config as _C
+            return str(getattr(_C, "CORE_LLM_API_KEY", "") or "")
+        except Exception:                   # noqa: BLE001
+            return ""
+
     ap.add_argument("--api-key",
                     default=(os.environ.get("OPENAI_API_KEY")
                              or os.environ.get("OPENROUTER_API_KEY")
+                             or _key_from_config()
                              or "EMPTY"),
                     help="prefer the OPENROUTER_API_KEY / OPENAI_API_KEY "
                          "environment variable; passing it on the command "
@@ -330,7 +366,9 @@ def main():
     rw = rewrite_all(make_llm_call(a.base_url, a.model, api_key=a.api_key,
                                repair_json=False),
                      a.dataset, rows, lang,
-                     cache_path=f"{CACHE}/{a.dataset}.json", model=a.model,
+                     cache_path=(f"{CACHE}/{a.dataset}"
+                                 + (f"__{a.out_tag}" if a.out_tag else "")
+                                 + ".json"), model=a.model,
                      workers=a.workers)
     print(f"  rewrite {time.time()-t0:.0f}s", flush=True)
     shown = next((r for r in rows if rw.get(r["query_id"])), None)

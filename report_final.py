@@ -99,13 +99,72 @@ def provenance(ds: str, run_dirs: list[str]) -> dict:
     return out
 
 
+def replicate_distribution(rows: list[dict]) -> dict:
+    """Per-fold mean, sigma, range and significance count over replicates.
+
+    A replicate that admitted nothing has delta 0, not a missing
+    observation: keeping theta_0 IS that replicate's outcome. The first
+    version averaged over `[r for r in rows if r["selected"]]`, which
+    answers "how much does the loop gain WHEN IT FINDS SOMETHING" --
+    survivor bias -- and shrank the denominator of the significance count,
+    so the ratio improved as more replicates failed. The cv rule makes this
+    worse, not better: it is a stricter filter, so it returns None more
+    often.
+
+    Module scope so verify.py's gate 4c14 can exercise it rather than read
+    it. `admitted` is reported alongside the mean because the two answer
+    different questions and a paper needs both.
+    """
+    out = {"replicates": len(rows),
+           "admitted": sum(1 for r in rows if r.get("selected"))}
+    for s in ("train", "val", "test"):
+        v = [(r[s]["delta"] if r.get("selected") else 0.0) for r in rows]
+        if not v:
+            continue
+        out[s] = {
+            "mean": st.fmean(v),
+            "sigma": st.stdev(v) if len(v) > 1 else 0.0,
+            "min": min(v), "max": max(v),
+            "n_significant": sum(1 for r in rows if r.get("selected")
+                                 and r[s]["sep"] and r[s]["over_floor"]),
+        }
+    return out
+
+
+def _merge_write(path: str, rows: dict) -> None:
+    """Re-read, then update, then write. Writing `rows` whole replaced
+    the file: a run with `--datasets LeCaRDv2` deleted LeCaRD's entry,
+    which had taken 40 minutes to produce. Module scope so verify.py's
+    gate 4c11 can exercise it rather than read it."""
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    on_disk = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                on_disk = json.load(f)
+        except (OSError, ValueError):
+            on_disk = {}
+    on_disk.update(rows)
+    json.dump(on_disk, open(path, "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+    print(f"\n저장 {path}", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="evolution_final")
     ap.add_argument("--label", default="final-5x")
     ap.add_argument("--datasets", nargs="+",
                     default=["LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"])
-    ap.add_argument("--out", default="measurements/final_report.json")
+    ap.add_argument("--out", default=None,
+                    help="one combined file. Default: no combined "
+                         "file -- each dataset's row is written "
+                         "next to the run it describes, at "
+                         "<dir>/<ds>/<label>/select_<rule>.json, so "
+                         "the record cannot drift from the rounds "
+                         "it read.")
     ap.add_argument("--cv-folds", type=int, default=5)
     ap.add_argument("--cv-min-positive", type=int, default=4,
                     help="how many CV folds must improve on theta_0")
@@ -257,17 +316,34 @@ def main() -> None:
                               f"{'*' if cell[s]['sep'] and cell[s]['over_floor'] else ' '}"
                               for s in ("train", "val", "test")), flush=True)
 
-        got = [r for r in rows if r.get("selected")]
-        if got:
-            print("\n  반복 간 분포 (Δ)", flush=True)
+        # A replicate that admitted nothing has delta 0, not a missing
+        # observation: keeping theta_0 IS that replicate's outcome. The
+        # first version averaged over `[r for r in rows if r["selected"]]`,
+        # which answers "how much does the loop gain WHEN IT FINDS
+        # SOMETHING" -- survivor bias -- and shrank the denominator of the
+        # significance count so the ratio improved as more replicates
+        # failed. The cv rule makes this worse, not better: it is a
+        # stricter filter, so it returns None more often.
+        #
+        # Both numbers are reported, because they answer different
+        # questions and the paper needs the first: `평균` is over all
+        # replicates (the method's expected lift) and `채택` says how many
+        # of them found anything at all.
+        if rows:
+            dist = replicate_distribution(rows)
+            print(f"\n  반복 간 분포 (Δ) -- 채택 "
+                  f"{dist['admitted']}/{dist['replicates']}, "
+                  f"미채택은 Δ=0 으로 센다", flush=True)
             for s in ("train", "val", "test"):
-                v = [r[s]["delta"] for r in got]
-                sd = st.stdev(v) if len(v) > 1 else 0.0
-                print(f"    {s:5s} 평균 {st.fmean(v):+.4f}  σ {sd:.4f}  "
-                      f"범위 [{min(v):+.4f}, {max(v):+.4f}]  "
-                      f"유의 {sum(1 for r in got if r[s]['sep'] and r[s]['over_floor'])}/{len(got)}",
+                d = dist.get(s)
+                if not d:
+                    continue
+                print(f"    {s:5s} 평균 {d['mean']:+.4f}  σ {d['sigma']:.4f}  "
+                      f"범위 [{d['min']:+.4f}, {d['max']:+.4f}]  "
+                      f"유의 {d['n_significant']}/{dist['replicates']}",
                       flush=True)
         report[ds] = {"provenance": prov,
+                      "distribution": replicate_distribution(rows),
                       "theta0": {s: round(st.fmean(base[s]), 4) for s in folds},
                       "n": {s: len(folds[s][1]) for s in folds},
                       "floor_scaled": {s: round(floor[s], 5) for s in folds},
@@ -278,18 +354,19 @@ def main() -> None:
     # lesson -- "two of these processes each load the table at startup and
     # write the whole thing back, so whichever finishes last silently
     # deletes the other's rows" -- and this script repeated it.
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    on_disk = {}
-    if os.path.exists(a.out):
-        try:
-            with open(a.out, encoding="utf-8") as f:
-                on_disk = json.load(f)
-        except (OSError, ValueError):
-            on_disk = {}
-    on_disk.update(report)
-    json.dump(on_disk, open(a.out, "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    print(f"\n저장 {a.out}", flush=True)
+    if a.out:
+        _merge_write(a.out, report)
+    else:
+        # Default: the record lives with the run it describes. The five
+        # replicates and index.txt are already under <dir>/<ds>/<label>/,
+        # so a selection report put anywhere else can outlive or contradict
+        # the rounds it read -- and `measurements/final_report.json` mixed
+        # four datasets into one file, which is how a --datasets LeCaRDv2
+        # run came to delete LeCaRD's rows.
+        for ds, rows in report.items():
+            _merge_write(os.path.join(a.dir, ds, a.label,
+                                      f"select_{a.select_rule}.json"),
+                         {ds: rows})
     print("* = CI95 하한 > 0 이고 해당 fold 의 n 으로 보정한 floor 초과", flush=True)
 
 
