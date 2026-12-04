@@ -63,6 +63,14 @@ def main():
                          "separate stores: the dedup check compares against "
                          "whatever the store holds, so a shared file gives "
                          "the later arm a bigger collision set")
+    ap.add_argument("--admit-on", default="cv", choices=("cv", "dev"),
+                    help="cv (default): measure on ALL of train and require "
+                         "the CI to clear zero AND >= --cv-min-positive of "
+                         "--cv-folds train subfolds to improve. dev: the "
+                         "old 20%% holdout, which could not resolve a "
+                         "proposal of the size the LLM actually makes")
+    ap.add_argument("--cv-folds", type=int, default=5)
+    ap.add_argument("--cv-min-positive", type=int, default=4)
     ap.add_argument("--dry-run", action="store_true",
                     help="print the prompt and exit, no LLM call")
     a = ap.parse_args()
@@ -74,6 +82,24 @@ def main():
     labels = L.MBR.load_qrels(QRELS.format(ds=a.dataset))
     train = [q for q in qs if q["query_id"] in labels and in_split(q, "train")]
     fit, dev = RL.split_train(train)
+    # Which fold admission measures on.
+    #
+    # The 20% holdout could not resolve what the LLM proposes. Measured:
+    # dev is 28 / 106 / 236 / 854 queries on the four datasets, with floors
+    # 0.0174 / 0.0054 / 0.0063 / 0.0025, and the ONLY dataset that admitted
+    # anything is the one with 854 (two 3-field recipes, +0.0086 and
+    # +0.0112). COLIEE's best proposal was +0.0134 -- larger than either
+    # admitted LEGAR recipe -- and was refused because its CI at n=236 with
+    # Bonferroni ran [-0.0204, +0.0362]. The bar was the fold, not the
+    # proposal.
+    #
+    # This is the same move as the round-selection rule: selection goes
+    # INSIDE train, cross-validated, instead of onto a holdout too small to
+    # rank anything. The trade is honest and worth stating: admitting on all
+    # of train overlaps the fold the loop later optimises, so a card's
+    # admission number is partly fitted. The CV requirement is what stops it
+    # admitting a fold-specific artefact, and test is never touched here.
+    admit_rows = train if a.admit_on == "cv" else dev
 
     base_cfg = weak_config()
     if a.from_config:
@@ -94,8 +120,10 @@ def main():
         return
 
     index = L.build_index(a.dataset, cases, qs)
-    theta0 = score(index, dev, labels, base_cfg)
-    print(f"theta_0 {PRIMARY} on train-dev = {theta0:.4f}")
+    theta0 = score(index, admit_rows, labels, base_cfg)
+    print(f"theta_0 {PRIMARY} on the admission fold "
+          f"({'train 전체' if a.admit_on == 'cv' else 'train-dev'}, "
+          f"n={len(admit_rows)}) = {theta0:.4f}")
     print("each candidate is measured from a config that SATISFIES its own "
           "trigger, not from theta_0")
     print(f"temperature={a.temperature}"
@@ -107,10 +135,19 @@ def main():
     print(f"  the bar is {a.dataset}'s MEASURED noise floor ({floor_src}), "
           f"not the engine's 0.003 -- that constant is under this floor on "
           f"three of four datasets")
-    print(f"  caveat: the floor is measured on full train (n={len(train)}) "
-          f"while these deltas are on train-dev (n={len(dev)}), which is "
-          f"noisier -- so it is a LOWER bound on the right bar. The CI gate "
-          f"is bootstrapped on the dev deltas and is what binds.\n")
+    if a.admit_on == "cv":
+        print(f"  the floor and the deltas are now on the SAME fold "
+              f"(train, n={len(train)}), so the bar is the bar -- under the "
+              f"old 20% holdout it was a lower bound on a noisier fold")
+        print(f"  plus CV: >= {a.cv_min_positive}/{a.cv_folds} train "
+              f"subfolds must improve, so one interval cannot be carried by "
+              f"a subset of queries\n")
+    else:
+        print(f"  caveat: the floor is measured on full train "
+              f"(n={len(train)}) while these deltas are on train-dev "
+              f"(n={len(dev)}), which is noisier -- so it is a LOWER bound "
+              f"on the right bar. The CI gate is bootstrapped on the dev "
+              f"deltas and is what binds.\n")
     _base_cache: dict = {}
     # Every candidate is tested against the same dev fold, so the confidence
     # level tightens as the count grows (measurement.admit).
@@ -198,12 +235,13 @@ def main():
         base_cfg_t = replace(base_cfg, **{k: v for k, v in tb.items()
                                           if k in RL.ALLOWED_FIELDS})
         if key not in _base_cache:
-            _base_cache[key] = per_query(index, dev, labels, base_cfg_t)
+            _base_cache[key] = per_query(index, admit_rows, labels,
+                                         base_cfg_t)
         base_v = _base_cache[key]
         base = st.mean(base_v)
 
         cfg = replace(base_cfg_t, **cand["proposal"])
-        after_v = per_query(index, dev, labels, cfg)
+        after_v = per_query(index, admit_rows, labels, cfg)
         after = st.mean(after_v)
         deltas = [b - a_ for a_, b in zip(base_v, after_v)]
         delta = after - base
@@ -213,12 +251,23 @@ def main():
         # a field set (METHODOLOGY 3).
         ok, why = RL.admit_rule(deltas, after, theta0, n_tested=n_tested,
                            threshold=floor)
+        # CV consistency on top of the CI, for the same reason the round
+        # rule has it: one interval over the whole fold can be carried by a
+        # subset of queries, and a card that helps 1 of 5 subfolds is not a
+        # card. Only in `cv` mode -- on a 106-query holdout the subfolds
+        # would be 21 queries each.
+        if ok and a.admit_on == "cv":
+            ok2, why2 = RL.cv_consistent(deltas, a.cv_folds,
+                                         a.cv_min_positive)
+            if not ok2:
+                ok, why = False, why2
         full = RL.crowding(store)
         if ok and full:
             ok, why = False, full
         pred = RL.score_prediction(cand.get("predicted") or {}, delta)
         RL.record(store, cand,
-                  RL.measured_block(delta, base, after, len(dev), a.dataset,
+                  RL.measured_block(delta, base, after,
+                                    len(admit_rows), a.dataset,
                                     trigger_state=state,
                                     ci=RL.bootstrap_ci(
                                         deltas, alpha=RL.ALPHA / n_tested),

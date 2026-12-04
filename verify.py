@@ -1500,6 +1500,44 @@ def check_records(_selftest: bool = False) -> list[str]:
         fail(f"the range must include the replicates that gained nothing "
              f"(min is {_d['test']['min']}, expected 0.0)")
 
+    # 4c17. recipe admission must measure on a fold that can resolve it,
+    # and subfold agreement is part of the bar.
+    #
+    # The 20% holdout could not. Measured: dev is 28 / 106 / 236 / 854
+    # queries across the four datasets with floors 0.0174 / 0.0054 / 0.0063
+    # / 0.0025, and the only dataset that ever admitted a recipe is the one
+    # with 854 -- two 3-field recipes at +0.0086 and +0.0112, both pairing
+    # "turn the semantic view on" with a fusion change, which is the same
+    # dependency as the one hand-written card. COLIEE's best proposal was
+    # +0.0134, LARGER than either, and was refused because its CI at n=236
+    # under Bonferroni ran [-0.0204, +0.0362]. So "the LLM cannot propose a
+    # recipe" was a statement about the fold.
+    #
+    # Moving admission onto all of train buys resolution and costs overlap
+    # with the fold the loop optimises. The CV requirement is what keeps a
+    # fold-specific artefact out, so the gate exercises it: a delta vector
+    # that is positive overall but positive in ONE subfold must be refused.
+    ok_even, _ = RL.cv_consistent([0.01] * 100)
+    if not ok_even:
+        fail("cv_consistent refuses a uniformly positive delta vector")
+    ok_spike, why_spike = RL.cv_consistent([0.5] + [-0.001] * 99)
+    if ok_spike:
+        fail("cv_consistent admits a gain carried by one subfold: a paired "
+             "CI over the whole fold can clear zero while the effect lives "
+             "in a handful of queries, which is why the round rule has the "
+             "same requirement")
+    elif "subfold" not in why_spike:
+        fail(f"cv_consistent refused without saying why: {why_spike!r}")
+
+    LR = importlib.import_module("learn_recipes")
+    _src = __import__("inspect").getsource(LR.main)
+    if '"--admit-on", default="cv"' not in _src:
+        fail("learn_recipes no longer defaults to cv admission: the 20% "
+             "holdout is the fold that refused a +0.0134 proposal")
+    if "admit_rows = train if" not in _src:
+        fail("learn_recipes does not measure admission on all of train in "
+             "cv mode")
+
     if _selftest:
         return bad
 

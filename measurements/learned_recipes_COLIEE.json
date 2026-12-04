@@ -1,0 +1,435 @@
+{
+  "admitted": [],
+  "rejected": [
+    {
+      "name": "semantic_weighted_sum_balanced",
+      "description": "Enables the semantic view, switches fusion to weighted_sum, and re‑balances view weights so the semantic signal can influence ranking.",
+      "symptom": "low recall for semantically similar cases when only BM25 is used",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 2.0,
+        "weight_keyword": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": -0.0032,
+        "base": 0.2453,
+        "after": 0.2421,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.027,
+          0.0201
+        ],
+        "k_tested": 1
+      },
+      "note": "CI includes 0; delta=-0.0032 CI95.0%=[-0.0270, +0.0201] (k=1)",
+      "recorded": "2026-12-04 05:03"
+    },
+    {
+      "name": "semantic_weighted_sum_balanced_v2",
+      "description": "Enable the semantic view, switch to weighted‑sum fusion, and rebalance view weights to let semantic scores dominate without completely suppressing BM25.",
+      "symptom": "semantic view ignored under keyword‑only fusion",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 1.5,
+        "weight_keyword": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "keyword",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": true,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0045,
+        "base": 0.2453,
+        "after": 0.2498,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0226,
+          0.0315
+        ],
+        "k_tested": 2
+      },
+      "note": "CI includes 0; delta=+0.0045 CI97.5%=[-0.0226, +0.0315] (k=2)",
+      "recorded": "2026-12-04 05:04"
+    },
+    {
+      "name": "mmr_shallow_keyword",
+      "description": "reduces BM25 depth and enables modest MMR diversification so that the top‑k list becomes more varied; the two changes are needed together for MMR to have effect",
+      "symptom": "lexical results are overly homogeneous, hurting relevance on queries lacking party/place cues",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "keyword_top_k",
+          "op": "==",
+          "value": 100
+        }
+      ],
+      "proposal": {
+        "keyword_top_k": 30,
+        "mmr_diversity_weight": 0.3
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.2453,
+        "after": 0.2453,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 3
+      },
+      "note": "CI includes 0; delta=+0.0000 CI98.3%=[+0.0000, +0.0000] (k=3)",
+      "recorded": "2026-12-04 05:04"
+    },
+    {
+      "name": "weighted_sum_semantic_boost",
+      "description": "activate the semantic view and bias the weighted‑sum fusion toward semantics; single‑field changes would be ineffective",
+      "symptom": "semantic view disabled and equal fusion under‑utilizes semantic relevance",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 1.5,
+        "weight_keyword": 0.8
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": true,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": 0.0095,
+        "base": 0.2453,
+        "after": 0.2548,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0204,
+          0.0362
+        ],
+        "k_tested": 4
+      },
+      "note": "CI includes 0; delta=+0.0095 CI98.8%=[-0.0204, +0.0362] (k=4)",
+      "recorded": "2026-12-04 05:04"
+    },
+    {
+      "name": "weighted_sum_balanced_low_semantic",
+      "description": "Enables the semantic view and fuses it with BM25 via weighted_sum, giving a slightly higher weight to keyword to avoid over‑emphasising noisy semantic scores.",
+      "symptom": "semantic view absent leads to poor recall on paraphrased case queries",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "weight_semantic",
+          "op": "==",
+          "value": 1.0
+        },
+        {
+          "field": "weight_keyword",
+          "op": "==",
+          "value": 1.0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 0.8,
+        "weight_keyword": 1.2
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": true,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0047,
+        "base": 0.2453,
+        "after": 0.25,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.021,
+          0.027
+        ],
+        "k_tested": 5
+      },
+      "note": "CI includes 0; delta=+0.0047 CI99.0%=[-0.0210, +0.0270] (k=5)",
+      "recorded": "2026-12-04 05:04"
+    },
+    {
+      "name": "entity_swap_deep_keyword",
+      "description": "When entity swap is on, the keyword pass only looks at the top 100 swapped entities; raising entity_swap_keyword_k lets deeper swapped terms be scored, improving recall of relevant cases.",
+      "symptom": "entity‑swap enabled but keyword depth too shallow, missing relevant cases",
+      "trigger": [
+        {
+          "field": "enable_entity_swap",
+          "op": "==",
+          "value": true
+        }
+      ],
+      "proposal": {
+        "entity_swap_keyword_k": 500
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.2453,
+        "after": 0.2453,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {
+          "enable_entity_swap": true
+        },
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 6
+      },
+      "note": "CI includes 0; delta=+0.0000 CI99.2%=[+0.0000, +0.0000] (k=6)",
+      "recorded": "2026-12-04 05:05"
+    },
+    {
+      "name": "add_semantic_weighted_sum_modest",
+      "description": "Enable the semantic embedding view and combine it with BM25 via weighted_sum, giving the semantic scores a modest boost while slightly down‑weighting pure keyword scores.",
+      "symptom": "semantic view missing, low recall on conceptually similar cases",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 1.2,
+        "weight_keyword": 0.9,
+        "weight_structured": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": true,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": 0.0134,
+        "base": 0.2453,
+        "after": 0.2587,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0198,
+          0.0416
+        ],
+        "k_tested": 7
+      },
+      "note": "CI includes 0; delta=+0.0134 CI99.3%=[-0.0198, +0.0416] (k=7)",
+      "recorded": "2026-12-04 05:05"
+    },
+    {
+      "name": "mmr_keyword_expand",
+      "description": "Increase keyword candidate pool and enable mild MMR diversification; both changes are required for the diversification to have effect.",
+      "symptom": "low precision due to duplicate hits in keyword view",
+      "trigger": [
+        {
+          "field": "mmr_diversity_weight",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "keyword_top_k",
+          "op": "==",
+          "value": 100
+        }
+      ],
+      "proposal": {
+        "mmr_diversity_weight": 0.3,
+        "keyword_top_k": 150
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": -0.0122,
+        "base": 0.2453,
+        "after": 0.2332,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.024,
+          -0.0001
+        ],
+        "k_tested": 8
+      },
+      "note": "CI includes 0; delta=-0.0122 CI99.4%=[-0.0240, -0.0001] (k=8)",
+      "recorded": "2026-12-04 05:06"
+    }
+  ]
+}

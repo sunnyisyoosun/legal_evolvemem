@@ -324,6 +324,37 @@ def measure_pair(index, rows, labels, base_cfg, change: dict,
             "deltas": d, "base_scores": bv}
 
 
+import statistics as st
+
+
+def cv_consistent(deltas: list[float], folds: int = 5,
+                  min_positive: int = 4,
+                  seed: int = 0) -> tuple[bool, str]:
+    """Do enough train subfolds improve, or is one interval carried by a few?
+
+    A paired CI over a whole fold can clear zero while the gain lives in a
+    handful of queries. The round-selection rule already requires subfold
+    agreement for that reason; recipe admission needs the same, now that it
+    measures on all of train instead of a 20% holdout.
+
+    Module scope so verify.py's gate exercises it rather than reading it:
+    a vector that is positive overall and positive in only one subfold must
+    be REFUSED, and that is not visible from the source.
+    """
+    import random as _rnd
+    if not deltas:
+        return False, "no deltas"
+    ix = list(range(len(deltas)))
+    _rnd.Random(seed).shuffle(ix)
+    parts = [ix[j::folds] for j in range(folds)]
+    pos = sum(1 for pt in parts
+              if pt and st.fmean([deltas[j] for j in pt]) > 0)
+    if pos < min_positive:
+        return False, (f"{pos}/{folds} train subfolds improve, "
+                       f"need {min_positive}")
+    return True, f"{pos}/{folds} train subfolds improve"
+
+
 def admit_rule(deltas: list[float], after: float, theta0: float,
                n_tested: int = 1, *, threshold: float) -> tuple[bool, str]:
     """Three gates on an EFFECT. Any one of them failing is a rejection.
@@ -1144,7 +1175,9 @@ symptom is observed. It exists because the evolution loop may change only
 however many fields it carries -- so a recipe is worth proposing when several
 fields must move TOGETHER to help, and worthless when one field would do.
 
-Retrieval works by scoring a query against four views and fusing them. Every
+Retrieval works by scoring a query against four views and fusing them.
+WHICH views run is decided by `fusion_mode`: a single-view mode runs that
+view ALONE and the other three contribute nothing at all. Every
 view's candidate depth is 100: that is measured, and 30 loses most of the
 semantic view's gain. If you switch a view on, set its depth too.
   BM25 lexical (query as written)
@@ -1155,6 +1188,8 @@ semantic view's gain. If you switch a view on, set its depth too.
 
 Current configuration being evolved:
 {config}
+
+{inert_note}
 
 Recipes already in the library (do not duplicate these):
 {existing}
@@ -1297,6 +1332,63 @@ def crowded_fields(store: dict, k: int = 2, min_uses: int = 3) -> list[str]:
     return [f for f, n in c.most_common(k) if n >= min_uses]
 
 
+def structural_noop(config: dict) -> tuple[list[str], str]:
+    """Fields that cannot change ANY score from this base, and why.
+
+    Measured, not reasoned: from theta_0 (`fusion_mode='keyword_only'`) a
+    2x2 over eight fields gave exactly +0.0000 for all eight singles and for
+    25 of 28 pairs. Only combinations that also move `fusion_mode` do
+    anything, because under `keyword_only` the other three views DO NOT RUN
+    -- so setting their depth or weight is a no-op whatever value is used.
+
+    The proposal prompt did not say this. It said "Retrieval works by
+    scoring a query against four views and fusing them", printed a config
+    whose mode is `keyword_only`, and asked for a recipe. The first live
+    proposals were `increase_keyword_depth` (+0.0000 exactly) and a rerank
+    bundle on a dropped lever. A model that proposes an inert field after
+    reading that prompt has read it correctly.
+
+    `keyword_top_k` is inert for a different reason and it is included: a
+    longer BM25 list has the same top 30, so depth alone cannot move
+    NDCG@30 -- depth matters only once fusion reorders.
+    """
+    mode = str(config.get("fusion_mode") or "")
+    dead: dict[str, str] = {}
+    if mode == "keyword_only":
+        for f in ("semantic_top_k", "weight_semantic", "structured_top_k",
+                  "weight_structured", "enable_entity_swap",
+                  "entity_swap_keyword_k"):
+            dead[f] = "its view does not run under fusion_mode='keyword_only'"
+        dead["keyword_top_k"] = ("a longer BM25 list has the same top 30; "
+                                 "depth moves nothing until fusion reorders")
+    elif mode == "semantic_only":
+        for f in ("keyword_top_k", "weight_keyword", "structured_top_k",
+                  "weight_structured", "enable_entity_swap",
+                  "entity_swap_keyword_k"):
+            dead[f] = "its view does not run under fusion_mode='semantic_only'"
+    elif mode == "structured_only":
+        for f in ("keyword_top_k", "weight_keyword", "semantic_top_k",
+                  "weight_semantic", "enable_entity_swap",
+                  "entity_swap_keyword_k"):
+            dead[f] = ("its view does not run under "
+                       "fusion_mode='structured_only'")
+    if not config.get("enable_entity_swap"):
+        dead.setdefault("entity_swap_keyword_k",
+                        "the party-strip view is off")
+    fields = sorted(f for f in dead if f in ALLOWED_FIELDS)
+    if not fields:
+        return [], ""
+    lines = [f"  {f}: {dead[f]}" for f in fields]
+    note = (
+        "STRUCTURALLY INERT FROM THIS BASE -- measured +0.0000 exactly, not "
+        "a small effect:\n" + "\n".join(lines) + "\n"
+        "A proposal that sets only fields from this list changes nothing, "
+        "whatever values it uses. To reach any of them the proposal must "
+        "ALSO move `fusion_mode` off a single-view mode in the same recipe "
+        "-- which is exactly the kind of dependency a recipe is for.")
+    return fields, note
+
+
 def build_prompt(config: dict, store: dict, cap: int = MAX_FIELDS,
                  cot: bool = True, banned: list[str] | None = None,
                  step_cap: int = STEP_CAP) -> str:
@@ -1350,6 +1442,8 @@ def build_prompt(config: dict, store: dict, cap: int = MAX_FIELDS,
             + [f"  {k}: {lo} .. {hi}" for k, (lo, hi) in sorted(RANGES.items())]),
         config=json.dumps({k: v for k, v in config.items()
                            if k in ALLOWED_FIELDS}, ensure_ascii=False, indent=1),
+        inert_note=structural_noop(config)[1] or "(no field is inert from "
+                   "this base: every field below can change the score)",
         existing=brief(pool + store.get("admitted", [])),
         rejected=brief(store.get("rejected", [])),
         knowledge=KNOWLEDGE,
