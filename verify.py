@@ -68,7 +68,13 @@ def assemble(dataset: str) -> tuple[str, list, float, list]:
     # Enough view state for extra_context to render; the numbers are dummies,
     # only the presence of the blocks is under test.
     LE._VIEW_STATS.update({"_n": {"hits": 50}, "_enabled": {"keyword"},
-                           "keyword": {"hits": 20, "gold": 5, "sole_gold": 3}})
+                           "keyword": {"hits": 20, "gold": 5, "sole_gold": 3},
+                           # `_recall` too, or the assembled prompt the gates
+                           # read is missing a block the real round has: the
+                           # stub stands in for `_note_views`, and a stub
+                           # that drifts from it makes the gate test a
+                           # prompt nobody is served.
+                           "_recall": {"gold": 1396, "pool": 820, "top": 540}})
     LE._LAST_CFG = replace(weak_config(), fusion_mode="rrf",
                            semantic_top_k=100)
     prompt = DIAG._filtered_prompt().format(
@@ -1011,6 +1017,124 @@ def check_seams(dataset: str) -> list[str]:
     return bad
 
 
+def check_rubric(dataset: str) -> list[str]:
+    """4c15. the Decision Rubric must not point at what is not there.
+
+    Two faults, both found by reading the prompt the model is actually
+    served rather than the code that builds it.
+
+    1. Criterion 2 said "adjust weights, or rerank" in all three languages,
+       hardcoded, while `enable_rerank`/`rerank_top_k`/`rerank_alpha` were
+       DROPPED from the action space for this dataset (cache coverage 80%,
+       under 95%). The model spends reasoning on a lever it cannot write,
+       and reranking is out of the paper.
+    2. Criterion 1 said "raise a view's depth" with no mention that under
+       `rrf` the weight is 1/(60+rank), so depth past ~100 buys candidates
+       RRF cannot lift -- which we had MEASURED (`keyword_top_k` above 100
+       inert). Criterion 2 asserted "low score -> ordering problem", and on
+       this benchmark the top 30 holds a minority of the gold, so that
+       inference is backwards.
+
+    The gate reads the assembled prompt, not the template: the dropped set
+    is per dataset and only assembly knows it.
+    """
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"rubric: {msg}")
+
+    prompt, _cards, _thr, _dropped = assemble(dataset)
+    heads = {"en": "## Decision Rubric", "zh": "## 判断准则",
+             "ko": "## 판단 기준"}
+    head = next((h for h in heads.values() if h in prompt), None)
+    if head is None:
+        fail("the assembled prompt has no Decision Rubric section")
+        return bad
+    start = prompt.index(head)
+    rest = prompt[start + len(head):]
+    nxt = rest.find("\n## ")
+    rubric = rest[:nxt] if nxt > 0 else rest
+
+    # 1. nothing the action space dropped may be recommended here
+    space = RL.action_space(dataset) if hasattr(RL, "action_space") else None
+    gone = []
+    for f in ("enable_rerank", "rerank_top_k", "rerank_alpha",
+              "enable_query_rewrite"):
+        in_space = (f in space) if space is not None else (f in prompt)
+        if not in_space and f in rubric:
+            gone.append(f)
+    if gone:
+        fail(f"the rubric names {gone}, which this dataset's action space "
+             f"does not contain -- the model cannot write them")
+    for verb in ("or rerank", "做重排", "재순위를 걸어라"):
+        if verb in rubric:
+            fail(f"the rubric still recommends reranking ({verb!r}) as a "
+                 f"bare instruction; it must depend on the action space")
+
+    # 2. the depth arithmetic must be stated where depth is recommended
+    if not any(k in rubric for k in ("1/(60+rank)",)):
+        fail("criterion 1 recommends raising depth without the RRF "
+             "arithmetic: 1/(60+rank) means depth past ~100 buys candidates "
+             "that cannot be lifted, and we measured keyword_top_k above "
+             "100 inert")
+
+    # 3. criterion 2 must not assert that a low score IS an ordering problem
+    for claim in ("low -> ordering problem", "偏低 → 排序问题",
+                  "점수가 낮다 → 순서 문제"):
+        if claim in rubric:
+            fail(f"criterion 2 still asserts {claim!r}: on this benchmark "
+                 f"the top ranks hold a minority of the gold, so the "
+                 f"inference is backwards -- it must send the model to the "
+                 f"recall numbers instead")
+
+    # 4. and those recall numbers must actually be in the prompt
+    recall_marks = ("Recall vs order", "本轮的召回与排序",
+                    "재현율 대 순서")
+    if not any(m in prompt for m in recall_marks):
+        fail("the rubric defers to a recall line that the prompt does not "
+             "contain (`view.recall`); the model is told to read a number "
+             "it is never shown")
+
+    # 5. the recall line must come from the REAL path, not only the stub.
+    #
+    # `assemble` fakes `_VIEW_STATS` so the blocks render, so checks 1-4
+    # above pass even if `_note_views` never fills `_recall` -- and then the
+    # gate tests a prompt nobody is served. Exercise the real accumulator
+    # with synthetic hits and read what `view_report` prints.
+    class _H:
+        def __init__(self, d, src="keyword"):
+            self.doc_id, self.source = d, src
+    _save_stats = dict(LE._VIEW_STATS)
+    try:
+        LE._VIEW_STATS.clear()
+        LE._VIEW_STATS["_enabled"] = {"keyword"}
+        # 4 gold exist, 3 are in the pool, 2 of those inside the top-N
+        _qrels = {"g1": 1, "g2": 1, "g3": 1, "g4": 1, "x1": 0}
+        _hits = ([_H("g1"), _H("g2")]
+                 + [_H(f"n{i}") for i in range(LE.TOP_N)]
+                 + [_H("g3")])
+        LE._note_views(_hits, _qrels)
+        _rep = LE.view_report()
+        _rc = LE._VIEW_STATS.get("_recall") or {}
+        if _rc.get("gold") != 4 or _rc.get("pool") != 3 or _rc.get("top") != 2:
+            fail(f"_note_views miscounts recall: {_rc}, expected "
+                 f"gold 4 / pool 3 / top 2")
+        if not any(m in _rep for m in recall_marks):
+            fail("view_report does not print the recall line even though "
+                 "_note_views filled it -- the block is unreachable in a "
+                 "real round and only the gate's stub shows it")
+    finally:
+        LE._VIEW_STATS.clear()
+        LE._VIEW_STATS.update(_save_stats)
+
+    if bad:
+        print(f"    rubric           {len(bad)} fault(s), see below")
+    else:
+        print("    rubric           recommends nothing the action space "
+              "dropped; depth arithmetic and recall line present")
+    return bad
+
+
 def check_bm25() -> list[str]:
     """4c13. BM25 의 (k1,b,epsilon) 이 인덱스에 실제로 적용돼야 한다.
 
@@ -1425,7 +1549,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
-                                      "main", "records", "bm25"],
+                                      "main", "records", "bm25",
+                                      "rubric"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -1436,6 +1561,8 @@ def main() -> int:
         bad += check_levers()
     if a.only in (None, "seams"):
         bad += check_seams(targets[0])
+    if a.only in (None, "rubric"):
+        bad += check_rubric(targets[0])
     if a.only in (None, "bm25"):
         bad += check_bm25()
     if a.only in (None, "records"):

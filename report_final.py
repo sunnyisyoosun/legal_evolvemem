@@ -364,9 +364,16 @@ def main() -> None:
         # four datasets into one file, which is how a --datasets LeCaRDv2
         # run came to delete LeCaRD's rows.
         for ds, rows in report.items():
+            # `report` also carries run-level notes under `_`-prefixed keys
+            # (`_select_rule`, `_rescore_path`, `_rescore_note`). The first
+            # version treated them as datasets and created
+            # `evolution_final/_select_rule/final-5x/select_cv.json`.
+            if ds.startswith("_"):
+                continue
             _merge_write(os.path.join(a.dir, ds, a.label,
                                       f"select_{a.select_rule}.json"),
-                         {ds: rows})
+                         {ds: rows, **{k: v for k, v in report.items()
+                                       if k.startswith("_")}})
     print("* = CI95 하한 > 0 이고 해당 fold 의 n 으로 보정한 floor 초과", flush=True)
 
 
