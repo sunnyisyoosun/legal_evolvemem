@@ -367,6 +367,66 @@
       },
       "note": "CI includes 0; delta=-0.0012 CI99.3%=[-0.0050, +0.0012] (k=7)",
       "recorded": "2026-12-04 05:28"
+    },
+    {
+      "name": "weighted_sum_semantic_structured",
+      "description": "Enable semantic and structured views and use weighted_sum fusion with higher weights for semantic and structured to capture semantic similarity and metadata relevance.",
+      "symptom": "keyword-only fusion ignores semantic and structured signals",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "structured_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "structured_top_k": 100,
+        "weight_semantic": 2.0,
+        "weight_structured": 1.0
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": true,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": 0.01,
+        "base": 0.2453,
+        "after": 0.2553,
+        "n": 236,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0288,
+          0.0485
+        ],
+        "k_tested": 8
+      },
+      "note": "CI includes 0; delta=+0.0100 CI99.4%=[-0.0288, +0.0485] (k=8)",
+      "recorded": "2026-12-04 05:28"
     }
   ]
 }

@@ -1273,6 +1273,58 @@ def check_bm25() -> list[str]:
                  f"다르다 (최대차 "
                  f"{float(abs(_sc(ix2) - _sc(ix)).max()):.3e})")
 
+    # 4c18. the column-sliced `get_scores` must equal the dense form, and
+    # `rescale` must invalidate its CSC cache.
+    #
+    # `get_scores` used to build a dense vector of len(vocab) and multiply,
+    # so a query touching 96 columns traversed all 13,595,419 nonzeros.
+    # Slicing the query's columns instead measured 34.25 -> 10.00 ms per
+    # query (3.4x) with a max score difference of 2.7e-12, and on 120
+    # LeCaRDv2 train queries NDCG@30 was identical for 120/120. End to end
+    # the pass is 1.12x, not 3.4x, because BM25 is 31% of it -- the honest
+    # number is the small one.
+    #
+    # Two things can break and neither shows in the source: duplicate query
+    # tokens (the dense form accumulated `q_vec[idx] += idf`, the sliced
+    # form must pick the column twice) and the cached CSC going stale after
+    # `rescale` re-bakes the matrix, which would silently keep the old
+    # (k1, b) -- the exact fault 4c13 exists to prevent.
+    _r2 = _rnd.Random(1)
+    _v2 = [f"w{i}" for i in range(120)]
+    _c2 = [[_r2.choice(_v2) for _ in range(_r2.randint(3, 60))]
+           for _ in range(80)]
+    _i2 = [f"x{i}" for i in range(80)]
+    bx = MBR.FastBM25Okapi(_c2, _i2)
+
+    def _dense(ixo, query):
+        q = _np.zeros(len(ixo.vocab))
+        for t in query:
+            j = ixo.vocab.get(t)
+            if j is not None:
+                q[j] += ixo.idf[j]
+        return ixo.bm25_tf.dot(q)
+
+    _probes = [[_r2.choice(_v2) for _ in range(5)] for _ in range(6)]
+    _probes += [["w3", "w3", "w3"], ["nope"], [], ["w7", "nope", "w7"]]
+    _worst = 0.0
+    for q in _probes:
+        _worst = max(_worst, float(_np.abs(
+            bx.get_scores(q) - _dense(bx, q)).max()) if len(q) or True else 0.0)
+    if _worst > 1e-9:
+        fail(f"get_scores disagrees with the dense form by {_worst:.3e} "
+             f"(duplicate or unknown query tokens are the usual cause)")
+
+    # the CSC cache must not survive a rescale
+    bx.get_scores(_probes[0])                     # force the cache
+    bx.rescale(k1=0.9, b=0.4)
+    fresh = MBR.FastBM25Okapi(_c2, _i2, k1=0.9, b=0.4)
+    _worst2 = max(float(_np.abs(bx.get_scores(q) - fresh.get_scores(q)).max())
+                  for q in _probes if q)
+    if _worst2 > 1e-9:
+        fail(f"after rescale, get_scores differs from a fresh build by "
+             f"{_worst2:.3e}: the CSC cache held the old (k1, b), so the "
+             f"parameters moved and the scores did not")
+
     # 3. rescale 할 수 없는 인덱스는 거부해야 한다. 조용히 통과시키는
     #    것이 이 게이트가 막는 결함 그 자체다.
     ds0 = sorted(LANG_OF)[0]

@@ -1,0 +1,340 @@
+{
+  "admitted": [],
+  "rejected": [
+    {
+      "name": "boost_semantic_weight_and_depth",
+      "description": "Raise semantic weight and candidate depth while lowering keyword weight so semantic similarity can surface more relevant cases",
+      "symptom": "semantic view underweighted, BM25 dominates",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "rrf"
+        }
+      ],
+      "proposal": {
+        "weight_semantic": 2.0,
+        "weight_keyword": 0.2,
+        "semantic_top_k": 500
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": -0.0109,
+        "base": 0.2569,
+        "after": 0.246,
+        "n": 1148,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0169,
+          -0.0046
+        ],
+        "k_tested": 1
+      },
+      "note": "CI includes 0; delta=-0.0109 CI95.0%=[-0.0169, -0.0046] (k=1)",
+      "recorded": "2026-12-04 05:36"
+    },
+    {
+      "name": "reduce_keyword_weight",
+      "description": "lower the keyword view weight to rebalance fusion and let semantic similarity have greater impact",
+      "symptom": "lexical view dominates, harming semantic relevance",
+      "trigger": [
+        {
+          "field": "weight_keyword",
+          "op": "==",
+          "value": 1.0
+        }
+      ],
+      "proposal": {
+        "weight_keyword": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": -0.0013,
+        "base": 0.2569,
+        "after": 0.2556,
+        "n": 1148,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0054,
+          0.0028
+        ],
+        "k_tested": 2
+      },
+      "note": "CI includes 0; delta=-0.0013 CI97.5%=[-0.0054, +0.0028] (k=2)",
+      "recorded": "2026-12-04 05:38"
+    },
+    {
+      "name": "weighted_sum_rebalance",
+      "description": "Switch to weighted_sum and raise semantic weight while lowering keyword weight so that the semantic view can dominate the combined score.",
+      "symptom": "semantic view under‑weighted due to RRF fusion",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "rrf"
+        },
+        {
+          "field": "weight_semantic",
+          "op": "==",
+          "value": 0.5
+        },
+        {
+          "field": "weight_keyword",
+          "op": "==",
+          "value": 1.0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "weight_semantic": 2.0,
+        "weight_keyword": 0.3
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "keyword",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": -0.0059,
+        "base": 0.2569,
+        "after": 0.251,
+        "n": 1148,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0131,
+          0.0016
+        ],
+        "k_tested": 3
+      },
+      "note": "CI includes 0; delta=-0.0059 CI98.3%=[-0.0131, +0.0016] (k=3)",
+      "recorded": "2026-12-04 05:40"
+    },
+    {
+      "name": "lower_semantic_weight",
+      "description": "reduce semantic weight to balance with lexical view; single‑field change",
+      "symptom": "semantic view overweights for some query classes, causing variance and occasional drops",
+      "trigger": [
+        {
+          "field": "weight_semantic",
+          "op": "==",
+          "value": 0.5
+        }
+      ],
+      "proposal": {
+        "weight_semantic": 0.2
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": -0.0018,
+        "base": 0.2569,
+        "after": 0.2552,
+        "n": 1148,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0065,
+          0.0029
+        ],
+        "k_tested": 4
+      },
+      "note": "CI includes 0; delta=-0.0018 CI98.8%=[-0.0065, +0.0029] (k=4)",
+      "recorded": "2026-12-04 05:42"
+    },
+    {
+      "name": "mmr_diversity_reduce_keyword",
+      "description": "Enable MMR diversification and shrink the lexical candidate pool so that diversity can influence the final fused ranking",
+      "symptom": "low result diversity due to many similar lexical hits",
+      "trigger": [
+        {
+          "field": "mmr_diversity_weight",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "keyword_top_k",
+          "op": "==",
+          "value": 200
+        }
+      ],
+      "proposal": {
+        "mmr_diversity_weight": 0.2,
+        "keyword_top_k": 100
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": -0.0005,
+        "base": 0.2569,
+        "after": 0.2564,
+        "n": 1148,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0025,
+          0.0015
+        ],
+        "k_tested": 5
+      },
+      "note": "CI includes 0; delta=-0.0005 CI99.0%=[-0.0025, +0.0015] (k=5)",
+      "recorded": "2026-12-04 05:44"
+    },
+    {
+      "name": "balanced_weights_up_keyword_topk",
+      "description": "Raise semantic and structured fusion weights while lowering lexical weight and modestly expanding lexical candidate depth to rebalance contributions across views.",
+      "symptom": "lexical view overwhelms semantic/structured signals, hurting relevance",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "rrf"
+        },
+        {
+          "field": "weight_keyword",
+          "op": "==",
+          "value": 1.0
+        },
+        {
+          "field": "weight_semantic",
+          "op": "==",
+          "value": 0.5
+        },
+        {
+          "field": "weight_structured",
+          "op": "==",
+          "value": 0.5
+        },
+        {
+          "field": "keyword_top_k",
+          "op": "==",
+          "value": 200
+        }
+      ],
+      "proposal": {
+        "weight_semantic": 1.5,
+        "weight_structured": 1.5,
+        "weight_keyword": 0.3,
+        "keyword_top_k": 300
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": -0.0105,
+        "base": 0.2569,
+        "after": 0.2464,
+        "n": 1148,
+        "dataset": "COLIEE",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0181,
+          -0.0018
+        ],
+        "k_tested": 6
+      },
+      "note": "CI includes 0; delta=-0.0105 CI99.2%=[-0.0181, -0.0018] (k=6)",
+      "recorded": "2026-12-04 05:46"
+    },
+    {
+      "name": "invalid_1796363170",
+      "proposal": {},
+      "trigger": [],
+      "note": "invalid: 1 of 1 fields identical to reduce_keyword_weight; too close to an existing recipe",
+      "reasoning": "",
+      "model": "openai/gpt-oss-120b",
+      "raw": "{\n  \"name\": \"semantic_shift_reduce_lexical\",\n  \"symptom\": \"lexical BM25 overwhelms semantic signal, lowering precision\",\n  \"description\": \"Raise semantic weight, lower keyword weight, and shrink keyword candidate pool together to rebalance fusion\",\n  \"trigger\": [\n    {\"field\": \"weight_semantic\", \"op\": \"==\", \"value\": 0.5},\n    {\"field\": \"weight_keyword\", \"op\": \"==\", \"value\": 1.0},\n    {\"field\": \"keyword_top_k\", \"op\": \"==\", \"value\": 200}\n  ],\n  \"proposal\": {\n    \"weight_semantic\": 1.5,\n    \"weight_keyword\": 0.5,\n    \"keyword_top_k\": 100\n  },\n  \"predicted\": {\n    \"direction\": \"up\",\n    \"band\": \"0.005-0.02\",\n    \"view\": [\"semantic\", \"keyword\"]\n  }\n}"
+    },
+    {
+      "name": "invalid_1796363177",
+      "proposal": {},
+      "trigger": [],
+      "note": "invalid: 2 of 2 fields identical to balanced_weights_up_keyword_topk; too close to an existing recipe",
+      "reasoning": "",
+      "model": "openai/gpt-oss-120b",
+      "raw": "{\n  \"name\": \"boost_semantic_reduce_keyword\",\n  \"symptom\": \"semantic view underweighted relative to lexical BM25, hurting concept‑level case matches\",\n  \"description\": \"raise semantic weight while lowering keyword weight to rebalance RRF fusion; both changes are needed to shift emphasis without discarding lexical signals\",\n  \"trigger\": [\n    {\"field\": \"fusion_mode\", \"op\": \"==\", \"value\": \"rrf\"}\n  ],\n  \"proposal\": {\n    \"weight_semantic\": 1.5,\n    \"weight_keyword\": 0.3\n  },\n  \"predicted\": {\n    \"direction\": \"up\",\n    \"band\": \"0.005-0.02\",\n    \"view\": [\"semantic\"]\n  }\n}"
+    }
+  ]
+}
