@@ -1,0 +1,37 @@
+{
+ "kind": "rerank",
+ "written": "2026-12-02 20:24:32",
+ "stamp": "bge_ko|dragonkue/bge-reranker-v2-m3-ko|fact+reason+result|chars4000|ctx1024|d200|train-sample1000-seed0",
+ "produced_by": {
+  "script": "ce_cache.py",
+  "plm": "dragonkue/bge-reranker-v2-m3-ko",
+  "checkpoint": "none -- public weights as published",
+  "device": "cuda:1",
+  "dtype": "bfloat16"
+ },
+ "trained_on": {
+  "dataset": null,
+  "labels_seen": "없음 -- 우리 qrels 를 본 적이 없다",
+  "depth": 200,
+  "pool": "우리 파이프라인(rrf 4-view, FUSED) 상위 N",
+  "splits": "train,val, train sampled 1000"
+ },
+ "scoring": {
+  "method": "단일 로짓",
+  "fields": [
+   "fact",
+   "reason",
+   "result"
+  ],
+  "max_length": 1024,
+  "doc_char_cap": 4000
+ },
+ "content": {
+  "queries": 1414,
+  "pairs": 282800,
+  "score_min": -14.1875,
+  "score_median": -2.0,
+  "score_max": 13.375
+ },
+ "how_used": "measure.py rerank --variant <tag> 로 기록한다"
+}
