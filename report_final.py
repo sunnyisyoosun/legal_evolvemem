@@ -106,6 +106,18 @@ def main() -> None:
     ap.add_argument("--datasets", nargs="+",
                     default=["LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"])
     ap.add_argument("--out", default="measurements/final_report.json")
+    ap.add_argument("--cv-folds", type=int, default=5)
+    ap.add_argument("--cv-min-positive", type=int, default=4,
+                    help="how many CV folds must improve on theta_0")
+    ap.add_argument("--select-rule", default="cv",
+                    choices=("cv", "maxval", "earliest", "meantv"),
+                    help="maxval: highest val among rounds beating theta_0 on "
+                         "both folds (runs.py's rule). earliest: the FIRST "
+                         "such round within one floor of the best val -- a "
+                         "simplicity prior that stops val noise choosing. "
+                         "meantv: highest mean of train and val. "
+                         "cv (default): selection moves INSIDE train, "
+                         "cross-validated; val is never consulted.")
     a = ap.parse_args()
 
     # The provenance has to say which scoring path produced the table.
@@ -113,7 +125,8 @@ def main() -> None:
     print(f"재채점 경로: {'FAST (토큰 캐시 + GPU semantic)' if fast else 'CPU 기본'}"
           + (f", device {os.environ.get('SEMANTIC_DEVICE')}" if fast else ""),
           flush=True)
-    report = {"_rescore_path": ("fast" if fast else "cpu"),
+    report = {"_select_rule": a.select_rule,
+              "_rescore_path": ("fast" if fast else "cpu"),
               "_rescore_note": ("질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 "
                                 "train 120질의에서 평균이 소수 8자리까지 "
                                 "동일하고(0.45438933) 2.93배 빠르다. 진화 "
@@ -146,17 +159,83 @@ def main() -> None:
             if not cands:
                 continue
             # Select on val, requiring both folds to improve -- runs.py's rule.
+            # Every round that clears theta_0 on BOTH folds, in round order.
+            # Which of them to take is the rule under test.
+            #
+            # `maxval` is what runs.py does, and on a small val it maximises
+            # NOISE: COLIEE's val is 127 queries with a floor of 0.0086, and
+            # its five replicates averaged +0.0147 on val with 0/5 separated
+            # from theta_0 -- the quantity being maximised is not resolvable.
+            # `earliest` takes the first round within one val floor of the
+            # best: when several rounds are indistinguishable on val, prefer
+            # the one that changed fewer things, because later rounds carry
+            # more config drift for the same measured val.
+            # `cv`: selection happens inside train and val is never read.
+            #
+            # The reason is arithmetic. Selection must resolve 0.005-0.02
+            # between rounds, and this benchmark's val folds have floors of
+            # 0.0069 (n=64), 0.0086 (n=127), 0.0035 (n=414) and 0.0325
+            # (n=8) -- three of four cannot resolve what they are asked to
+            # rank. The consequences are in the numbers: COLIEE's five
+            # replicates averaged +0.0147 on val with 0/5 separated from
+            # theta_0, and its test sigma (0.0081) came out the size of its
+            # own effect (+0.0094) -- five runs chose five different things.
+            # LEGAR kept 42% of its train gain.
+            #
+            # Splitting train resolves better than val does (115 per fold on
+            # LeCaRDv2 against val's 64; 845 on LEGAR against 414) and costs
+            # no extra scoring: the per-query train vector is already
+            # computed for every round, so the folds are a partition of
+            # numbers we already hold.
+            #
+            # val's job becomes what a three-way split is for -- the fold
+            # one may read REPEATEDLY while the method is still changing.
+            # test stays the fold read once.
+            ok_rounds = []
+            if a.select_rule == "cv":
+                import random as _rnd
+                _ix = list(range(len(folds["train"][1])))
+                _rnd.Random(0).shuffle(_ix)
+                parts = [_ix[i::a.cv_folds] for i in range(a.cv_folds)]
+                for name, cfg in cands:
+                    trq = E.per_query(*folds["train"], cfg)
+                    dq = [x - y for x, y in zip(trq, base["train"])]
+                    lo, _hi = M.bootstrap_ci(dq)
+                    pos = sum(1 for pt in parts
+                              if st.fmean([dq[i] for i in pt]) > 0)
+                    if lo > 0 and pos >= a.cv_min_positive:
+                        # val is scored for the TABLE, never for the choice.
+                        va = st.fmean(E.per_query(*folds["val"], cfg))
+                        ok_rounds.append((name, st.fmean(trq), va, cfg))
+            else:
+                for name, cfg in cands:
+                    tr = st.fmean(E.per_query(*folds["train"], cfg))
+                    va = st.fmean(E.per_query(*folds["val"], cfg))
+                    if (tr > st.fmean(base["train"])
+                            and va > st.fmean(base["val"])):
+                        ok_rounds.append((name, tr, va, cfg))
             best = None
-            for name, cfg in cands:
-                tr = st.fmean(E.per_query(*folds["train"], cfg))
-                va = st.fmean(E.per_query(*folds["val"], cfg))
-                if tr > st.fmean(base["train"]) and va > st.fmean(base["val"]):
-                    if best is None or va > best[2]:
-                        best = (name, tr, va, cfg)
+            if ok_rounds:
+                if a.select_rule == "cv":
+                    # Consistency across train subfolds is the FILTER;
+                    # magnitude only breaks the tie among what survives it.
+                    best = max(ok_rounds, key=lambda r: r[1])
+                elif a.select_rule == "maxval":
+                    best = max(ok_rounds, key=lambda r: r[2])
+                elif a.select_rule == "meantv":
+                    best = max(ok_rounds, key=lambda r: (r[1] + r[2]) / 2)
+                else:                        # earliest within one val floor
+                    top = max(r[2] for r in ok_rounds)
+                    near = [r for r in ok_rounds
+                            if top - r[2] <= floor["val"]]
+                    best = near[0] if near else max(ok_rounds,
+                                                    key=lambda r: r[2])
             tag = os.path.basename(rd.rstrip("/"))
             if best is None:
-                print(f"  {tag}  어떤 라운드도 두 fold 를 동시에 넘지 못했다 "
-                      f"-- theta_0 유지", flush=True)
+                why = ("train CV 에서 일관된 이득이 없었다"
+                       if a.select_rule == "cv"
+                       else "어떤 라운드도 두 fold 를 동시에 넘지 못했다")
+                print(f"  {tag}  {why} -- theta_0 유지", flush=True)
                 rows.append({"run": tag, "selected": None})
                 continue
             name, tr, va, cfg = best
