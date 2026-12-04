@@ -1,0 +1,355 @@
+{
+  "admitted": [],
+  "rejected": [
+    {
+      "name": "enable_semantic_weighted_sum",
+      "description": "turn on semantic candidates, fuse with BM25 via weighted sum, and boost semantic weight to capture embedding similarity",
+      "symptom": "semantic view silent, only BM25 contributes",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 2.0
+      },
+      "predicted": {
+        "direction": "up",
+        "band": ">0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": -0.0182,
+        "base": 0.3774,
+        "after": 0.3592,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0426,
+          0.007
+        ],
+        "k_tested": 1
+      },
+      "note": "CI includes 0; delta=-0.0182 CI95.0%=[-0.0426, +0.0070] (k=1)",
+      "recorded": "2026-12-04 05:01"
+    },
+    {
+      "name": "mmr_diversity_boost",
+      "description": "increase diversity weighting to broaden result set and expose more relevant cases",
+      "symptom": "low recall due to overly similar top BM25 results",
+      "trigger": [
+        {
+          "field": "mmr_diversity_weight",
+          "op": "==",
+          "value": 0.0
+        }
+      ],
+      "proposal": {
+        "mmr_diversity_weight": 0.3
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.3774,
+        "after": 0.3774,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 2
+      },
+      "note": "CI includes 0; delta=+0.0000 CI97.5%=[+0.0000, +0.0000] (k=2)",
+      "recorded": "2026-12-04 05:01"
+    },
+    {
+      "name": "weighted_sum_light_semantic",
+      "description": "Enable the semantic view and combine it with the keyword view using weighted‑sum, giving the semantic scores a modest weight so they complement rather than dominate the lexical scores.",
+      "symptom": "semantic view disabled, only lexical BM25 contributes",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "semantic_top_k": 100,
+        "weight_semantic": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": true,
+        "band_hit": true,
+        "band_actual": "0.005-0.02"
+      },
+      "measured": {
+        "delta": 0.0085,
+        "base": 0.3774,
+        "after": 0.386,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.0083,
+          0.0257
+        ],
+        "k_tested": 3
+      },
+      "note": "CI includes 0; delta=+0.0085 CI98.3%=[-0.0083, +0.0257] (k=3)",
+      "recorded": "2026-12-04 05:01"
+    },
+    {
+      "name": "add_structured_view_balanced",
+      "description": "activate the structured view, raise its weight, lower the keyword weight, switch to RRF fusion, and add mild MMR diversity so the two views complement each other",
+      "symptom": "low recall on queries that need statutory/charge matches; structured view is disabled",
+      "trigger": [
+        {
+          "field": "structured_top_k",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        }
+      ],
+      "proposal": {
+        "structured_top_k": 100,
+        "fusion_mode": "rrf",
+        "weight_structured": 2.0,
+        "weight_keyword": 0.5,
+        "mmr_diversity_weight": 0.2
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": ">0.02"
+      },
+      "measured": {
+        "delta": -0.3273,
+        "base": 0.3774,
+        "after": 0.0502,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.388,
+          -0.2693
+        ],
+        "k_tested": 4
+      },
+      "note": "CI includes 0; delta=-0.3273 CI98.8%=[-0.3880, -0.2693] (k=4)",
+      "recorded": "2026-12-04 05:01"
+    },
+    {
+      "name": "reduce_keyword_depth",
+      "description": "lower keyword_top_k to focus BM25 on the most promising matches",
+      "symptom": "excessive low‑rank lexical matches dilute relevance",
+      "trigger": [
+        {
+          "field": "keyword_top_k",
+          "op": "==",
+          "value": 100
+        }
+      ],
+      "proposal": {
+        "keyword_top_k": 30
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.3774,
+        "after": 0.3774,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 5
+      },
+      "note": "CI includes 0; delta=+0.0000 CI99.0%=[+0.0000, +0.0000] (k=5)",
+      "recorded": "2026-12-04 05:02"
+    },
+    {
+      "name": "deep_entity_swap",
+      "description": "Enable entity swap and increase its keyword budget so that more alternative tokens are generated, giving the BM25 view more chances to match relevant cases.",
+      "symptom": "low recall on queries containing rare parties/organizations",
+      "trigger": [
+        {
+          "field": "enable_entity_swap",
+          "op": "==",
+          "value": false
+        }
+      ],
+      "proposal": {
+        "enable_entity_swap": true,
+        "entity_swap_keyword_k": 500
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.3774,
+        "after": 0.3774,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 6
+      },
+      "note": "CI includes 0; delta=+0.0000 CI99.2%=[+0.0000, +0.0000] (k=6)",
+      "recorded": "2026-12-04 05:02"
+    },
+    {
+      "name": "semantic_only_light_weight",
+      "description": "Enable the semantic view, fuse only it, and set a modest weight to avoid over‑emphasis across heterogeneous query classes.",
+      "symptom": "semantic signal missing due to keyword-only fusion, causing lower recall on semantically rich queries",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        }
+      ],
+      "proposal": {
+        "semantic_top_k": 100,
+        "fusion_mode": "semantic_only",
+        "weight_semantic": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": ">0.02"
+      },
+      "measured": {
+        "delta": -0.1203,
+        "base": 0.3774,
+        "after": 0.2571,
+        "n": 106,
+        "dataset": "LeCaRDv2",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.16,
+          -0.0786
+        ],
+        "k_tested": 7
+      },
+      "note": "CI includes 0; delta=-0.1203 CI99.3%=[-0.1600, -0.0786] (k=7)",
+      "recorded": "2026-12-04 05:02"
+    },
+    {
+      "name": "invalid_1796360561",
+      "proposal": {},
+      "trigger": [],
+      "note": "invalid: 1 of 1 fields identical to reduce_keyword_depth; too close to an existing recipe",
+      "reasoning": "",
+      "model": "openai/gpt-oss-120b",
+      "raw": "{\n  \"name\": \"lexical_shallow_semantic_boost\",\n  \"symptom\": \"lexical view dominates; semantic signal under‑utilized\",\n  \"description\": \"When the semantic view is active, reduce lexical depth and re‑balance view weights so the semantic embedding scores have greater impact.\",\n  \"trigger\": [\n    {\"field\": \"fusion_mode\", \"op\": \"==\", \"value\": \"rrf\"}\n  ],\n  \"proposal\": {\n    \"keyword_top_k\": 30,\n    \"weight_semantic\": 2.0,\n    \"weight_keyword\": 0.5\n  },\n  \"predicted\": {\n    \"direction\": \"up\",\n    \"band\": \"0.005-0.02\",\n    \"view\": [\"semantic\", \"keyword\"]\n  }\n}"
+    }
+  ]
+}

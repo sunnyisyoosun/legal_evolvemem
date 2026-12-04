@@ -68,7 +68,13 @@ def assemble(dataset: str) -> tuple[str, list, float, list]:
     # Enough view state for extra_context to render; the numbers are dummies,
     # only the presence of the blocks is under test.
     LE._VIEW_STATS.update({"_n": {"hits": 50}, "_enabled": {"keyword"},
-                           "keyword": {"hits": 20, "gold": 5, "sole_gold": 3}})
+                           "keyword": {"hits": 20, "gold": 5, "sole_gold": 3},
+                           # `_recall` too, or the assembled prompt the gates
+                           # read is missing a block the real round has: the
+                           # stub stands in for `_note_views`, and a stub
+                           # that drifts from it makes the gate test a
+                           # prompt nobody is served.
+                           "_recall": {"gold": 1396, "pool": 820, "top": 540}})
     LE._LAST_CFG = replace(weak_config(), fusion_mode="rrf",
                            semantic_top_k=100)
     prompt = DIAG._filtered_prompt().format(
@@ -1011,6 +1017,298 @@ def check_seams(dataset: str) -> list[str]:
     return bad
 
 
+def check_credential() -> list[str]:
+    """4c16. the key is resolved in one place, and a keyless run refuses.
+
+    `learn_recipes.py` had no `config.py` fallback while three other files
+    did. A detached run therefore reached OpenRouter with no credential,
+    took 401 eight times, and wrote eight store rows reading
+    `rejected: invalid: no JSON object in the response`. Read later, that
+    store says the LLM proposed eight recipes and measurement refused all
+    eight. The model never answered. The rows were deleted.
+
+    This is 2026-12-02 in a different file -- that time a keyless wrapper
+    emptied four live rewrite caches before dying -- and the lesson had been
+    written into three files, which is exactly why the fourth did not have
+    it. So the gate asserts ONE implementation, and exercises the refusal.
+    """
+    import glob as _g
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"credential: {msg}")
+
+    CRED = importlib.import_module("credential")
+
+    # 1. one implementation.
+    #
+    # `config.py` is excluded because it DEFINES the key -- it is the source
+    # of truth, symlinked in from /home/yoosun/evolve, not a resolver. This
+    # file is excluded because the gate names the constant in its own prose.
+    others = [f for f in sorted(_g.glob("*.py"))
+              if f not in ("credential.py", "config.py", "verify.py")
+              and "CORE_LLM_API_KEY" in open(f, encoding="utf-8").read()]
+    if others:
+        fail(f"{others} resolve the API key themselves; one copy per file is "
+             f"one chance per file to be the one without the fallback")
+
+    # 2. a remote endpoint with no key must REFUSE, not return "".
+    #
+    # The environment cannot be made keyless from here: `config.py` is
+    # SYMLINKED into this directory, so `import config` finds it through
+    # sys.path[0] whatever else is stripped. The first version of this check
+    # manipulated sys.path and reported a fault that was its own. So stub
+    # the resolver -- the refusal logic is what is under test, not the
+    # machine's configuration.
+    _real = CRED.api_key
+    try:
+        CRED.api_key = lambda explicit=None: ""
+        try:
+            CRED.require("gate", "https://openrouter.ai/api/v1")
+            fail("require() returned instead of refusing when no key exists "
+                 "for a remote endpoint -- a keyless run does not fail "
+                 "loudly, it records a plausible account of nothing")
+        except SystemExit:
+            pass
+        # A local endpoint legitimately has no credential: it must not refuse.
+        try:
+            if CRED.require("gate", "http://localhost:8000") != "EMPTY":
+                fail("require() must return EMPTY for a keyless localhost "
+                     "endpoint")
+        except SystemExit:
+            fail("require() refuses a localhost endpoint, where having no "
+                 "key is correct")
+    finally:
+        CRED.api_key = _real
+
+    # 3. every LLM caller goes through it
+    for f in ("learn_recipes.py", "query_rewrite.py", "listwise_rerank.py",
+              "legal_evolve.py"):
+        if not os.path.exists(f):
+            continue
+        if "credential" not in open(f, encoding="utf-8").read():
+            fail(f"{f} calls an LLM without importing `credential`")
+
+    if bad:
+        print(f"    credential       {len(bad)} fault(s), see below")
+    else:
+        print("    credential       one resolver, refusal exercised, four "
+              "callers wired")
+    return bad
+
+
+def check_rubric(dataset: str) -> list[str]:
+    """4c15. the Decision Rubric must not point at what is not there.
+
+    Two faults, both found by reading the prompt the model is actually
+    served rather than the code that builds it.
+
+    1. Criterion 2 said "adjust weights, or rerank" in all three languages,
+       hardcoded, while `enable_rerank`/`rerank_top_k`/`rerank_alpha` were
+       DROPPED from the action space for this dataset (cache coverage 80%,
+       under 95%). The model spends reasoning on a lever it cannot write,
+       and reranking is out of the paper.
+    2. Criterion 1 said "raise a view's depth" with no mention that under
+       `rrf` the weight is 1/(60+rank), so depth past ~100 buys candidates
+       RRF cannot lift -- which we had MEASURED (`keyword_top_k` above 100
+       inert). Criterion 2 asserted "low score -> ordering problem", and on
+       this benchmark the top 30 holds a minority of the gold, so that
+       inference is backwards.
+
+    The gate reads the assembled prompt, not the template: the dropped set
+    is per dataset and only assembly knows it.
+    """
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"rubric: {msg}")
+
+    prompt, _cards, _thr, _dropped = assemble(dataset)
+    heads = {"en": "## Decision Rubric", "zh": "## 判断准则",
+             "ko": "## 판단 기준"}
+    head = next((h for h in heads.values() if h in prompt), None)
+    if head is None:
+        fail("the assembled prompt has no Decision Rubric section")
+        return bad
+    start = prompt.index(head)
+    rest = prompt[start + len(head):]
+    nxt = rest.find("\n## ")
+    rubric = rest[:nxt] if nxt > 0 else rest
+
+    # 1. nothing the action space dropped may be recommended here
+    space = RL.action_space(dataset) if hasattr(RL, "action_space") else None
+    gone = []
+    for f in ("enable_rerank", "rerank_top_k", "rerank_alpha",
+              "enable_query_rewrite"):
+        in_space = (f in space) if space is not None else (f in prompt)
+        if not in_space and f in rubric:
+            gone.append(f)
+    if gone:
+        fail(f"the rubric names {gone}, which this dataset's action space "
+             f"does not contain -- the model cannot write them")
+    for verb in ("or rerank", "做重排", "재순위를 걸어라"):
+        if verb in rubric:
+            fail(f"the rubric still recommends reranking ({verb!r}) as a "
+                 f"bare instruction; it must depend on the action space")
+
+    # 2. the depth arithmetic must be stated where depth is recommended
+    if not any(k in rubric for k in ("1/(60+rank)",)):
+        fail("criterion 1 recommends raising depth without the RRF "
+             "arithmetic: 1/(60+rank) means depth past ~100 buys candidates "
+             "that cannot be lifted, and we measured keyword_top_k above "
+             "100 inert")
+
+    # 3. criterion 2 must not assert that a low score IS an ordering problem
+    for claim in ("low -> ordering problem", "偏低 → 排序问题",
+                  "점수가 낮다 → 순서 문제"):
+        if claim in rubric:
+            fail(f"criterion 2 still asserts {claim!r}: on this benchmark "
+                 f"the top ranks hold a minority of the gold, so the "
+                 f"inference is backwards -- it must send the model to the "
+                 f"recall numbers instead")
+
+    # 4. and those recall numbers must actually be in the prompt
+    recall_marks = ("Recall vs order", "本轮的召回与排序",
+                    "재현율 대 순서")
+    if not any(m in prompt for m in recall_marks):
+        fail("the rubric defers to a recall line that the prompt does not "
+             "contain (`view.recall`); the model is told to read a number "
+             "it is never shown")
+
+    # 5. the recall line must come from the REAL path, not only the stub.
+    #
+    # `assemble` fakes `_VIEW_STATS` so the blocks render, so checks 1-4
+    # above pass even if `_note_views` never fills `_recall` -- and then the
+    # gate tests a prompt nobody is served. Exercise the real accumulator
+    # with synthetic hits and read what `view_report` prints.
+    class _H:
+        def __init__(self, d, src="keyword"):
+            self.doc_id, self.source = d, src
+    _save_stats = dict(LE._VIEW_STATS)
+    try:
+        LE._VIEW_STATS.clear()
+        LE._VIEW_STATS["_enabled"] = {"keyword"}
+        # 4 gold exist, 3 are in the pool, 2 of those inside the top-N
+        _qrels = {"g1": 1, "g2": 1, "g3": 1, "g4": 1, "x1": 0}
+        _hits = ([_H("g1"), _H("g2")]
+                 + [_H(f"n{i}") for i in range(LE.TOP_N)]
+                 + [_H("g3")])
+        LE._note_views(_hits, _qrels)
+        _rep = LE.view_report()
+        _rc = LE._VIEW_STATS.get("_recall") or {}
+        if _rc.get("gold") != 4 or _rc.get("pool") != 3 or _rc.get("top") != 2:
+            fail(f"_note_views miscounts recall: {_rc}, expected "
+                 f"gold 4 / pool 3 / top 2")
+        if not any(m in _rep for m in recall_marks):
+            fail("view_report does not print the recall line even though "
+                 "_note_views filled it -- the block is unreachable in a "
+                 "real round and only the gate's stub shows it")
+    finally:
+        LE._VIEW_STATS.clear()
+        LE._VIEW_STATS.update(_save_stats)
+
+    if bad:
+        print(f"    rubric           {len(bad)} fault(s), see below")
+    else:
+        print("    rubric           recommends nothing the action space "
+              "dropped; depth arithmetic and recall line present")
+    return bad
+
+
+def check_semantic_cache() -> list[str]:
+    """4c19. a prefetched semantic top-k must equal the direct call, and a
+    cache shallower than the request must not be used.
+
+    The semantic ranking depends on (query vector, depth) alone, so a
+    fold's queries can be ranked in one batched matmul and reused by every
+    later config. Profiled with four GPUs at 100% utilisation from other
+    tenants: 20.83 ms/query on numpy, 46.02 one at a time on the GPU --
+    SLOWER than numpy, because `.cpu()` synchronises and absorbs the wait
+    for our kernels to be scheduled -- and 0.18 batched. End to end on 120
+    LeCaRDv2 train queries, 10.7s -> 2.1s warm, NDCG@30 identical 120/120.
+
+    One concern turned out to be imaginary and is recorded so it is not
+    re-raised: whether filtering the cache before slicing it could differ
+    from slicing before filtering. It cannot. The scores come back sorted
+    descending, so a threshold is a PREFIX operation and the two orders
+    commute. The first version of this gate asserted the orders must differ
+    and failed -- correctly -- on its own false premise.
+    """
+    import numpy as _np
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"semantic-cache: {msg}")
+
+    SG = importlib.import_module("semantic_gpu")
+    rng = _np.random.default_rng(0)
+    docs = rng.standard_normal((3000, 32)).astype(_np.float32)
+    docs /= _np.linalg.norm(docs, axis=1, keepdims=True)
+    qs = rng.standard_normal((12, 32)).astype(_np.float32)
+    qs /= _np.linalg.norm(qs, axis=1, keepdims=True)
+    # A floor that bites inside the shallowest depth tested: for this probe
+    # the score at rank 60 is 0.3695 and at rank 25 is 0.4316.
+    FLOOR, D = 0.4, 400
+
+    try:
+        idx, vals = SG.topk_torch_batch_raw(docs, qs, D,
+                                            device=L.SEMANTIC_DEVICE)
+    except Exception as e:                                   # noqa: BLE001
+        print(f"    semantic-cache     건너뜀 (GPU 없음: {e!r})")
+        return bad
+    if idx.shape[1] != D:
+        fail(f"the raw batched call returned depth {idx.shape[1]} for a "
+             f"request of {D}: a cache shallower than it claims serves "
+             f"short results for every later request")
+        return bad
+
+    # 1. serving any depth <= D from the cache must equal the direct call
+    for d in (10, 60, 200, D):
+        for r in range(qs.shape[0]):
+            di, dv = SG.topk_numpy(docs, qs[r], d, floor=FLOOR)
+            i_s, v_s = idx[r][:d], vals[r][:d]
+            keep = v_s > FLOOR
+            if not _np.array_equal(i_s[keep], di):
+                fail(f"depth {d}, query {r}: the cache gives "
+                     f"{len(i_s[keep])} docs and the direct call {len(di)}")
+                break
+            if not _np.allclose(v_s[keep], dv, atol=1e-6):
+                fail(f"depth {d}, query {r}: cached scores differ from the "
+                     f"direct call by "
+                     f"{float(_np.abs(v_s[keep] - dv).max()):.3e}")
+                break
+        else:
+            continue
+        break
+
+    # 2. a request DEEPER than the cache must not be served from it. The
+    #    cache cannot know what it does not hold, so the guard is the only
+    #    thing standing between a deep request and a silently short answer.
+    #    The floor must NOT bind here or depth stops being the difference:
+    #    at 0.4 only ~30 documents qualify, so a 50-deep row and a 300-deep
+    #    request return the same ~30 and the probe proves nothing. The gate
+    #    said exactly that on the first attempt.
+    LOW = 0.0
+    deep_i, _dv = SG.topk_numpy(docs, qs[0], 300, floor=LOW)
+    served = idx[0][:50][vals[0][:50] > LOW]
+    if len(served) >= len(deep_i):
+        fail(f"a 50-deep cache answered a 300-deep request with "
+             f"{len(served)} docs against the direct call's {len(deep_i)}: "
+             f"the probe cannot detect a missing depth guard")
+    _src = __import__("inspect").getsource(L.LegalIndex.semantic_search)
+    if "depth0 <= depth_c" not in _src:
+        fail("semantic_search has no depth guard (`depth0 <= depth_c`): a "
+             "shallow cached row would answer a deeper request with fewer "
+             "documents and nothing would say so")
+
+    if bad:
+        print(f"    semantic-cache     {len(bad)} fault(s), see below")
+    else:
+        print("    semantic-cache     cache equals the direct call at four "
+              "depths; a deeper request is not served from a shallow row")
+    return bad
+
+
 def check_bm25() -> list[str]:
     """4c13. BM25 의 (k1,b,epsilon) 이 인덱스에 실제로 적용돼야 한다.
 
@@ -1068,6 +1366,58 @@ def check_bm25() -> list[str]:
             fail(f"{ds}: align 후 점수가 요청값으로 새로 빌드한 것과 "
                  f"다르다 (최대차 "
                  f"{float(abs(_sc(ix2) - _sc(ix)).max()):.3e})")
+
+    # 4c18. the column-sliced `get_scores` must equal the dense form, and
+    # `rescale` must invalidate its CSC cache.
+    #
+    # `get_scores` used to build a dense vector of len(vocab) and multiply,
+    # so a query touching 96 columns traversed all 13,595,419 nonzeros.
+    # Slicing the query's columns instead measured 34.25 -> 10.00 ms per
+    # query (3.4x) with a max score difference of 2.7e-12, and on 120
+    # LeCaRDv2 train queries NDCG@30 was identical for 120/120. End to end
+    # the pass is 1.12x, not 3.4x, because BM25 is 31% of it -- the honest
+    # number is the small one.
+    #
+    # Two things can break and neither shows in the source: duplicate query
+    # tokens (the dense form accumulated `q_vec[idx] += idf`, the sliced
+    # form must pick the column twice) and the cached CSC going stale after
+    # `rescale` re-bakes the matrix, which would silently keep the old
+    # (k1, b) -- the exact fault 4c13 exists to prevent.
+    _r2 = _rnd.Random(1)
+    _v2 = [f"w{i}" for i in range(120)]
+    _c2 = [[_r2.choice(_v2) for _ in range(_r2.randint(3, 60))]
+           for _ in range(80)]
+    _i2 = [f"x{i}" for i in range(80)]
+    bx = MBR.FastBM25Okapi(_c2, _i2)
+
+    def _dense(ixo, query):
+        q = _np.zeros(len(ixo.vocab))
+        for t in query:
+            j = ixo.vocab.get(t)
+            if j is not None:
+                q[j] += ixo.idf[j]
+        return ixo.bm25_tf.dot(q)
+
+    _probes = [[_r2.choice(_v2) for _ in range(5)] for _ in range(6)]
+    _probes += [["w3", "w3", "w3"], ["nope"], [], ["w7", "nope", "w7"]]
+    _worst = 0.0
+    for q in _probes:
+        _worst = max(_worst, float(_np.abs(
+            bx.get_scores(q) - _dense(bx, q)).max()) if len(q) or True else 0.0)
+    if _worst > 1e-9:
+        fail(f"get_scores disagrees with the dense form by {_worst:.3e} "
+             f"(duplicate or unknown query tokens are the usual cause)")
+
+    # the CSC cache must not survive a rescale
+    bx.get_scores(_probes[0])                     # force the cache
+    bx.rescale(k1=0.9, b=0.4)
+    fresh = MBR.FastBM25Okapi(_c2, _i2, k1=0.9, b=0.4)
+    _worst2 = max(float(_np.abs(bx.get_scores(q) - fresh.get_scores(q)).max())
+                  for q in _probes if q)
+    if _worst2 > 1e-9:
+        fail(f"after rescale, get_scores differs from a fresh build by "
+             f"{_worst2:.3e}: the CSC cache held the old (k1, b), so the "
+             f"parameters moved and the scores did not")
 
     # 3. rescale 할 수 없는 인덱스는 거부해야 한다. 조용히 통과시키는
     #    것이 이 게이트가 막는 결함 그 자체다.
@@ -1173,6 +1523,18 @@ def check_records(_selftest: bool = False) -> list[str]:
     # The point of moving the file was that it cannot drift. Check that it
     # has not: each `select_*.json` names datasets, and it sits in a
     # directory whose replicate count is knowable.
+    # Any directory under evolution_final that holds a record but is not a
+    # dataset. The first version of this check iterated `sorted(LANG_OF)`,
+    # so when the writer treated the report's meta keys as datasets and
+    # created `evolution_final/_select_rule/final-5x/select_cv.json` the
+    # gate walked straight past it -- and the files reached a commit.
+    import glob as _gg
+    for _stray in sorted(_gg.glob("evolution_final/*/*/select_*.json")):
+        _owner = _stray.split(os.sep)[1]
+        if _owner not in LANG_OF:
+            fail(f"{_stray} sits under '{_owner}', which is not a dataset: "
+                 f"a record was written for something that has no run")
+
     for _ds in sorted(LANG_OF):
         _rundir = os.path.join("evolution_final", _ds, "final-5x")
         if not os.path.isdir(_rundir):
@@ -1295,6 +1657,44 @@ def check_records(_selftest: bool = False) -> list[str]:
     if _d["test"]["min"] != 0.0:
         fail(f"the range must include the replicates that gained nothing "
              f"(min is {_d['test']['min']}, expected 0.0)")
+
+    # 4c17. recipe admission must measure on a fold that can resolve it,
+    # and subfold agreement is part of the bar.
+    #
+    # The 20% holdout could not. Measured: dev is 28 / 106 / 236 / 854
+    # queries across the four datasets with floors 0.0174 / 0.0054 / 0.0063
+    # / 0.0025, and the only dataset that ever admitted a recipe is the one
+    # with 854 -- two 3-field recipes at +0.0086 and +0.0112, both pairing
+    # "turn the semantic view on" with a fusion change, which is the same
+    # dependency as the one hand-written card. COLIEE's best proposal was
+    # +0.0134, LARGER than either, and was refused because its CI at n=236
+    # under Bonferroni ran [-0.0204, +0.0362]. So "the LLM cannot propose a
+    # recipe" was a statement about the fold.
+    #
+    # Moving admission onto all of train buys resolution and costs overlap
+    # with the fold the loop optimises. The CV requirement is what keeps a
+    # fold-specific artefact out, so the gate exercises it: a delta vector
+    # that is positive overall but positive in ONE subfold must be refused.
+    ok_even, _ = RL.cv_consistent([0.01] * 100)
+    if not ok_even:
+        fail("cv_consistent refuses a uniformly positive delta vector")
+    ok_spike, why_spike = RL.cv_consistent([0.5] + [-0.001] * 99)
+    if ok_spike:
+        fail("cv_consistent admits a gain carried by one subfold: a paired "
+             "CI over the whole fold can clear zero while the effect lives "
+             "in a handful of queries, which is why the round rule has the "
+             "same requirement")
+    elif "subfold" not in why_spike:
+        fail(f"cv_consistent refused without saying why: {why_spike!r}")
+
+    LR = importlib.import_module("learn_recipes")
+    _src = __import__("inspect").getsource(LR.main)
+    if '"--admit-on", default="cv"' not in _src:
+        fail("learn_recipes no longer defaults to cv admission: the 20% "
+             "holdout is the fold that refused a +0.0134 proposal")
+    if "admit_rows = train if" not in _src:
+        fail("learn_recipes does not measure admission on all of train in "
+             "cv mode")
 
     if _selftest:
         return bad
@@ -1425,7 +1825,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
-                                      "main", "records", "bm25"],
+                                      "main", "records", "bm25",
+                                      "rubric", "credential",
+                                      "semcache"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -1436,6 +1838,12 @@ def main() -> int:
         bad += check_levers()
     if a.only in (None, "seams"):
         bad += check_seams(targets[0])
+    if a.only in (None, "credential"):
+        bad += check_credential()
+    if a.only in (None, "rubric"):
+        bad += check_rubric(targets[0])
+    if a.only in (None, "semcache"):
+        bad += check_semantic_cache()
     if a.only in (None, "bm25"):
         bad += check_bm25()
     if a.only in (None, "records"):

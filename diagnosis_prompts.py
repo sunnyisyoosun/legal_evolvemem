@@ -151,9 +151,16 @@ and a proposal naming one is dropped.
 
 1. Many queries scoring zero -> recall problem. The relevant document is not
    in the candidate set at all: raise a view's depth, or turn on a view that
-   is off, or widen fusion from a single view.
-2. Score is non-zero but low -> ordering problem. The relevant documents are
-   retrieved but ranked below noise: adjust weights, or rerank.
+   is off, or widen fusion from a single view. Mind the arithmetic of `rrf`:
+   the weight is 1/(60+rank), so a document ranked ~500 in all four views
+   (0.0071) still loses to one ranked 1st in a single view (0.0164). Depth
+   past roughly 100 buys candidates that RRF cannot lift -- measured:
+   `keyword_top_k` above 100 was inert.
+2. Non-zero but low -> this can be ordering OR recall, and the recall line in
+   the view block decides which. Do NOT assume ordering: on this benchmark
+   the top ranks usually hold a minority of the gold, so perfectly ordering
+   the current pool is itself capped. If that line shows the pool already
+   holds the gold, adjust weights; if it does not, this is criterion 1.
 3. One category far below the others -> use `per_category_overrides` rather
    than a global change, so the gains elsewhere survive.
 4. A lever that is ON but reported as never acting (see the levers section
@@ -256,8 +263,8 @@ PROMPT_ZH = """你是一个自我演化的法律案例检索系统的诊断引�
 
 ## 判断准则
 
-1. 大量查询得分为零 → 召回问题。相关文书根本没有进入候选集：提高某个视图的深度，或打开一个关闭的视图，或把融合从单一视图扩展开。
-2. 得分非零但偏低 → 排序问题。相关文书被召回了，但排在噪声之下：调整权重，或做重排。
+1. 大量查询得分为零 → 召回问题。相关文书根本没有进入候选集：提高某个视图的深度，或打开一个关闭的视图，或把融合从单一视图扩展开。注意 `rrf` 的算术：权重是 1/(60+rank)，所以一份在四个视图里都排在约 500 名的文书（0.0071）仍然输给只在单一视图里排第 1 的文书（0.0164）。深度超过大约 100 之后买到的候选是 RRF 抬不起来的——实测：`keyword_top_k` 高于 100 时无效。
+2. 得分非零但偏低 → 这既可能是排序问题，也可能是召回问题，由视图小节里的那行召回数字决定。**不要**默认是排序问题：在这个基准上，前列通常只装下相关文书中的少数，所以把当前候选池排到完美本身就有上限。如果那行显示候选池里已经装着相关文书，就调整权重；如果没有装着，那就按准则 1 处理。
 3. 某一类别远低于其他类别 → 使用 `per_category_overrides` 而不是全局改动，以保住别处的收益。
 4. 某个开关处于 ON 但被报告为"从未实际生效"（见上方相关小节，如果存在）——这不是否定该机制的证据，它根本没有运行过。要么修正门控它的条件，要么别再为它花名额。
 5. 优先打开一个处于关闭状态的机制，而不是去挪动一个已在合理范围内的整数。
@@ -353,8 +360,8 @@ PROMPT_KO = """당신은 스스로 진화하는 법률 판례 검색 시스템�
 
 ## 판단 기준
 
-1. 0점 질의가 많다 → 재현율 문제. 정답 문서가 애초에 후보 집합에 없다. 어떤 뷰의 깊이를 올리거나, 꺼진 뷰를 켜거나, 단일 뷰에서 융합을 넓혀라.
-2. 0점은 아니지만 점수가 낮다 → 순서 문제. 정답 문서는 검색되었으나 잡음 아래에 놓여 있다. 가중치를 조정하거나 재순위를 걸어라.
+1. 0점 질의가 많다 → 재현율 문제. 정답 문서가 애초에 후보 집합에 없다. 어떤 뷰의 깊이를 올리거나, 꺼진 뷰를 켜거나, 단일 뷰에서 융합을 넓혀라. `rrf`의 산술을 유념하라: 가중치가 1/(60+rank)이므로 네 뷰 모두에서 약 500위인 문서(0.0071)가 한 뷰에서 1위인 문서(0.0164)를 이기지 못한다. 깊이를 대략 100 넘겨 얻는 후보는 RRF가 끌어올릴 수 없다 — 실측: `keyword_top_k`는 100 위에서 무효였다.
+2. 0점은 아니지만 점수가 낮다 → 순서 문제일 수도, 재현율 문제일 수도 있고, 뷰 절의 재현율 줄이 그것을 가른다. 순서 문제라고 **단정하지 마라**: 이 벤치마크에서 상위 순위는 보통 정답의 소수만 담으므로, 지금 후보 풀을 완벽히 정렬하는 것 자체에 상한이 있다. 그 줄이 후보 풀에 정답이 이미 들어 있다고 말하면 가중치를 조정하고, 들어 있지 않다면 그것은 준칙 1이다.
 3. 한 카테고리가 다른 것들보다 크게 낮다 → 전역 변경 대신 `per_category_overrides`를 써서 다른 곳의 이득을 지켜라.
 4. ON이지만 "한 번도 실제로 작동하지 않았다"고 보고된 레버(위의 해당 절이 있다면 참조)는 그 메커니즘에 대한 반증이 아니다. 그것은 돌지 않았다. 그것을 막고 있는 조건을 고치거나, 더 이상 자리를 쓰지 마라.
 5. 이미 합리적인 범위에 있는 정수를 밀기보다, 꺼져 있는 것을 켜는 쪽을 우선하라.
@@ -427,6 +434,29 @@ def install(dataset: str, diagnosis_module, fields=None, tiers=None) -> str:
     return lang
 
 
+def template_digest(lang: str | None = None) -> str:
+    """sha256[:12] of a diagnosis prompt TEMPLATE.
+
+    The run's identity has to include the instruction the model was given.
+    `config.yaml` records `git_commit`, but every run so far recorded it as
+    `<sha>-dirty`, and a dirty tree does not pin the prompt: the Decision
+    Rubric could be edited between two runs and both would record the same
+    commit. The round files record nothing about the prompt at all, so the
+    five final runs and any run after a prompt fix are indistinguishable in
+    the record -- which is the rule this project states as "a verdict key
+    must carry the identity of its input".
+
+    The TEMPLATE, not the assembled prompt: the assembled text changes every
+    round as cards and the action space change, so its digest would say
+    "this round differed from the last" instead of "the instruction
+    changed".
+    """
+    import hashlib as _h
+    if lang is None:
+        return "|".join(f"{lg}:{template_digest(lg)}" for lg in sorted(PROMPTS))
+    return _h.sha256(PROMPTS[lang].encode("utf-8")).hexdigest()[:12]
+
+
 # ── runtime blocks ────────────────────────────────────────────────────────
 # `legal_evolve.view_report()` and `inert_report()` are injected into the
 # prompt through {extra_context}. They are prose, and they are ours, so they
@@ -485,6 +515,35 @@ BLOCKS = {
               "바꾼다. 따라서 이번 라운드 semantic view의 어떤 숫자도 그것이 일부 또는 "
               "전부 꺼진 상태에서 측정된 것이고, 비중이 낮은 것은 그것에 대한 "
               "**반증이 아니다**. 벡터가 없는 질의 예: {sample}",
+    },
+    # Recall against order. The per-view table says how many gold documents
+    # are in the top-N and which view put them there; it never says how many
+    # EXIST, so a low score reads as an ordering failure. On this benchmark
+    # it is mostly a retrieval failure -- LeCaRDv2 train holds 10.8 of 27.9
+    # gold in the top 30 -- and judgment criterion 2 taught the opposite.
+    # The numbers are this dataset's own, measured this round.
+    "view.recall": {
+        "en": "Recall vs order, this round: {gold} gold documents exist for "
+              "these queries; {pool} ({pool_pct:.0f}%) are anywhere in the "
+              "fused candidate list and {top} ({top_pct:.0f}%) are in the "
+              "top {k}. The gap between those two is what ORDERING can still "
+              "win; the gap between {pool} and {gold} can only be won by "
+              "DEPTH or by another view, and no reweighting reaches it. Read "
+              "these before deciding whether this round's problem is recall "
+              "or ranking.",
+        "zh": "本轮的召回与排序：这些查询共有 {gold} 份相关文书；其中 {pool} 份"
+              "（{pool_pct:.0f}%）出现在融合候选列表的任何位置，{top} 份"
+              "（{top_pct:.0f}%）进入前 {k} 名。后两者之间的差额是**排序**还能"
+              "赢回的部分；{pool} 与 {gold} 之间的差额只能靠**深度**或打开另一个"
+              "视图来赢，任何重新加权都触及不到。在判断本轮是召回问题还是排序"
+              "问题之前，先读这两个数。",
+        "ko": "이번 라운드의 재현율 대 순서: 이 질의들의 정답 문서는 모두 {gold}개다. "
+              "그중 {pool}개({pool_pct:.0f}%)가 융합 후보 목록 어딘가에 있고, "
+              "{top}개({top_pct:.0f}%)가 상위 {k}에 들었다. 이 둘의 차이가 **순서**로 "
+              "아직 되찾을 수 있는 몫이다. {pool}개와 {gold}개의 차이는 **깊이**나 "
+              "다른 뷰를 켜는 것으로만 되찾을 수 있고, 어떤 재가중도 거기에 닿지 "
+              "않는다. 이번 라운드가 재현율 문제인지 순서 문제인지 정하기 전에 이 두 "
+              "숫자를 먼저 읽어라.",
     },
     "view.sole_note": {
         "en": "`sole` = relevant documents this view alone surfaced, i.e. "

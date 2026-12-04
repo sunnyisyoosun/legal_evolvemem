@@ -16,6 +16,7 @@ import argparse, json, os, sys, time, collections, statistics as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import legal_retriever as L
+import credential as CRED
 import registry as REG
 from evolvemem.multi_retriever import RetrievalConfig
 from evaluate import CASE_DIR, QRELS, EVAL_K, weak_config
@@ -311,18 +312,10 @@ def main():
         the shell as a link in the chain, and keeps the key out of argv,
         where `/proc/<pid>/cmdline` would expose it on a shared machine.
         """
-        try:
-            sys.path.insert(0, "/home/yoosun/evolve")
-            import config as _C
-            return str(getattr(_C, "CORE_LLM_API_KEY", "") or "")
-        except Exception:                   # noqa: BLE001
-            return ""
+        return CRED.api_key()
 
     ap.add_argument("--api-key",
-                    default=(os.environ.get("OPENAI_API_KEY")
-                             or os.environ.get("OPENROUTER_API_KEY")
-                             or _key_from_config()
-                             or "EMPTY"),
+                    default=_key_from_config() or "EMPTY",
                     help="prefer the OPENROUTER_API_KEY / OPENAI_API_KEY "
                          "environment variable; passing it on the command "
                          "line exposes it in ps. Never hard-code it.")

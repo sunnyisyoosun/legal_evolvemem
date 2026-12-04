@@ -1,0 +1,378 @@
+{
+  "admitted": [],
+  "rejected": [
+    {
+      "name": "enable_semantic_weighted",
+      "description": "Turn on the semantic view, switch to weighted‑sum fusion, and raise the semantic weight so the embedding similarity can affect rankings.",
+      "symptom": "semantic view never contributes (keyword_only fusion, semantic_top_k=0)",
+      "trigger": [
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "semantic_top_k": 100,
+        "fusion_mode": "weighted_sum",
+        "weight_semantic": 2.0
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": ">0.02"
+      },
+      "measured": {
+        "delta": -0.1687,
+        "base": 0.6585,
+        "after": 0.4898,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.2435,
+          -0.0969
+        ],
+        "k_tested": 1
+      },
+      "note": "CI includes 0; delta=-0.1687 CI95.0%=[-0.2435, -0.0969] (k=1)",
+      "recorded": "2026-12-04 05:13"
+    },
+    {
+      "name": "weighted_sum_semantic_boost",
+      "description": "Switch to weighted_sum fusion and raise semantic weight while lowering keyword weight so the embedding view can dominate the combined ranking",
+      "symptom": "semantic view active but under‑weighted under rrf fusion",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "rrf"
+        },
+        {
+          "field": "weight_semantic",
+          "op": "==",
+          "value": 1.0
+        },
+        {
+          "field": "weight_keyword",
+          "op": "==",
+          "value": 1.0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "weighted_sum",
+        "weight_semantic": 2.0,
+        "weight_keyword": 0.5
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.6585,
+        "after": 0.6585,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {
+          "fusion_mode": "rrf"
+        },
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 2
+      },
+      "note": "CI includes 0; delta=+0.0000 CI97.5%=[+0.0000, +0.0000] (k=2)",
+      "recorded": "2026-12-04 05:13"
+    },
+    {
+      "name": "enable_semantic_only",
+      "description": "semantic view is off and fusion mode discards it; enable semantic view and switch fusion to semantic_only so the embedding scores are used",
+      "symptom": "semantic view not contributing to scores",
+      "trigger": [
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        }
+      ],
+      "proposal": {
+        "semantic_top_k": 100,
+        "fusion_mode": "semantic_only"
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": ">0.02"
+      },
+      "measured": {
+        "delta": -0.4228,
+        "base": 0.6585,
+        "after": 0.2357,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.5,
+          -0.3379
+        ],
+        "k_tested": 3
+      },
+      "note": "CI includes 0; delta=-0.4228 CI98.3%=[-0.5000, -0.3379] (k=3)",
+      "recorded": "2026-12-04 05:13"
+    },
+    {
+      "name": "entity_swap_deep",
+      "description": "turn on the entity‑swap view and increase its keyword budget so swapped entity terms can be retrieved; both changes are needed because the view is off by default and the default budget (100) is too shallow.",
+      "symptom": "relevant cases missed because party name variations are not captured",
+      "trigger": [
+        {
+          "field": "enable_entity_swap",
+          "op": "==",
+          "value": false
+        }
+      ],
+      "proposal": {
+        "enable_entity_swap": true,
+        "entity_swap_keyword_k": 500
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.6585,
+        "after": 0.6585,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 4
+      },
+      "note": "CI includes 0; delta=+0.0000 CI98.8%=[+0.0000, +0.0000] (k=4)",
+      "recorded": "2026-12-04 05:13"
+    },
+    {
+      "name": "invalid_1796361245",
+      "proposal": {},
+      "trigger": [],
+      "note": "invalid: 1 of 1 fields identical to enable_semantic_weighted; too close to an existing recipe",
+      "reasoning": "",
+      "model": "openai/gpt-oss-120b",
+      "raw": "{\n  \"name\": \"boost_semantic_weight\",\n  \"symptom\": \"semantic view underweighted after activation\",\n  \"description\": \"When the semantic view is active via rrf fusion, increase its weight so its embedding scores have a larger impact on the final ranking.\",\n  \"trigger\": [\n    {\"field\": \"fusion_mode\", \"op\": \"==\", \"value\": \"rrf\"},\n    {\"field\": \"semantic_top_k\", \"op\": \">\", \"value\": 0}\n  ],\n  \"proposal\": {\n    \"weight_semantic\": 2.0\n  },\n  \"predicted\": {\n    \"direction\": \"up\",\n    \"band\": \"0.005-0.02\",\n    \"view\": [\"semantic\"]\n  }\n}"
+    },
+    {
+      "name": "semantic_rrf_weight_boost",
+      "description": "Activate the semantic view, fuse with RRF, and raise its weight to amplify semantic relevance while keeping other views unchanged.",
+      "symptom": "semantic view missing or underweighted",
+      "trigger": [
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        },
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        }
+      ],
+      "proposal": {
+        "fusion_mode": "rrf",
+        "semantic_top_k": 100,
+        "weight_semantic": 2.0
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": ">0.02"
+      },
+      "measured": {
+        "delta": -0.2239,
+        "base": 0.6585,
+        "after": 0.4346,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.3265,
+          -0.1343
+        ],
+        "k_tested": 5
+      },
+      "note": "CI includes 0; delta=-0.2239 CI99.0%=[-0.3265, -0.1343] (k=5)",
+      "recorded": "2026-12-04 05:14"
+    },
+    {
+      "name": "balanced_weighted_sum",
+      "description": "activate semantic view and use weighted_sum fusion with complementary weights so that semantic and keyword contributions are balanced",
+      "symptom": "semantic view dominates keyword on some query classes, causing instability",
+      "trigger": [
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "fusion_mode",
+          "op": "==",
+          "value": "keyword_only"
+        }
+      ],
+      "proposal": {
+        "semantic_top_k": 100,
+        "fusion_mode": "weighted_sum",
+        "weight_semantic": 0.6,
+        "weight_keyword": 1.4
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "keyword",
+          "fusion"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": ">0.02"
+      },
+      "measured": {
+        "delta": -0.0638,
+        "base": 0.6585,
+        "after": 0.5947,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          -0.1221,
+          -0.0093
+        ],
+        "k_tested": 6
+      },
+      "note": "CI includes 0; delta=-0.0638 CI99.2%=[-0.1221, -0.0093] (k=6)",
+      "recorded": "2026-12-04 05:14"
+    },
+    {
+      "name": "enable_semantic_shallow_lexical",
+      "description": "turn on the semantic embedding view and reduce BM25 candidate depth so the semantic signal can influence the ranking without being overwhelmed by lexical matches",
+      "symptom": "lexical dominance masks semantic relevance",
+      "trigger": [
+        {
+          "field": "semantic_top_k",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "field": "keyword_top_k",
+          "op": "==",
+          "value": 100
+        }
+      ],
+      "proposal": {
+        "semantic_top_k": 100,
+        "keyword_top_k": 30
+      },
+      "predicted": {
+        "direction": "up",
+        "band": "0.005-0.02",
+        "view": [
+          "semantic",
+          "keyword"
+        ]
+      },
+      "model": "openai/gpt-oss-120b",
+      "prediction_score": {
+        "direction_hit": false,
+        "band_hit": false,
+        "band_actual": "<0.005"
+      },
+      "measured": {
+        "delta": 0.0,
+        "base": 0.6585,
+        "after": 0.6585,
+        "n": 28,
+        "dataset": "LeCaRD",
+        "fold": "train-dev",
+        "date": "2026-12-04",
+        "measured_from": {},
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "k_tested": 7
+      },
+      "note": "CI includes 0; delta=+0.0000 CI99.3%=[+0.0000, +0.0000] (k=7)",
+      "recorded": "2026-12-04 05:14"
+    }
+  ]
+}

@@ -100,8 +100,11 @@ def main() -> None:
     tmpl = PROMPT[lang]
     digest = hashlib.sha256(tmpl.encode("utf-8")).hexdigest()[:12]
     tag = a.tag or f"listwise{a.depth}"
+    import credential as CRED
     llm = make_llm_call(C.CORE_LLM_BASE_URL, C.CORE_LLM_MODEL,
-                        api_key=C.CORE_LLM_API_KEY, repair_json=False)
+                        api_key=CRED.require("listwise_rerank",
+                                             C.CORE_LLM_BASE_URL),
+                        repair_json=False)
 
     docs = {str(d["doc_id"]): d for d in json.load(
         open(f"/home/yoosun/legal/output/{a.dataset}_document.json",

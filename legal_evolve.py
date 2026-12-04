@@ -1132,6 +1132,7 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
     The API key is never written. The model and endpoint are, because they
     are part of the condition.
     """
+    import diagnosis_prompts as _DP
     import measurement as RL
     import subprocess
 
@@ -1215,7 +1216,16 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
                 # way to tell a difference from noise.
                 "determinism": "temperature 0 and a fixed seed do NOT "
                                "reproduce on a hosted endpoint; see "
-                               "sigma_run in METHODOLOGY 5"},
+                               "sigma_run in METHODOLOGY 5",
+                # The instruction is part of the condition and nothing
+                # recorded it. `git_commit` above has been `<sha>-dirty` in
+                # every run, and a dirty tree does not pin the prompt text.
+                "diagnosis_prompt_lang": L.LANG_OF.get(a.dataset),
+                "diagnosis_prompt_sha256_12": _DP.template_digest(
+                    L.LANG_OF.get(a.dataset)),
+                "diagnosis_prompt_all_langs": _DP.template_digest(),
+                # And the cached rewrite input, by its own stamp.
+                "rewrite_stamp": L.cache_stamp(a.dataset, "rewrite")},
         "action_space": {
             "proposable": sorted(DIAG.ACTION_FIELDS or ()),
             "count": len(DIAG.ACTION_FIELDS or ()),
@@ -1723,6 +1733,24 @@ def _note_views(hits, qrels: dict) -> None:
                     st["sole_gold"] += 1
     _VIEW_STATS.setdefault("_n", {"hits": 0, "gold": 0, "sole_gold": 0})
     _VIEW_STATS["_n"]["hits"] += 1
+    # Recall against ORDER, which the per-view table alone cannot separate.
+    #
+    # The table says how many gold documents are in the top-N and which view
+    # put them there. It does not say how many gold documents EXIST, so a
+    # low score reads as an ordering failure when on this benchmark it is
+    # mostly a retrieval failure: the top 30 holds 10.8 of 27.9 gold on
+    # LeCaRDv2 train (recall 39%), and a perfect ordering of that pool still
+    # scores about 0.4. The judgment criteria told the model the opposite.
+    #
+    # Three counts separate the two, and all three are already here:
+    # `hits` is the fused candidate list before truncation, and `qrels` is
+    # this query's labels.
+    _r = _VIEW_STATS.setdefault("_recall", {"gold": 0, "pool": 0, "top": 0})
+    _pos = {d for d, g in (qrels or {}).items() if float(g) > 0}
+    _r["gold"] += len(_pos)
+    _ids = [h.doc_id for h in hits]
+    _r["pool"] += sum(1 for d in set(_ids) if d in _pos)
+    _r["top"] += sum(1 for d in {h.doc_id for h in hits[:TOP_N]} if d in _pos)
 
 
 def view_report() -> str:
@@ -1757,6 +1785,12 @@ def view_report() -> str:
     lines.append("")
     lines.append(_DP.t("view.off_note"))
     lines.append(_DP.t("view.sole_note"))
+    _r = _VIEW_STATS.get("_recall") or {}
+    if _r.get("gold"):
+        lines.append(_DP.t("view.recall").format(
+            gold=_r["gold"], pool=_r["pool"], top=_r["top"], k=TOP_N,
+            pool_pct=100.0 * _r["pool"] / _r["gold"],
+            top_pct=100.0 * _r["top"] / _r["gold"]))
     # A semantic view that is ON and empty because the query text changed. No
     # other block can say this: `inert_report` watches levers (the rewrite
     # lever DID act) and the table above would just show a 0% share.
@@ -2066,12 +2100,8 @@ def main():
         how four rewrite caches were emptied before anything was written on
         2026-12-02. `query_rewrite` reads config the same way.
         """
-        try:
-            sys.path.insert(0, "/home/yoosun/evolve")
-            import config as _C
-            return str(getattr(_C, "CORE_LLM_API_KEY", "") or "")
-        except Exception:                   # noqa: BLE001
-            return ""
+        import credential as _CR
+        return _CR.api_key()
 
     ap.add_argument("--api-key",
                     default=(os.environ.get("OPENAI_API_KEY")

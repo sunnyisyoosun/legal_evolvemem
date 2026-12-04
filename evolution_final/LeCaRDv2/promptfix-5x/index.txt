@@ -1,0 +1,9 @@
+# runs under evolution_final/LeCaRDv2/promptfix-5x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261204_12:54     promptfix-5x              7 bundles      1 elitist    0.0023   0.4097   0.4087   0.0010
+20261204_13:02     promptfix-5x              7 bundles      2 elitist    0.0023   0.4097   0.4078   0.0019
+20261204_13:10     promptfix-5x              7 bundles      3 elitist    0.0023   0.4093   0.4072   0.0020
+20261204_13:19     promptfix-5x              7 bundles      4 elitist    0.0023   0.4036   0.4036   0.0000
+20261204_13:28     promptfix-5x              7 bundles      5 elitist    0.0023   0.4097   0.4092   0.0006
