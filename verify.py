@@ -1017,6 +1017,86 @@ def check_seams(dataset: str) -> list[str]:
     return bad
 
 
+def check_credential() -> list[str]:
+    """4c16. the key is resolved in one place, and a keyless run refuses.
+
+    `learn_recipes.py` had no `config.py` fallback while three other files
+    did. A detached run therefore reached OpenRouter with no credential,
+    took 401 eight times, and wrote eight store rows reading
+    `rejected: invalid: no JSON object in the response`. Read later, that
+    store says the LLM proposed eight recipes and measurement refused all
+    eight. The model never answered. The rows were deleted.
+
+    This is 2026-12-02 in a different file -- that time a keyless wrapper
+    emptied four live rewrite caches before dying -- and the lesson had been
+    written into three files, which is exactly why the fourth did not have
+    it. So the gate asserts ONE implementation, and exercises the refusal.
+    """
+    import glob as _g
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"credential: {msg}")
+
+    CRED = importlib.import_module("credential")
+
+    # 1. one implementation.
+    #
+    # `config.py` is excluded because it DEFINES the key -- it is the source
+    # of truth, symlinked in from /home/yoosun/evolve, not a resolver. This
+    # file is excluded because the gate names the constant in its own prose.
+    others = [f for f in sorted(_g.glob("*.py"))
+              if f not in ("credential.py", "config.py", "verify.py")
+              and "CORE_LLM_API_KEY" in open(f, encoding="utf-8").read()]
+    if others:
+        fail(f"{others} resolve the API key themselves; one copy per file is "
+             f"one chance per file to be the one without the fallback")
+
+    # 2. a remote endpoint with no key must REFUSE, not return "".
+    #
+    # The environment cannot be made keyless from here: `config.py` is
+    # SYMLINKED into this directory, so `import config` finds it through
+    # sys.path[0] whatever else is stripped. The first version of this check
+    # manipulated sys.path and reported a fault that was its own. So stub
+    # the resolver -- the refusal logic is what is under test, not the
+    # machine's configuration.
+    _real = CRED.api_key
+    try:
+        CRED.api_key = lambda explicit=None: ""
+        try:
+            CRED.require("gate", "https://openrouter.ai/api/v1")
+            fail("require() returned instead of refusing when no key exists "
+                 "for a remote endpoint -- a keyless run does not fail "
+                 "loudly, it records a plausible account of nothing")
+        except SystemExit:
+            pass
+        # A local endpoint legitimately has no credential: it must not refuse.
+        try:
+            if CRED.require("gate", "http://localhost:8000") != "EMPTY":
+                fail("require() must return EMPTY for a keyless localhost "
+                     "endpoint")
+        except SystemExit:
+            fail("require() refuses a localhost endpoint, where having no "
+                 "key is correct")
+    finally:
+        CRED.api_key = _real
+
+    # 3. every LLM caller goes through it
+    for f in ("learn_recipes.py", "query_rewrite.py", "listwise_rerank.py",
+              "legal_evolve.py"):
+        if not os.path.exists(f):
+            continue
+        if "credential" not in open(f, encoding="utf-8").read():
+            fail(f"{f} calls an LLM without importing `credential`")
+
+    if bad:
+        print(f"    credential       {len(bad)} fault(s), see below")
+    else:
+        print("    credential       one resolver, refusal exercised, four "
+              "callers wired")
+    return bad
+
+
 def check_rubric(dataset: str) -> list[str]:
     """4c15. the Decision Rubric must not point at what is not there.
 
@@ -1550,7 +1630,7 @@ def main() -> int:
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
                                       "main", "records", "bm25",
-                                      "rubric"],
+                                      "rubric", "credential"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -1561,6 +1641,8 @@ def main() -> int:
         bad += check_levers()
     if a.only in (None, "seams"):
         bad += check_seams(targets[0])
+    if a.only in (None, "credential"):
+        bad += check_credential()
     if a.only in (None, "rubric"):
         bad += check_rubric(targets[0])
     if a.only in (None, "bm25"):

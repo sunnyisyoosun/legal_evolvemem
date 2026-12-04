@@ -2100,12 +2100,8 @@ def main():
         how four rewrite caches were emptied before anything was written on
         2026-12-02. `query_rewrite` reads config the same way.
         """
-        try:
-            sys.path.insert(0, "/home/yoosun/evolve")
-            import config as _C
-            return str(getattr(_C, "CORE_LLM_API_KEY", "") or "")
-        except Exception:                   # noqa: BLE001
-            return ""
+        import credential as _CR
+        return _CR.api_key()
 
     ap.add_argument("--api-key",
                     default=(os.environ.get("OPENAI_API_KEY")

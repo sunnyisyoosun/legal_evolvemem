@@ -18,6 +18,7 @@ from dataclasses import asdict, replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import legal_retriever as L
+import credential as CRED
 import measurement as RL
 from legal_meta import LANG_OF
 from evaluate import CASE_DIR, QRELS, EVAL_K, in_split, weak_config, per_query
@@ -39,10 +40,9 @@ def main():
         "OPENAI_API_BASE", DEFAULT_BASE_URL))
     ap.add_argument("--model", default=os.environ.get(
         "EVOLVE_MODEL", DEFAULT_MODEL))
-    ap.add_argument("--api-key",
-                    default=(os.environ.get("OPENAI_API_KEY")
-                             or os.environ.get("OPENROUTER_API_KEY")
-                             or "EMPTY"))
+    ap.add_argument("--api-key", default=None,
+                    help="prefer the environment or config.py; a key on the "
+                         "command line is world-readable in ps")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--temperature", type=float, default=0.3,
                     help="proposal sampling temperature. 0.3 collapsed onto "
@@ -116,12 +116,42 @@ def main():
     # level tightens as the count grows (measurement.admit).
     n_tested = 0
 
-    llm = make_llm_call(a.base_url, a.model, api_key=a.api_key,
+    # Check the credential BEFORE anything is written. This file had no
+    # config.py fallback, so a detached run reached OpenRouter keyless, got
+    # 401 eight times, and stored eight rows reading "rejected: invalid: no
+    # JSON object in the response" -- a record of the LLM refusing eight
+    # recipes it never saw.
+    _key = CRED.require("learn_recipes", a.base_url, a.api_key)
+    llm = make_llm_call(a.base_url, a.model, api_key=_key,
                         seed=None if a.seed < 0 else a.seed)
 
+    # The proposal prompt must offer the SAME action space the loop has.
+    #
+    # `RL.ALLOWED_FIELDS` is a module constant computed at import, so it is
+    # dataset-independent, while the loop drops fields per dataset (rerank
+    # when the cache covers under 95%, rewrite when every measured rule was
+    # refused). Without this the first live proposal on LeCaRDv2 was
+    # `enable_rerank: true, rerank_alpha: 2.0` -- a lever the loop cannot
+    # write and a value outside its declared range -- and it was then
+    # MEASURED against a cache covering 80% of the fold. A proposal budget
+    # spent on unavailable levers makes "the LLM cannot propose a recipe"
+    # come out true for the wrong reason.
+    #
+    # The dropped set is read from the loop's own installer, not copied.
+    import legal_evolve as _LE
+    import evolvemem.diagnosis as _DIAG
+    _LE._install_diagnosis_context(
+        [{"category": c, "meta": {"qtype": f"class{c}"}} for c in (1, 2)],
+        a.dataset)
+    _space = set(_DIAG.ACTION_FIELDS or RL.ALLOWED_FIELDS)
+    _off = sorted(set(RL.ALLOWED_FIELDS) - _space)
+    if _off:
+        print(f"이 데이터셋에서 제외된 필드: {_off}", flush=True)
+
     for i in range(a.proposals):
-        banned = (RL.crowded_fields(store, k=a.rotate_crowded)
-                  if a.rotate_crowded else [])
+        banned = sorted(set(_off) | set(
+            RL.crowded_fields(store, k=a.rotate_crowded)
+            if a.rotate_crowded else []))
         prompt = RL.build_prompt(asdict(base_cfg), store, cot=not a.no_cot,
                                  banned=banned)
         t0 = time.time()
