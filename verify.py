@@ -1523,6 +1523,18 @@ def check_records(_selftest: bool = False) -> list[str]:
     # The point of moving the file was that it cannot drift. Check that it
     # has not: each `select_*.json` names datasets, and it sits in a
     # directory whose replicate count is knowable.
+    # Any directory under evolution_final that holds a record but is not a
+    # dataset. The first version of this check iterated `sorted(LANG_OF)`,
+    # so when the writer treated the report's meta keys as datasets and
+    # created `evolution_final/_select_rule/final-5x/select_cv.json` the
+    # gate walked straight past it -- and the files reached a commit.
+    import glob as _gg
+    for _stray in sorted(_gg.glob("evolution_final/*/*/select_*.json")):
+        _owner = _stray.split(os.sep)[1]
+        if _owner not in LANG_OF:
+            fail(f"{_stray} sits under '{_owner}', which is not a dataset: "
+                 f"a record was written for something that has no run")
+
     for _ds in sorted(LANG_OF):
         _rundir = os.path.join("evolution_final", _ds, "final-5x")
         if not os.path.isdir(_rundir):
