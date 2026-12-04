@@ -1,0 +1,257 @@
+{
+ "_rescore_path": "fast",
+ "_rescore_note": "질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 train 120질의에서 평균이 소수 8자리까지 동일하고(0.45438933) 2.93배 빠르다. 진화 런은 이 경로를 쓰지 않는다",
+ "LeCaRDv2": {
+  "provenance": {
+   "diagnosis_model": "anthropic/claude-haiku-5.5",
+   "base_url": "https://openrouter.ai/api/v1",
+   "rewrite_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars3000",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "de2b8a386ab8"
+  },
+  "theta0": {
+   "train": 0.3885,
+   "val": 0.4009,
+   "test": 0.3772
+  },
+  "n": {
+   "train": 576,
+   "val": 64,
+   "test": 160
+  },
+  "floor_scaled": {
+   "train": 0.0023,
+   "val": 0.0069,
+   "test": 0.00436
+  },
+  "replicates": [
+   {
+    "run": "20261203_16:17",
+    "selected": "round_6",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 20,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5
+    },
+    "train": {
+     "score": 0.4028,
+     "delta": 0.0144,
+     "ci95": [
+      0.0082,
+      0.0202
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4144,
+     "delta": 0.0135,
+     "ci95": [
+      -0.0028,
+      0.0315
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.3947,
+     "delta": 0.0175,
+     "ci95": [
+      0.0082,
+      0.0277
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_16:25",
+    "selected": "round_6",
+    "config": {
+     "semantic_top_k": 100,
+     "structured_top_k": 50,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "mmr_diversity_weight": 0.2
+    },
+    "train": {
+     "score": 0.403,
+     "delta": 0.0146,
+     "ci95": [
+      0.0088,
+      0.0203
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4144,
+     "delta": 0.0135,
+     "ci95": [
+      -0.0023,
+      0.031
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.3936,
+     "delta": 0.0164,
+     "ci95": [
+      0.0073,
+      0.0265
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_16:34",
+    "selected": "round_6",
+    "config": {
+     "semantic_top_k": 100,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "per_category_overrides": {
+      "4": {
+       "keyword_top_k": 200
+      },
+      "8": {
+       "keyword_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.406,
+     "delta": 0.0175,
+     "ci95": [
+      0.0116,
+      0.0236
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4185,
+     "delta": 0.0176,
+     "ci95": [
+      0.0009,
+      0.0354
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3965,
+     "delta": 0.0193,
+     "ci95": [
+      0.0095,
+      0.0303
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_16:46",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 100,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "per_category_overrides": {
+      "4": {
+       "structured_top_k": 100
+      },
+      "1": {
+       "structured_top_k": 100
+      }
+     }
+    },
+    "train": {
+     "score": 0.4069,
+     "delta": 0.0184,
+     "ci95": [
+      0.0125,
+      0.0245
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4194,
+     "delta": 0.0185,
+     "ci95": [
+      0.0012,
+      0.0368
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3975,
+     "delta": 0.0202,
+     "ci95": [
+      0.0104,
+      0.0313
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_16:55",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 100,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5
+    },
+    "train": {
+     "score": 0.4069,
+     "delta": 0.0184,
+     "ci95": [
+      0.0125,
+      0.0245
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4194,
+     "delta": 0.0185,
+     "ci95": [
+      0.0012,
+      0.0368
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3975,
+     "delta": 0.0202,
+     "ci95": [
+      0.0104,
+      0.0313
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   }
+  ]
+ }
+}

@@ -1190,6 +1190,13 @@ def _write_run_config(cfg, a, accept_thr, thr_why, tau_rev, tau_why) -> None:
                          "incumbent on delta > 0, without the threshold. "
                          "Use `runs.py replay` on this folder.",
         },
+        # Which scoring path produced the numbers. The 12-03 runs were CPU;
+        # FAST (token memoisation + GPU semantic) is the default from 12-04.
+        # Metric-identical where measured, but the per-view evidence the
+        # prompt shows can differ, so the trajectory is not guaranteed.
+        "scoring": {"fast_rescore": L.FAST_RESCORE,
+                    "semantic_device": (L.SEMANTIC_DEVICE if L.FAST_RESCORE
+                                        else "numpy/cpu")},
         "llm": {"model": a.model or "(env EVOLVE_MODEL)",
                 "base_url": a.base_url,
                 # Part of the condition, and it was missing. The diagnosis

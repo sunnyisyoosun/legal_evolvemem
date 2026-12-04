@@ -1,0 +1,798 @@
+{
+ "LeCaRDv2": {
+  "provenance": {
+   "diagnosis_model": "openai/gpt-oss-120b",
+   "base_url": "https://openrouter.ai/api/v1",
+   "rewrite_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars3000",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "de2b8a386ab8"
+  },
+  "theta0": {
+   "train": 0.3885,
+   "val": 0.4009,
+   "test": 0.3772
+  },
+  "n": {
+   "train": 576,
+   "val": 64,
+   "test": 160
+  },
+  "floor_scaled": {
+   "train": 0.0023,
+   "val": 0.0069,
+   "test": 0.00436
+  },
+  "replicates": [
+   {
+    "run": "20261203_14:23",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf"
+    },
+    "train": {
+     "score": 0.4049,
+     "delta": 0.0164,
+     "ci95": [
+      0.0097,
+      0.0234
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4223,
+     "delta": 0.0214,
+     "ci95": [
+      0.0035,
+      0.0406
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3954,
+     "delta": 0.0182,
+     "ci95": [
+      0.0064,
+      0.0305
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_14:30",
+    "selected": "round_4",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "per_category_overrides": {
+      "4": {
+       "keyword_top_k": 200
+      },
+      "8": {
+       "keyword_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.4086,
+     "delta": 0.0201,
+     "ci95": [
+      0.0144,
+      0.026
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4221,
+     "delta": 0.0212,
+     "ci95": [
+      0.0035,
+      0.0393
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3995,
+     "delta": 0.0222,
+     "ci95": [
+      0.0124,
+      0.033
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_14:36",
+    "selected": "round_4",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5
+    },
+    "train": {
+     "score": 0.4092,
+     "delta": 0.0207,
+     "ci95": [
+      0.0148,
+      0.0266
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4232,
+     "delta": 0.0223,
+     "ci95": [
+      0.0055,
+      0.0403
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3995,
+     "delta": 0.0222,
+     "ci95": [
+      0.0121,
+      0.0331
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_14:43",
+    "selected": "round_1",
+    "config": {
+     "semantic_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5
+    },
+    "train": {
+     "score": 0.4036,
+     "delta": 0.0152,
+     "ci95": [
+      0.0094,
+      0.0208
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4187,
+     "delta": 0.0178,
+     "ci95": [
+      0.001,
+      0.0353
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3946,
+     "delta": 0.0174,
+     "ci95": [
+      0.0079,
+      0.0274
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_14:54",
+    "selected": "round_4",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4
+    },
+    "train": {
+     "score": 0.406,
+     "delta": 0.0175,
+     "ci95": [
+      0.0122,
+      0.0227
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.4193,
+     "delta": 0.0184,
+     "ci95": [
+      0.0028,
+      0.0351
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.3956,
+     "delta": 0.0184,
+     "ci95": [
+      0.0099,
+      0.0273
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   }
+  ]
+ },
+ "LeCaRD": {
+  "provenance": {
+   "diagnosis_model": "openai/gpt-oss-120b",
+   "base_url": "https://openrouter.ai/api/v1",
+   "rewrite_stamp": "strip_normalize|zh|de2b8a386ab8|anthropic/claude-haiku-5.5|chars2500",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "de2b8a386ab8"
+  },
+  "theta0": {
+   "train": 0.6637,
+   "val": 0.506,
+   "test": 0.6179
+  },
+  "n": {
+   "train": 79,
+   "val": 8,
+   "test": 20
+  },
+  "floor_scaled": {
+   "train": 0.01033,
+   "val": 0.03246,
+   "test": 0.02053
+  },
+  "replicates": [
+   {
+    "run": "20261203_14:22",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:23",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:25",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:26",
+    "selected": null
+   },
+   {
+    "run": "20261203_14:27",
+    "selected": null
+   }
+  ]
+ },
+ "_rescore_path": "fast",
+ "_rescore_note": "질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 train 120질의에서 평균이 소수 8자리까지 동일하고(0.45438933) 2.93배 빠르다. 진화 런은 이 경로를 쓰지 않는다",
+ "COLIEE": {
+  "provenance": {
+   "diagnosis_model": "openai/gpt-oss-120b",
+   "base_url": "https://openrouter.ai/api/v1",
+   "rewrite_stamp": "strip_normalize|en|691021a8ae36|anthropic/claude-haiku-5.5|chars12000",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "691021a8ae36"
+  },
+  "theta0": {
+   "train": 0.2413,
+   "val": 0.2499,
+   "test": 0.2531
+  },
+  "n": {
+   "train": 1148,
+   "val": 127,
+   "test": 398
+  },
+  "floor_scaled": {
+   "train": 0.00286,
+   "val": 0.0086,
+   "test": 0.00486
+  },
+  "replicates": [
+   {
+    "run": "20261203_14:22",
+    "selected": "round_4",
+    "config": {
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.6
+    },
+    "train": {
+     "score": 0.2416,
+     "delta": 0.0003,
+     "ci95": [
+      -0.0051,
+      0.006
+     ],
+     "over_floor": false,
+     "sep": false
+    },
+    "val": {
+     "score": 0.2675,
+     "delta": 0.0176,
+     "ci95": [
+      -0.0003,
+      0.0371
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.2512,
+     "delta": -0.0019,
+     "ci95": [
+      -0.0122,
+      0.008
+     ],
+     "over_floor": false,
+     "sep": false
+    }
+   },
+   {
+    "run": "20261203_15:10",
+    "selected": "round_6",
+    "config": {
+     "semantic_top_k": 200,
+     "structured_top_k": 30,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "weight_structured": 0.3,
+     "per_category_overrides": {
+      "3": {
+       "semantic_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.2452,
+     "delta": 0.0039,
+     "ci95": [
+      -0.0022,
+      0.0103
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "val": {
+     "score": 0.2621,
+     "delta": 0.0122,
+     "ci95": [
+      -0.0069,
+      0.0298
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.2599,
+     "delta": 0.0068,
+     "ci95": [
+      -0.0036,
+      0.017
+     ],
+     "over_floor": true,
+     "sep": false
+    }
+   },
+   {
+    "run": "20261203_15:59",
+    "selected": "round_3",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "per_category_overrides": {
+      "3": {
+       "structured_top_k": 100
+      }
+     }
+    },
+    "train": {
+     "score": 0.25,
+     "delta": 0.0087,
+     "ci95": [
+      0.0017,
+      0.0163
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.2649,
+     "delta": 0.015,
+     "ci95": [
+      -0.0096,
+      0.0368
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.264,
+     "delta": 0.0109,
+     "ci95": [
+      -0.0017,
+      0.0227
+     ],
+     "over_floor": true,
+     "sep": false
+    }
+   },
+   {
+    "run": "20261203_16:47",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_query_rewrite": true,
+     "per_category_overrides": {
+      "3": {
+       "structured_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.2569,
+     "delta": 0.0156,
+     "ci95": [
+      0.0081,
+      0.0237
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.2644,
+     "delta": 0.0145,
+     "ci95": [
+      -0.01,
+      0.0378
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.2736,
+     "delta": 0.0204,
+     "ci95": [
+      0.0071,
+      0.0327
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_17:31",
+    "selected": "round_6",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "per_category_overrides": {
+      "1": {
+       "keyword_top_k": 200
+      },
+      "3": {
+       "keyword_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.2502,
+     "delta": 0.0089,
+     "ci95": [
+      0.0019,
+      0.0165
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.2642,
+     "delta": 0.0143,
+     "ci95": [
+      -0.01,
+      0.0357
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.264,
+     "delta": 0.0108,
+     "ci95": [
+      -0.0019,
+      0.0226
+     ],
+     "over_floor": true,
+     "sep": false
+    }
+   }
+  ]
+ },
+ "LEGAR_stricter": {
+  "provenance": {
+   "diagnosis_model": "openai/gpt-oss-120b",
+   "base_url": "https://openrouter.ai/api/v1",
+   "rewrite_stamp": "strip_normalize|ko|251f3b8a9c8e|anthropic/claude-haiku-5.5|chars8000",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "251f3b8a9c8e"
+  },
+  "theta0": {
+   "train": 0.0516,
+   "val": 0.0575,
+   "test": 0.0598
+  },
+  "n": {
+   "train": 4228,
+   "val": 414,
+   "test": 1161
+  },
+  "floor_scaled": {
+   "train": 0.0011,
+   "val": 0.00352,
+   "test": 0.0021
+  },
+  "replicates": [
+   {
+    "run": "20261203_14:22",
+    "selected": "round_6",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_keyword": 0.5
+    },
+    "train": {
+     "score": 0.0641,
+     "delta": 0.0126,
+     "ci95": [
+      0.009,
+      0.0162
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.0633,
+     "delta": 0.0058,
+     "ci95": [
+      -0.0062,
+      0.0186
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.0621,
+     "delta": 0.0023,
+     "ci95": [
+      -0.005,
+      0.0091
+     ],
+     "over_floor": true,
+     "sep": false
+    }
+   },
+   {
+    "run": "20261203_15:04",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 50,
+     "structured_top_k": 30,
+     "fusion_mode": "rrf",
+     "weight_structured": 1.0
+    },
+    "train": {
+     "score": 0.0617,
+     "delta": 0.0101,
+     "ci95": [
+      0.0063,
+      0.0138
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.068,
+     "delta": 0.0105,
+     "ci95": [
+      -0.0015,
+      0.0229
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.0633,
+     "delta": 0.0035,
+     "ci95": [
+      -0.0042,
+      0.0109
+     ],
+     "over_floor": true,
+     "sep": false
+    }
+   },
+   {
+    "run": "20261203_15:45",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "enable_query_rewrite": true,
+     "per_category_overrides": {
+      "4": {
+       "semantic_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.0691,
+     "delta": 0.0176,
+     "ci95": [
+      0.0144,
+      0.0207
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.0684,
+     "delta": 0.0109,
+     "ci95": [
+      0.0007,
+      0.0207
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.0687,
+     "delta": 0.0089,
+     "ci95": [
+      0.0031,
+      0.0151
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_16:24",
+    "selected": "round_4",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "enable_query_rewrite": true
+    },
+    "train": {
+     "score": 0.0691,
+     "delta": 0.0176,
+     "ci95": [
+      0.0144,
+      0.0207
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.0684,
+     "delta": 0.0109,
+     "ci95": [
+      0.0007,
+      0.0207
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "test": {
+     "score": 0.0687,
+     "delta": 0.0089,
+     "ci95": [
+      0.0031,
+      0.0151
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261203_17:11",
+    "selected": "round_5",
+    "config": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200,
+     "fusion_mode": "rrf",
+     "weight_structured": 1.0,
+     "per_category_overrides": {
+      "1": {
+       "semantic_top_k": 200
+      },
+      "2": {
+       "semantic_top_k": 200
+      }
+     }
+    },
+    "train": {
+     "score": 0.0626,
+     "delta": 0.011,
+     "ci95": [
+      0.008,
+      0.014
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.0665,
+     "delta": 0.0089,
+     "ci95": [
+      -0.0013,
+      0.019
+     ],
+     "over_floor": true,
+     "sep": false
+    },
+    "test": {
+     "score": 0.065,
+     "delta": 0.0053,
+     "ci95": [
+      -0.0013,
+      0.0118
+     ],
+     "over_floor": true,
+     "sep": false
+    }
+   }
+  ]
+ }
+}

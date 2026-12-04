@@ -1,0 +1,9 @@
+# runs under evolution_final/LEGAR_stricter/final-5x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261203_14:22     final-5x                  7 bundles      1 elitist    0.0011   0.0641   0.0638   0.0004
+20261203_15:04     final-5x                  7 bundles      2 elitist    0.0011   0.0626   0.0622   0.0004
+20261203_15:45     final-5x                  7 bundles      3 elitist    0.0011   0.0685   0.0685   0.0000
+20261203_16:24     final-5x                  7 bundles      4 elitist    0.0011   0.0685   0.0685   0.0000
+20261203_17:11     final-5x                  7 bundles      5 elitist    0.0011   0.0636   0.0626   0.0011

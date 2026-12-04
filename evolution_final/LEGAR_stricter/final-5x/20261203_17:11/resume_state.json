@@ -1,0 +1,256 @@
+{
+  "round": 6,
+  "ret_config": {
+    "semantic_top_k": 200,
+    "keyword_top_k": 200,
+    "structured_top_k": 200,
+    "max_context": 100,
+    "enable_entity_swap": true,
+    "entity_swap_semantic_k": 15,
+    "entity_swap_keyword_k": 200,
+    "fusion_mode": "weighted_sum",
+    "weight_semantic": 1.0,
+    "weight_keyword": 1.0,
+    "weight_structured": 0.5,
+    "enable_rerank": false,
+    "rerank_top_k": 0,
+    "rerank_alpha": 1.0,
+    "enable_query_rewrite": true,
+    "query_rewrite_repeat": 1,
+    "enable_chapter_filter": false,
+    "time_decay_half_life_days": null,
+    "recency_weight": 0.0,
+    "reference_date": null,
+    "reflection_rounds": 0,
+    "answer_style": "concise",
+    "per_category_overrides": {},
+    "enable_query_decomposition": false,
+    "decomposition_max_subqs": 3,
+    "decomposition_merge_top_k": 10,
+    "enable_intent_planning": false,
+    "intent_max_subqs": 4,
+    "intent_merge_top_k": 15,
+    "intent_final_context": 25,
+    "enable_coverage_reflection": false,
+    "coverage_max_rounds": 2,
+    "coverage_gap_max_queries": 3,
+    "enable_kg_expansion": false,
+    "kg_expand_top_k": 10,
+    "kg_seed_top_k": 10,
+    "kg_min_score": 2.0,
+    "kg_keep_strategy": "replace_tail",
+    "enable_answer_verification": false,
+    "verification_style": "strict",
+    "locomo_cat5_mcq": false,
+    "locomo_cat1_single_fact": false,
+    "locomo_cat2_temporal_format": false,
+    "locomo_cat3_inferential_nuanced": false,
+    "locomo_cat4_verbatim_copy": false,
+    "answer_model": null,
+    "answer_model_ensemble": null,
+    "mmr_diversity_weight": 0.0,
+    "mmr_candidate_pool": 40
+  },
+  "best_f1": 0.06363563304638525,
+  "best_round": 4,
+  "best_config": {
+    "semantic_top_k": 200,
+    "keyword_top_k": 200,
+    "structured_top_k": 200,
+    "max_context": 100,
+    "enable_entity_swap": true,
+    "entity_swap_semantic_k": 15,
+    "entity_swap_keyword_k": 200,
+    "fusion_mode": "rrf",
+    "weight_semantic": 1.0,
+    "weight_keyword": 1.0,
+    "weight_structured": 0.5,
+    "enable_rerank": false,
+    "rerank_top_k": 0,
+    "rerank_alpha": 1.0,
+    "enable_query_rewrite": false,
+    "query_rewrite_repeat": 1,
+    "enable_chapter_filter": false,
+    "time_decay_half_life_days": null,
+    "recency_weight": 0.0,
+    "reference_date": null,
+    "reflection_rounds": 0,
+    "answer_style": "concise",
+    "per_category_overrides": {},
+    "enable_query_decomposition": false,
+    "decomposition_max_subqs": 3,
+    "decomposition_merge_top_k": 10,
+    "enable_intent_planning": false,
+    "intent_max_subqs": 4,
+    "intent_merge_top_k": 15,
+    "intent_final_context": 25,
+    "enable_coverage_reflection": false,
+    "coverage_max_rounds": 2,
+    "coverage_gap_max_queries": 3,
+    "enable_kg_expansion": false,
+    "kg_expand_top_k": 10,
+    "kg_seed_top_k": 10,
+    "kg_min_score": 2.0,
+    "kg_keep_strategy": "replace_tail",
+    "enable_answer_verification": false,
+    "verification_style": "strict",
+    "locomo_cat5_mcq": false,
+    "locomo_cat1_single_fact": false,
+    "locomo_cat2_temporal_format": false,
+    "locomo_cat3_inferential_nuanced": false,
+    "locomo_cat4_verbatim_copy": false,
+    "answer_model": null,
+    "answer_model_ensemble": null,
+    "mmr_diversity_weight": 0.0,
+    "mmr_candidate_pool": 40
+  },
+  "attempt_history": [
+    {
+      "round": 0,
+      "diff": {},
+      "f1_before": null,
+      "f1_after": 0.05156429468481737,
+      "delta": 0.0,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": [
+        "weight_semantic",
+        "semantic_top_k",
+        "weight_structured",
+        "structured_top_k",
+        "fusion_mode"
+      ]
+    },
+    {
+      "round": 1,
+      "diff": {
+        "keyword_top_k": [
+          100,
+          200
+        ],
+        "fusion_mode": [
+          "keyword_only",
+          "rrf"
+        ],
+        "semantic_top_k": [
+          0,
+          200
+        ]
+      },
+      "f1_before": 0.05156429468481737,
+      "f1_after": 0.06257349941236315,
+      "delta": 0.011009204727545775,
+      "accepted": true,
+      "llm_status": "ok",
+      "inert_fields": [
+        "weight_structured",
+        "structured_top_k"
+      ]
+    },
+    {
+      "round": 2,
+      "diff": {
+        "enable_entity_swap": [
+          false,
+          true
+        ],
+        "structured_top_k": [
+          0,
+          100
+        ]
+      },
+      "f1_before": 0.06257349941236315,
+      "f1_after": 0.06279899538066726,
+      "delta": 0.00022549596830410967,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 3,
+      "diff": {
+        "fusion_mode": [
+          "rrf",
+          "weighted_sum"
+        ],
+        "structured_top_k": [
+          100,
+          200
+        ]
+      },
+      "f1_before": 0.06279899538066726,
+      "f1_after": 0.05900373906351672,
+      "delta": -0.003795256317150539,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 4,
+      "diff": {
+        "entity_swap_keyword_k": [
+          100,
+          200
+        ],
+        "structured_top_k": [
+          100,
+          200
+        ]
+      },
+      "f1_before": 0.06279899538066726,
+      "f1_after": 0.06363563304638525,
+      "delta": 0.0008366376657179958,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 5,
+      "diff": {
+        "per_category_overrides": [
+          {},
+          {
+            "1": {
+              "semantic_top_k": 200
+            },
+            "2": {
+              "semantic_top_k": 200
+            }
+          }
+        ],
+        "weight_structured": [
+          0.5,
+          1.0
+        ]
+      },
+      "f1_before": 0.06363563304638525,
+      "f1_after": 0.06299382997493337,
+      "delta": -0.0006418030714518824,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    },
+    {
+      "round": 6,
+      "diff": {},
+      "f1_before": 0.06363563304638525,
+      "f1_after": 0.06363563304638525,
+      "delta": 0.0,
+      "accepted": false,
+      "llm_status": "ok",
+      "inert_fields": []
+    }
+  ],
+  "pending_diff": {
+    "fusion_mode": [
+      "rrf",
+      "weighted_sum"
+    ],
+    "enable_query_rewrite": [
+      false,
+      true
+    ]
+  },
+  "consec_noaccept": 2,
+  "pending_llm_status": "ok"
+}

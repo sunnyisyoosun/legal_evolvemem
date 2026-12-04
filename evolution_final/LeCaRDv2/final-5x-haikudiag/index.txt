@@ -1,0 +1,9 @@
+# runs under evolution_final/LeCaRDv2/final-5x-haikudiag
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261203_16:17     final-5x-haikudiag        7 bundles      1 elitist    0.0023   0.4028   0.4028   0.0000
+20261203_16:25     final-5x-haikudiag        7 bundles      2 elitist    0.0023   0.4030   0.4030   0.0000
+20261203_16:34     final-5x-haikudiag        7 bundles      3 elitist    0.0023   0.4060   0.4057   0.0003
+20261203_16:46     final-5x-haikudiag        7 bundles      4 elitist    0.0023   0.4069   0.4069   0.0000
+20261203_16:55     final-5x-haikudiag        7 bundles      5 elitist    0.0023   0.4069   0.4060   0.0009
