@@ -245,15 +245,29 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                   "lang": lang,
                   "prompt_sha256_12": cache_stamp(lang).split("|")[2],
                   "max_chars_of_query": max_chars},
-            content={"entries": len(cache), "empty": len(vals) - len(full),
-                     "median_chars": (round(_st.median([len(v) for v in full]))
-                                      if full else 0),
-                     "min_chars": min((len(v) for v in full), default=0),
-                     "max_chars": max((len(v) for v in full), default=0)},
+            content=content_fingerprint(cache),
             how_used="legal_retriever.expand_query appends the value to the "
                      "BM25 query text; the semantic view is pinned to the "
                      "row text and never sees it")
     return cache
+
+
+def content_fingerprint(cache: dict) -> dict:
+    """The `content` block of a rewrite cache's .meta.json.
+
+    Factored out so verify.py's gate 4c12 recomputes it with the SAME
+    arithmetic the writer used. A copy of the formula drifts: `int()`
+    instead of `round()` on an even-length median differs by one, and the
+    gate then reports a mismatch that is its own.
+    """
+    import statistics as _s
+    vals = [str(v) for v in cache.values()]
+    full = [v for v in vals if v.strip()]
+    return {"entries": len(cache), "empty": len(vals) - len(full),
+            "median_chars": (round(_s.median([len(v) for v in full]))
+                             if full else 0),
+            "min_chars": min((len(v) for v in full), default=0),
+            "max_chars": max((len(v) for v in full), default=0)}
 
 
 def rrf(lists: list[list[str]], k: int = 60, top_n: int = 30) -> list[str]:

@@ -1117,8 +1117,89 @@ def check_records(_selftest: bool = False) -> list[str]:
                 fail(f"{_path} reports {len(_rows)} replicates but "
                      f"{len(_reps)} run directories sit beside it -- one of "
                      f"the two is stale")
+    # 4c12. a live cache's stamp must describe the body sitting next to it
+    #
+    # The split is structural, not accidental: `.stamp` and `.meta.json` are
+    # TRACKED (provenance is the only record of what a number rests on) and
+    # the body `.json` is gitignored (it is regenerable and large). So any
+    # git operation moves one and not the other. On 2026-12-04 a merge that
+    # pulled in a revert did exactly this: the four live rewrite caches held
+    # haiku-5.5 bodies under gpt-oss-120b stamps, and a cv selection run
+    # recorded `rewrite_writer: openai/gpt-oss-120b` over haiku data before
+    # anything noticed. Nothing in the pipeline could have caught it --
+    # `measure.py` compares the stamp to what it EXPECTS, never to the body.
+    #
+    # The body is checked through `query_rewrite.content_fingerprint`, the
+    # writer's own function, so the gate cannot drift from it. The
+    # fingerprint discriminates: the two writers' LeCaRDv2 bodies differ at
+    # median 148 vs 80 chars and min 45 vs 11.
+    import query_rewrite as _QR
+
+    def _live_cache_faults(body: str, stamp_p: str, meta_p: str) -> list[str]:
+        out = []
+        for _p in (stamp_p, meta_p):
+            if not os.path.exists(_p):
+                out.append(f"{body} has no {os.path.basename(_p)}: the body "
+                           f"is gitignored, so without it there is no record "
+                           f"of what produced these numbers")
+        if out:
+            return out
+        _stamp = open(stamp_p, encoding="utf-8").read().strip()
+        try:
+            _meta = _json.load(open(meta_p, encoding="utf-8"))
+        except ValueError as _e:
+            return [f"{meta_p} does not parse ({_e})"]
+        if _stamp != str(_meta.get("stamp", "")).strip():
+            out.append(f"{body}: .stamp says {_stamp!r} and .meta.json says "
+                       f"{_meta.get('stamp')!r} -- the two provenance files "
+                       f"have come apart")
+        _said = _meta.get("content")
+        if _said:
+            try:
+                _got = _QR.content_fingerprint(
+                    _json.load(open(body, encoding="utf-8")))
+            except (OSError, ValueError) as _e:
+                return out + [f"{body} does not parse ({_e})"]
+            if _got != _said:
+                out.append(f"{body}: the body does not match the provenance "
+                           f"beside it -- meta records {_said} and the file "
+                           f"is {_got}. The stamp is tracked and the body is "
+                           f"not, so one moved without the other, and the "
+                           f"cache is now lying about its own contents")
+        _w = (_meta.get("produced_by") or {}).get("model")
+        if _w and _w not in _stamp:
+            out.append(f"{body}: .meta.json names writer {_w!r} but the "
+                       f"stamp does not contain it")
+        return out
+
+    for _ds in sorted(LANG_OF):
+        _body = os.path.join("cache", "rewrite", f"{_ds}.json")
+        if not os.path.exists(_body):
+            continue
+        for _m in _live_cache_faults(_body, _body[:-5] + ".stamp",
+                                     _body[:-5] + ".meta.json"):
+            fail(_m)
+
     if _selftest:
         return bad
+
+    # 4c12 self-test: point the check at a body the stamp does not describe.
+    # The pre-promotion backup is exactly the wrong body -- the one the
+    # merge put back under a haiku stamp -- so if a .bak is on disk, use it.
+    _bak = [os.path.join("cache", "rewrite", f)
+            for f in sorted(os.listdir(os.path.join("cache", "rewrite")))
+            if f.endswith(".bak") and ".json." in f] \
+        if os.path.isdir(os.path.join("cache", "rewrite")) else []
+    if _bak:
+        _b = _bak[0]
+        _ds0 = os.path.basename(_b).split(".json.")[0]
+        _probe12 = _live_cache_faults(
+            _b, os.path.join("cache", "rewrite", f"{_ds0}.stamp"),
+            os.path.join("cache", "rewrite", f"{_ds0}.meta.json"))
+        if not any("lying about its own contents" in x for x in _probe12):
+            fail("gate 4c12 does not fire: the pre-promotion body under the "
+                 "current stamp is the exact state the merge produced, and "
+                 "nothing failed")
 
     # 4c11 self-test: does the merge half actually fire?
     #
