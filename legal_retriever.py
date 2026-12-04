@@ -132,8 +132,45 @@ def _set_jieba_cache() -> None:
 #
 # They are still gated, because "does not change a number" is a measurement
 # that was made on one config and one dataset, not a theorem.
-FAST_RESCORE = os.environ.get("FAST_RESCORE", "") == "1"
-SEMANTIC_DEVICE = os.environ.get("SEMANTIC_DEVICE", "cuda:0")
+# Default ON from 2026-12-04. The 20 runs finished on 12-03 used the CPU
+# path, so the flag has to appear in each run's recorded condition --
+# `config.yaml` writes it -- or a later comparison cannot tell which
+# path produced which number. Metric equality is measured, not assumed:
+# NDCG@30 identical on 576/576 LeCaRDv2 train queries and on LeCaRD's
+# whole final table, while the raw semantic top-30 order differs for
+# 196/200 (score gap 2.45e-04, the float16 accumulation limit, the same
+# on two corpora). RRF consumes RANKS, so the swaps do not survive
+# fusion. What is NOT verified is the per-view evidence table the
+# diagnosis prompt shows the LLM: the semantic view's returned SET
+# matched in only 15/200, so a run on this path can see different
+# evidence and propose differently. Same scores, possibly different
+# trajectory -- which is why the path is recorded rather than hidden.
+FAST_RESCORE = os.environ.get("FAST_RESCORE", "1") == "1"
+def _pick_device() -> str:
+    """The emptiest GPU, or CPU if there is none.
+
+    `cuda:0` as a default is wrong on a shared machine: on this one another
+    user holds 85 of its 98 GB, and a 113 MB matrix landing there competes
+    for SMs with their job -- and ours fails if they fill it. Ask the driver
+    instead of guessing, once, at import.
+    """
+    override = os.environ.get("SEMANTIC_DEVICE")
+    if override:
+        return override
+    try:
+        import torch
+        if not torch.cuda.is_available():
+            return "cpu"
+        free = []
+        for i in range(torch.cuda.device_count()):
+            f, _total = torch.cuda.mem_get_info(i)
+            free.append((f, i))
+        return f"cuda:{max(free)[1]}" if free else "cpu"
+    except Exception:                       # noqa: BLE001
+        return "cpu"
+
+
+SEMANTIC_DEVICE = _pick_device()
 _TOKCACHE: dict[tuple[int, str], list] = {}
 
 
