@@ -1262,6 +1262,40 @@ def check_records(_selftest: bool = False) -> list[str]:
                                      _body[:-5] + ".meta.json"):
             fail(_m)
 
+    # 4c14. a replicate that admitted nothing counts as delta 0
+    #
+    # Keeping theta_0 IS that replicate's outcome, not a missing
+    # observation. Dropping those rows answers "how much does the loop gain
+    # WHEN IT FINDS SOMETHING" and calls it the loop's lift, and it shrinks
+    # the significance denominator so the ratio IMPROVES as more replicates
+    # fail. With one of three admitted at +0.0150 the two readings are
+    # +0.0050 and +0.0150 -- a factor of three, from a list comprehension.
+    #
+    # The cv selection rule makes this urgent rather than academic: it is a
+    # stricter filter than maxval, so it returns None more often, and the
+    # bias grows exactly as the rule gets more honest.
+    _mixed = [{"selected": "round_3",
+               "train": {"delta": 0.03, "sep": True, "over_floor": True},
+               "val": {"delta": 0.02, "sep": True, "over_floor": True},
+               "test": {"delta": 0.015, "sep": True, "over_floor": True}},
+              {"selected": None}, {"selected": None}]
+    _d = RF.replicate_distribution(_mixed)
+    if _d.get("replicates") != 3 or _d.get("admitted") != 1:
+        fail(f"replicate_distribution miscounts: {_d.get('admitted')} of "
+             f"{_d.get('replicates')} for a 1-of-3 input")
+    if abs(_d["test"]["mean"] - 0.005) > 1e-12:
+        fail(f"replicate_distribution drops the replicates that admitted "
+             f"nothing: test mean is {_d['test']['mean']:.4f} for one "
+             f"+0.0150 among three, and the honest value is +0.0050 -- "
+             f"the reported lift is conditioned on the loop succeeding")
+    if _d["test"]["n_significant"] != 1 or _d["replicates"] != 3:
+        fail("the significance count must be out of ALL replicates: a "
+             "denominator of only the admitted ones improves as more "
+             "replicates fail")
+    if _d["test"]["min"] != 0.0:
+        fail(f"the range must include the replicates that gained nothing "
+             f"(min is {_d['test']['min']}, expected 0.0)")
+
     if _selftest:
         return bad
 

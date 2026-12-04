@@ -99,6 +99,38 @@ def provenance(ds: str, run_dirs: list[str]) -> dict:
     return out
 
 
+def replicate_distribution(rows: list[dict]) -> dict:
+    """Per-fold mean, sigma, range and significance count over replicates.
+
+    A replicate that admitted nothing has delta 0, not a missing
+    observation: keeping theta_0 IS that replicate's outcome. The first
+    version averaged over `[r for r in rows if r["selected"]]`, which
+    answers "how much does the loop gain WHEN IT FINDS SOMETHING" --
+    survivor bias -- and shrank the denominator of the significance count,
+    so the ratio improved as more replicates failed. The cv rule makes this
+    worse, not better: it is a stricter filter, so it returns None more
+    often.
+
+    Module scope so verify.py's gate 4c14 can exercise it rather than read
+    it. `admitted` is reported alongside the mean because the two answer
+    different questions and a paper needs both.
+    """
+    out = {"replicates": len(rows),
+           "admitted": sum(1 for r in rows if r.get("selected"))}
+    for s in ("train", "val", "test"):
+        v = [(r[s]["delta"] if r.get("selected") else 0.0) for r in rows]
+        if not v:
+            continue
+        out[s] = {
+            "mean": st.fmean(v),
+            "sigma": st.stdev(v) if len(v) > 1 else 0.0,
+            "min": min(v), "max": max(v),
+            "n_significant": sum(1 for r in rows if r.get("selected")
+                                 and r[s]["sep"] and r[s]["over_floor"]),
+        }
+    return out
+
+
 def _merge_write(path: str, rows: dict) -> None:
     """Re-read, then update, then write. Writing `rows` whole replaced
     the file: a run with `--datasets LeCaRDv2` deleted LeCaRD's entry,
@@ -284,17 +316,34 @@ def main() -> None:
                               f"{'*' if cell[s]['sep'] and cell[s]['over_floor'] else ' '}"
                               for s in ("train", "val", "test")), flush=True)
 
-        got = [r for r in rows if r.get("selected")]
-        if got:
-            print("\n  반복 간 분포 (Δ)", flush=True)
+        # A replicate that admitted nothing has delta 0, not a missing
+        # observation: keeping theta_0 IS that replicate's outcome. The
+        # first version averaged over `[r for r in rows if r["selected"]]`,
+        # which answers "how much does the loop gain WHEN IT FINDS
+        # SOMETHING" -- survivor bias -- and shrank the denominator of the
+        # significance count so the ratio improved as more replicates
+        # failed. The cv rule makes this worse, not better: it is a
+        # stricter filter, so it returns None more often.
+        #
+        # Both numbers are reported, because they answer different
+        # questions and the paper needs the first: `평균` is over all
+        # replicates (the method's expected lift) and `채택` says how many
+        # of them found anything at all.
+        if rows:
+            dist = replicate_distribution(rows)
+            print(f"\n  반복 간 분포 (Δ) -- 채택 "
+                  f"{dist['admitted']}/{dist['replicates']}, "
+                  f"미채택은 Δ=0 으로 센다", flush=True)
             for s in ("train", "val", "test"):
-                v = [r[s]["delta"] for r in got]
-                sd = st.stdev(v) if len(v) > 1 else 0.0
-                print(f"    {s:5s} 평균 {st.fmean(v):+.4f}  σ {sd:.4f}  "
-                      f"범위 [{min(v):+.4f}, {max(v):+.4f}]  "
-                      f"유의 {sum(1 for r in got if r[s]['sep'] and r[s]['over_floor'])}/{len(got)}",
+                d = dist.get(s)
+                if not d:
+                    continue
+                print(f"    {s:5s} 평균 {d['mean']:+.4f}  σ {d['sigma']:.4f}  "
+                      f"범위 [{d['min']:+.4f}, {d['max']:+.4f}]  "
+                      f"유의 {d['n_significant']}/{dist['replicates']}",
                       flush=True)
         report[ds] = {"provenance": prov,
+                      "distribution": replicate_distribution(rows),
                       "theta0": {s: round(st.fmean(base[s]), 4) for s in folds},
                       "n": {s: len(folds[s][1]) for s in folds},
                       "floor_scaled": {s: round(floor[s], 5) for s in folds},
