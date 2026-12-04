@@ -1011,6 +1011,88 @@ def check_seams(dataset: str) -> list[str]:
     return bad
 
 
+def check_bm25() -> list[str]:
+    """4c13. BM25 의 (k1,b,epsilon) 이 인덱스에 실제로 적용돼야 한다.
+
+    k1/b 는 `FastBM25Okapi._build` 에서 행렬에 구워진다. 그래서 파라미터를
+    바꾸는 모든 경로에 같은 함정이 있다: 값을 어디에 적어도 인덱스가 다른
+    값으로 구워져 있으면 점수는 옛 값으로 남고, 기록에는 "새 값을 시도했고
+    효과 0" 으로 남는다. 이것이 BM25 를 ② 레버로 올리기 전에 막아야 하는
+    구멍이다 -- 열어 놓고 측정하면 열두 칸의 0 을 얻고 그것을 "BM25 튜닝은
+    듣지 않는다" 로 읽게 된다(`entity_swap_semantic_k` 에서 실제로 그랬다).
+
+    소스를 읽지 않고 `align_bm25` 를 **불러서** 확인한다. 작은 합성
+    코퍼스로 충분하다 -- 진짜 코퍼스 토큰화는 COLIEE 에서 14 분이고, 이
+    게이트가 재는 것은 배선이지 토큰화가 아니다.
+    """
+    import random as _rnd
+    import numpy as _np
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"bm25: {msg}")
+
+    MBR = L.MBR
+    _r = _rnd.Random(0)
+    _vocab = [f"t{i}" for i in range(200)]
+    _corpus = [[_r.choice(_vocab) for _ in range(_r.randint(5, 400))]
+               for _ in range(200)]
+    _ids = [f"d{i}" for i in range(200)]
+    _qs = [[_r.choice(_vocab) for _ in range(4)] for _ in range(12)]
+
+    def _sc(ix):
+        return _np.array([ix.get_scores(q) for q in _qs])
+
+    for ds in sorted(LANG_OF):
+        want = L.bm25_params(ds)
+
+        # 1. 요청값으로 빌드하면 align 이 할 일이 없어야 한다
+        ix = MBR.FastBM25Okapi(_corpus, _ids, **want)
+        if ix.params() != want:
+            fail(f"{ds}: 요청값 {want} 로 빌드했는데 인덱스가 "
+                 f"{ix.params()} 를 들고 있다")
+        if L.align_bm25(ix, ds) != "ok":
+            fail(f"{ds}: 이미 맞는 인덱스에 align 이 손을 댔다")
+
+        # 2. 다른 값으로 구워진 인덱스는 맞춰져야 하고, 그 결과가 새로
+        #    빌드한 것과 같아야 한다. 같지 않으면 rescale 이 수식을
+        #    복제했다는 뜻이고, 그 복제가 드리프트의 자리다.
+        wrong = {"k1": want["k1"] + 0.3, "b": min(0.95, want["b"] - 0.35),
+                 "epsilon": want["epsilon"]}
+        ix2 = MBR.FastBM25Okapi(_corpus, _ids, **wrong)
+        note = L.align_bm25(ix2, ds)
+        if not note.startswith("rescaled"):
+            fail(f"{ds}: {wrong} 로 구워진 인덱스를 align 이 그냥 "
+                 f"통과시켰다 ({note!r}) -- 점수는 구워진 값으로 남는다")
+        elif not _np.array_equal(_sc(ix2), _sc(ix)):
+            fail(f"{ds}: align 후 점수가 요청값으로 새로 빌드한 것과 "
+                 f"다르다 (최대차 "
+                 f"{float(abs(_sc(ix2) - _sc(ix)).max()):.3e})")
+
+    # 3. rescale 할 수 없는 인덱스는 거부해야 한다. 조용히 통과시키는
+    #    것이 이 게이트가 막는 결함 그 자체다.
+    ds0 = sorted(LANG_OF)[0]
+    crippled = MBR.FastBM25Okapi(_corpus, _ids,
+                                 **{**L.bm25_params(ds0), "b": 0.1})
+    try:
+        del crippled.tf
+    except AttributeError:
+        pass
+    try:
+        L.align_bm25(crippled, ds0)
+        fail("원시 tf 가 없어 rescale 할 수 없는 인덱스를 align 이 "
+             "거부하지 않았다")
+    except RuntimeError:
+        pass
+
+    if bad:
+        print(f"    bm25             {len(bad)} fault(s), see below")
+    else:
+        print(f"    bm25             (k1,b,epsilon) 이 인덱스에 실제로 "
+              f"적용되고, 불일치는 rescale 로 교정되거나 거부된다")
+    return bad
+
+
 def check_records(_selftest: bool = False) -> list[str]:
     """4c11. A measurement record must sit with the rounds it read, and
     whoever writes it must read first.
@@ -1309,7 +1391,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
-                                      "main", "records"],
+                                      "main", "records", "bm25"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -1320,6 +1402,8 @@ def main() -> int:
         bad += check_levers()
     if a.only in (None, "seams"):
         bad += check_seams(targets[0])
+    if a.only in (None, "bm25"):
+        bad += check_bm25()
     if a.only in (None, "records"):
         bad += check_records()
     if a.only in (None, "main"):
