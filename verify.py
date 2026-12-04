@@ -55,6 +55,24 @@ from evolvemem.multi_retriever import RetrievalConfig
 ROUNDS = 7
 
 
+def _failer(prefix: str):
+    """A gate's failure list and its appender, in one place.
+
+    Nine gates wrote the same three lines. The CLOSURE is the point and it
+    is preserved: `fail` appends to a list the CALLER owns, so patching a
+    module-level `fail` does nothing. The 4c4 self-test learned that about
+    itself -- it patched `verify.fail`, nothing happened, and it reported
+    "the contradiction passes" about its own patch rather than about the
+    gate. Self-tests read the returned list.
+    """
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"{prefix}: {msg}")
+
+    return bad, fail
+
+
 def assemble(dataset: str) -> tuple[str, list, float, list]:
     """The prompt a round-1 diagnosis would receive, plus what shaped it."""
     importlib.reload(CB)
@@ -98,8 +116,7 @@ def check_prompt(dataset: str) -> list[str]:
     prompt, pool, thr, gone = assemble(dataset)
     fields = set(DIAG.ACTION_FIELDS or ())
 
-    def fail(msg):
-        bad.append(f"{dataset}: {msg}")
+    bad, fail = _failer(f"{dataset}")
 
     # 1. every proposable field is described; no other field is named
     for f in RL.EFFECTIVE_FIELDS:
@@ -349,10 +366,8 @@ def check_levers() -> list[str]:
     Dataset-independent: the registry describes the retrieval architecture,
     which is tier (1) and the same for every benchmark by construction.
     """
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"levers: {msg}")
+    bad, fail = _failer("levers")
 
     # Vocabulary. A free-form coordinate would make R2 unenforceable -- two
     # spellings of the same cell would not collide. Checked over
@@ -613,10 +628,8 @@ def check_seams(dataset: str) -> list[str]:
     failed for that reason -- the gate caught it, which is the argument for
     having written the self-test at all.
     """
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"seams: {msg}")
+    bad, fail = _failer("seams")
 
     LE._install_diagnosis_context(
         [{"category": c, "meta": {"qtype": f"class{c}"}} for c in (1, 2)],
@@ -1033,10 +1046,8 @@ def check_credential() -> list[str]:
     it. So the gate asserts ONE implementation, and exercises the refusal.
     """
     import glob as _g
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"credential: {msg}")
+    bad, fail = _failer("credential")
 
     CRED = importlib.import_module("credential")
 
@@ -1118,10 +1129,8 @@ def check_rubric(dataset: str) -> list[str]:
     The gate reads the assembled prompt, not the template: the dropped set
     is per dataset and only assembly knows it.
     """
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"rubric: {msg}")
+    bad, fail = _failer("rubric")
 
     prompt, _cards, _thr, _dropped = assemble(dataset)
     heads = {"en": "## Decision Rubric", "zh": "## 判断准则",
@@ -1221,11 +1230,9 @@ def check_semantic_cache() -> list[str]:
 
     The semantic ranking depends on (query vector, depth) alone, so a
     fold's queries can be ranked in one batched matmul and reused by every
-    later config. Profiled with four GPUs at 100% utilisation from other
-    tenants: 20.83 ms/query on numpy, 46.02 one at a time on the GPU --
-    SLOWER than numpy, because `.cpu()` synchronises and absorbs the wait
-    for our kernels to be scheduled -- and 0.18 batched. End to end on 120
-    LeCaRDv2 train queries, 10.7s -> 2.1s warm, NDCG@30 identical 120/120.
+    later config. The measurements are in `legal_retriever._SEMTOPK`; what
+    matters here is that the substitution was metric-identical (120/120
+    queries) and so has to STAY identical.
 
     One concern turned out to be imaginary and is recorded so it is not
     re-raised: whether filtering the cache before slicing it could differ
@@ -1235,10 +1242,8 @@ def check_semantic_cache() -> list[str]:
     and failed -- correctly -- on its own false premise.
     """
     import numpy as _np
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"semantic-cache: {msg}")
+    bad, fail = _failer("semantic-cache")
 
     SG = importlib.import_module("semantic_gpu")
     rng = _np.random.default_rng(0)
@@ -1325,10 +1330,8 @@ def check_bm25() -> list[str]:
     """
     import random as _rnd
     import numpy as _np
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"bm25: {msg}")
+    bad, fail = _failer("bm25")
 
     MBR = L.MBR
     _r = _rnd.Random(0)
@@ -1468,10 +1471,8 @@ def check_records(_selftest: bool = False) -> list[str]:
     passing `--out` is free to mix datasets again, and the gate says so.
     """
     import importlib, json as _json, tempfile, shutil
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"records: {msg}")
+    bad, fail = _failer("records")
 
     RF = importlib.import_module("report_final")
 
@@ -1774,10 +1775,8 @@ def check_main_wiring() -> list[str]:
     temporary directory that is removed afterwards.
     """
     import subprocess, tempfile, shutil
-    bad: list[str] = []
 
-    def fail(msg):
-        bad.append(f"main(): {msg}")
+    bad, fail = _failer("main()")
 
     out = tempfile.mkdtemp(prefix="verify_main_")
     try:

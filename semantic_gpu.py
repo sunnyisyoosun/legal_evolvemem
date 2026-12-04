@@ -35,62 +35,6 @@ def topk_numpy(embeddings: np.ndarray, qe: np.ndarray, depth: int,
     return order[keep], scores[order][keep]
 
 
-def topk_torch(embeddings: np.ndarray, qe: np.ndarray, depth: int,
-               floor: float = 0.05, device: str = "cuda:0",
-               dtype: str = "float32") -> tuple[np.ndarray, np.ndarray]:
-    """Same result, on the GPU. The matrix is uploaded once and cached.
-
-    float32 by default, not float16: the stored vectors are float16 and
-    numpy promotes them to float32 for the matmul, so accumulating in
-    float16 on the GPU would be a SECOND change on top of the device
-    change. One variable at a time.
-    """
-    import torch
-    key = (id(embeddings), device, dtype)
-    mat = _CACHE.get(key)
-    if mat is None:
-        mat = torch.from_numpy(np.ascontiguousarray(embeddings)).to(
-            device=device, dtype=getattr(torch, dtype))
-        _CACHE[key] = mat
-    q = torch.from_numpy(np.ascontiguousarray(qe)).to(
-        device=device, dtype=getattr(torch, dtype))
-    scores = mat @ q
-    k = min(depth, scores.numel())
-    vals, idx = torch.topk(scores, k)
-    keep = vals > floor
-    return (idx[keep].cpu().numpy().astype(np.int64),
-            vals[keep].cpu().numpy().astype(np.float64))
-
-
-def topk_torch_batch(embeddings: np.ndarray, qmat: np.ndarray, depth: int,
-                     floor: float = 0.05, device: str = "cuda:0",
-                     dtype: str = "float32"):
-    """One matmul for many queries. `qmat` is (n_queries, dim).
-
-    This is where the time actually is: 60,000 separate (55192, 1024) x
-    (1024,) products are 60,000 kernel launches and 60,000 full-array
-    sorts. Batched, it is a handful of launches.
-    """
-    import torch
-    key = (id(embeddings), device, dtype)
-    mat = _CACHE.get(key)
-    if mat is None:
-        mat = torch.from_numpy(np.ascontiguousarray(embeddings)).to(
-            device=device, dtype=getattr(torch, dtype))
-        _CACHE[key] = mat
-    q = torch.from_numpy(np.ascontiguousarray(qmat)).to(
-        device=device, dtype=getattr(torch, dtype))
-    scores = q @ mat.T                      # (n_queries, n_docs)
-    k = min(depth, scores.shape[1])
-    vals, idx = torch.topk(scores, k, dim=1)
-    out = []
-    v_cpu, i_cpu = vals.cpu().numpy(), idx.cpu().numpy()
-    for row in range(i_cpu.shape[0]):
-        keep = v_cpu[row] > floor
-        out.append((i_cpu[row][keep].astype(np.int64),
-                    v_cpu[row][keep].astype(np.float64)))
-    return out
-
 def topk_torch_batch_raw(embeddings: np.ndarray, qmat: np.ndarray, depth: int,
                          device: str = "cuda:0", dtype: str = "float32"):
     """Batched top-k with NO floor filter, for the prefetch cache.
@@ -116,3 +60,41 @@ def topk_torch_batch_raw(embeddings: np.ndarray, qmat: np.ndarray, depth: int,
     k = min(depth, scores.shape[1])
     vals, idx = torch.topk(scores, k, dim=1)
     return idx.cpu().numpy().astype(np.int64), vals.cpu().numpy().astype(np.float64)
+
+
+def topk_torch(embeddings: np.ndarray, qe: np.ndarray, depth: int,
+               floor: float = 0.05, device: str = "cuda:0",
+               dtype: str = "float32") -> tuple[np.ndarray, np.ndarray]:
+    """One query, through the batched primitive.
+
+    float32, not float16: the stored vectors are float16 and numpy promotes
+    them for the matmul, so accumulating in float16 on the GPU would be a
+    SECOND change on top of the device change.
+
+    This is the SLOW path, kept only as the fallback for a cache miss: one
+    `.cpu()` per query synchronises and absorbs the wait for a busy GPU.
+    `legal_retriever.semantic_prefetch` is what should normally run, and
+    `legal_retriever._SEMTOPK` holds the measurements.
+    """
+    idx, vals = topk_torch_batch_raw(embeddings, qe[None, :], depth,
+                                     device=device, dtype=dtype)
+    keep = vals[0] > floor
+    return idx[0][keep], vals[0][keep]
+
+
+def topk_torch_batch(embeddings: np.ndarray, qmat: np.ndarray, depth: int,
+                     floor: float = 0.05, device: str = "cuda:0",
+                     dtype: str = "float32"):
+    """Many queries, filtered per row. `qmat` is (n_queries, dim).
+
+    Where the time actually is: 60,000 separate (55192, 1024) x (1024,)
+    products are 60,000 kernel launches and 60,000 full sorts. Batched it
+    is a handful of launches (numbers in `legal_retriever._SEMTOPK`).
+    """
+    idx, vals = topk_torch_batch_raw(embeddings, qmat, depth,
+                                     device=device, dtype=dtype)
+    out = []
+    for row in range(idx.shape[0]):
+        keep = vals[row] > floor
+        out.append((idx[row][keep], vals[row][keep]))
+    return out
