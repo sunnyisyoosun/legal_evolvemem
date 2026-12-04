@@ -252,17 +252,19 @@ def main() -> None:
             # test stays the fold read once.
             ok_rounds = []
             if a.select_rule == "cv":
-                import random as _rnd
-                _ix = list(range(len(folds["train"][1])))
-                _rnd.Random(0).shuffle(_ix)
-                parts = [_ix[i::a.cv_folds] for i in range(a.cv_folds)]
                 for name, cfg in cands:
                     trq = E.per_query(*folds["train"], cfg)
                     dq = [x - y for x, y in zip(trq, base["train"])]
                     lo, _hi = M.bootstrap_ci(dq)
-                    pos = sum(1 for pt in parts
-                              if st.fmean([dq[i] for i in pt]) > 0)
-                    if lo > 0 and pos >= a.cv_min_positive:
+                    # One implementation, shared with recipe admission
+                    # (`measurement.cv_consistent`). The shuffle, the
+                    # partition and the count were written twice, and two
+                    # copies of a selection rule are two chances for the
+                    # fold boundaries to differ between the thing that
+                    # admits a card and the thing that picks a round.
+                    cv_ok, _ = M.cv_consistent(dq, a.cv_folds,
+                                               a.cv_min_positive)
+                    if lo > 0 and cv_ok:
                         # val is scored for the TABLE, never for the choice.
                         va = st.fmean(E.per_query(*folds["val"], cfg))
                         ok_rounds.append((name, st.fmean(trq), va, cfg))

@@ -88,14 +88,9 @@ def per_query(index, rows, labels, config: RetrievalConfig,
     different top_n or a different metric and for the resulting numbers to be
     compared anyway.
     """
-    # One batched matmul for the whole fold instead of one per query.
-    #
-    # The semantic ranking depends on (query vector, depth) alone, so it can
-    # be computed for every row up front and reused by every later config.
-    # Profiled under four GPUs at 100% utilisation from other tenants:
-    # 20.83 ms/query on numpy, 46.02 one-at-a-time on the GPU (slower than
-    # numpy -- `.cpu()` synchronises and absorbs the queueing wait), 0.18
-    # batched. Depth is taken as the largest any per-category override could
+    # One batched matmul for the whole fold instead of one per query. The
+    # numbers and the reason are in `legal_retriever._SEMTOPK`; here only
+    # the depth matters: take the largest any per-category override could
     # ask for, so a cached entry is never shallower than a request.
     _st = [getattr(config, "semantic_top_k", 0) or 0]
     for _ov in (getattr(config, "per_category_overrides", None) or {}).values():
