@@ -99,13 +99,40 @@ def provenance(ds: str, run_dirs: list[str]) -> dict:
     return out
 
 
+def _merge_write(path: str, rows: dict) -> None:
+    """Re-read, then update, then write. Writing `rows` whole replaced
+    the file: a run with `--datasets LeCaRDv2` deleted LeCaRD's entry,
+    which had taken 40 minutes to produce. Module scope so verify.py's
+    gate 4c11 can exercise it rather than read it."""
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    on_disk = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                on_disk = json.load(f)
+        except (OSError, ValueError):
+            on_disk = {}
+    on_disk.update(rows)
+    json.dump(on_disk, open(path, "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+    print(f"\n저장 {path}", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default="evolution_final")
     ap.add_argument("--label", default="final-5x")
     ap.add_argument("--datasets", nargs="+",
                     default=["LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"])
-    ap.add_argument("--out", default="measurements/final_report.json")
+    ap.add_argument("--out", default=None,
+                    help="one combined file. Default: no combined "
+                         "file -- each dataset's row is written "
+                         "next to the run it describes, at "
+                         "<dir>/<ds>/<label>/select_<rule>.json, so "
+                         "the record cannot drift from the rounds "
+                         "it read.")
     ap.add_argument("--cv-folds", type=int, default=5)
     ap.add_argument("--cv-min-positive", type=int, default=4,
                     help="how many CV folds must improve on theta_0")
@@ -278,18 +305,19 @@ def main() -> None:
     # lesson -- "two of these processes each load the table at startup and
     # write the whole thing back, so whichever finishes last silently
     # deletes the other's rows" -- and this script repeated it.
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    on_disk = {}
-    if os.path.exists(a.out):
-        try:
-            with open(a.out, encoding="utf-8") as f:
-                on_disk = json.load(f)
-        except (OSError, ValueError):
-            on_disk = {}
-    on_disk.update(report)
-    json.dump(on_disk, open(a.out, "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-    print(f"\n저장 {a.out}", flush=True)
+    if a.out:
+        _merge_write(a.out, report)
+    else:
+        # Default: the record lives with the run it describes. The five
+        # replicates and index.txt are already under <dir>/<ds>/<label>/,
+        # so a selection report put anywhere else can outlive or contradict
+        # the rounds it read -- and `measurements/final_report.json` mixed
+        # four datasets into one file, which is how a --datasets LeCaRDv2
+        # run came to delete LeCaRD's rows.
+        for ds, rows in report.items():
+            _merge_write(os.path.join(a.dir, ds, a.label,
+                                      f"select_{a.select_rule}.json"),
+                         {ds: rows})
     print("* = CI95 하한 > 0 이고 해당 fold 의 n 으로 보정한 floor 초과", flush=True)
 
 

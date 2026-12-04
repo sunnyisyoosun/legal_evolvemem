@@ -901,6 +901,154 @@ def check_seams(dataset: str) -> list[str]:
     return bad
 
 
+def check_records(_selftest: bool = False) -> list[str]:
+    """4c11. A measurement record must sit with the rounds it read, and
+    whoever writes it must read first.
+
+    Two faults already cost real work, and both were in the WRITER, not in
+    the measurement:
+
+    - `measurements/final_report.json` held four datasets in one file, and
+      `report_final.py` wrote the whole dict back. A run with
+      `--datasets LeCaRDv2` deleted LeCaRD's entry -- 40 minutes of
+      rescoring -- and nothing noticed, because the file still parsed and
+      still looked like a report. `measure.py._save` already carried this
+      lesson ("whichever finishes last silently deletes the other's rows")
+      and this script repeated it, which is the argument for a gate rather
+      than a second careful author.
+    - The path was a CONSTANT while the data was read from
+      `<dir>/<ds>/<label>/`. A constant destination cannot follow its
+      source: the same file can outlive the replicates, or describe a
+      different `--label`, and the record gives no sign of either.
+
+    So the gate asserts the two properties a correct writer has, by calling
+    it -- not by reading the source. A default is not a guarantee; a caller
+    passing `--out` is free to mix datasets again, and the gate says so.
+    """
+    import importlib, json as _json, tempfile, shutil
+    bad: list[str] = []
+
+    def fail(msg):
+        bad.append(f"records: {msg}")
+
+    RF = importlib.import_module("report_final")
+
+    # 1. the default destination is derived from the read path, not fixed
+    _src = __import__("inspect").getsource(RF.main)
+    if '"--out", default=None' not in _src and "'--out', default=None" not in _src:
+        fail("report_final's --out still has a constant default: the record "
+             "then cannot follow the run it read, and four datasets share "
+             "one file again")
+    if "a.dir, ds, a.label" not in _src:
+        fail("report_final's default destination is not built from the "
+             "directory it read (`a.dir`/ds/`a.label`), so a record can "
+             "describe one --label while sitting beside another")
+
+    # 2. the writer MERGES -- exercise it, do not read it
+    #
+    # This is the half that a source check cannot do honestly: `json.load`
+    # before `json.dump` can be present and still be wrong (wrong key,
+    # wrong order, swallowed exception). So run the real function twice
+    # with disjoint keys and require both to survive.
+    _tmp = tempfile.mkdtemp(prefix="verify_records_")
+    try:
+        _f = os.path.join(_tmp, "deep", "select_cv.json")
+        _mw = RF._merge_write
+        _mw(_f, {"A": {"n": 1}})
+        _mw(_f, {"B": {"n": 2}})
+        with open(_f, encoding="utf-8") as _fh:
+            _got = _json.load(_fh)
+        if set(_got) != {"A", "B"}:
+            fail(f"the report writer does not merge: writing B left "
+                 f"{sorted(_got)} instead of ['A', 'B'] -- a per-dataset "
+                 f"run deletes the other datasets' rows")
+        _mw(_f, {"A": {"n": 3}})
+        with open(_f, encoding="utf-8") as _fh:
+            _got2 = _json.load(_fh)
+        if _got2.get("A", {}).get("n") != 3 or "B" not in _got2:
+            fail("the report writer does not update in place: re-measuring "
+                 "one dataset must replace that dataset's row and leave "
+                 "the others")
+    except AttributeError:
+        fail("report_final exposes no module-level `_merge_write` to "
+             "exercise: the merge gate can then only be a source-text "
+             "check, which passes on a broken merge")
+    finally:
+        shutil.rmtree(_tmp, ignore_errors=True)
+
+    # 3. records on disk must match the run beside them
+    #
+    # The point of moving the file was that it cannot drift. Check that it
+    # has not: each `select_*.json` names datasets, and it sits in a
+    # directory whose replicate count is knowable.
+    for _ds in sorted(LANG_OF):
+        _rundir = os.path.join("evolution_final", _ds, "final-5x")
+        if not os.path.isdir(_rundir):
+            continue
+        _reps = sorted(d for d in os.listdir(_rundir)
+                       if os.path.isdir(os.path.join(_rundir, d))
+                       and d[0].isdigit())
+        for _name in sorted(os.listdir(_rundir)):
+            if not _name.startswith("select_") or not _name.endswith(".json"):
+                continue
+            _path = os.path.join(_rundir, _name)
+            try:
+                with open(_path, encoding="utf-8") as _fh:
+                    _rec = _json.load(_fh)
+            except (OSError, ValueError) as _e:
+                fail(f"{_path} does not parse ({_e})")
+                continue
+            if set(_rec) - {_ds}:
+                fail(f"{_path} holds rows for {sorted(set(_rec) - {_ds})} "
+                     f"but sits under {_ds}: the record and the rounds it "
+                     f"describes have come apart")
+            _rows = (_rec.get(_ds) or {}).get("replicates") or []
+            if _rows and len(_rows) != len(_reps):
+                fail(f"{_path} reports {len(_rows)} replicates but "
+                     f"{len(_reps)} run directories sit beside it -- one of "
+                     f"the two is stale")
+    if _selftest:
+        return bad
+
+    # 4c11 self-test: does the merge half actually fire?
+    #
+    # The on-disk half (3) passes vacuously whenever no `select_*.json`
+    # exists yet, and the merge half passes on a correct writer -- both are
+    # the state in which a dead gate looks healthy. So substitute a writer
+    # that overwrites, the exact fault that cost LeCaRD's 40 minutes, and
+    # require the gate to name it. Read the returned list: `fail` is a
+    # nested function and patching it does nothing (the 4c4 self-test
+    # learned that about itself).
+    _save = RF._merge_write
+
+    def _clobber(path, rows):
+        d = os.path.dirname(path)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            _json.dump(rows, fh)
+    try:
+        RF._merge_write = _clobber
+        _probe = check_records(_selftest=True)
+    finally:
+        RF._merge_write = _save
+    if not any("does not merge" in x for x in _probe):
+        fail("gate 4c11 does not fire: a report writer that overwrites "
+             "instead of merging deletes the other datasets' rows, and "
+             "nothing failed")
+
+    # Say what was found, not what was hoped. The first version printed
+    # "writer merges (exercised)" unconditionally and printed it while the
+    # merge check was failing -- the gate's own output asserting the thing
+    # the gate had just refuted.
+    if bad:
+        print(f"    records          {len(bad)} fault(s), see below")
+    else:
+        print("    records          --out derived from the read path, writer "
+              "merges (exercised), on-disk records match their run dirs")
+    return bad
+
+
 def check_main_wiring() -> list[str]:
     """Run `main()` for one round against a dead endpoint. The gate had no
     check that the program starts.
@@ -970,7 +1118,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", choices=sorted(LANG_OF))
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
-                                      "main"],
+                                      "main", "records"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
@@ -981,6 +1129,8 @@ def main() -> int:
         bad += check_levers()
     if a.only in (None, "seams"):
         bad += check_seams(targets[0])
+    if a.only in (None, "records"):
+        bad += check_records()
     if a.only in (None, "main"):
         bad += check_main_wiring()
     for ds in targets:
