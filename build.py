@@ -423,7 +423,19 @@ def _cli_build_embeddings():
     ap.add_argument("--queries", action="store_true", help="also encode queries")
     ap.add_argument("--tag", default="m3", help="output file tag")
     ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--suffix", default="",
+                    help="corpus variant to encode, e.g. `_Fact` for "
+                         "`{ds}_cases_Fact.json`. Pair it with a DIFFERENT "
+                         "--tag: vectors are looked up by dataset+tag with "
+                         "no suffix, so reusing `m3` would overwrite the "
+                         "`all` vectors and leave BM25 reading one text "
+                         "while the semantic view read another -- the "
+                         "mismatch the .meta.json fingerprint exists to "
+                         "catch")
     a = ap.parse_args()
+    if a.suffix and a.tag == "m3":
+        ap.error("--suffix with --tag m3 would overwrite the `all` vectors; "
+                 "give the variant its own tag (e.g. --tag m3fact)")
 
     os.makedirs(EMB, exist_ok=True)
     model = load_model(a.model, a.device, a.max_len)
@@ -432,7 +444,7 @@ def _cli_build_embeddings():
         if a.queries:
             targets.append(("queries", lambda q: q["text"]))
         for tag, to_text in targets:
-            rows = json.load(open(f"{CASE_DIR}/{ds}_{tag}.json",
+            rows = json.load(open(f"{CASE_DIR}/{ds}_{tag}{a.suffix}.json",
                                   encoding="utf-8"))
             texts = [to_text(r) for r in rows]
             t0 = time.time()
@@ -449,6 +461,7 @@ def _cli_build_embeddings():
             json.dump({"n": len(texts),
                        "chars": sum(len(t) for t in texts),
                        "model": a.model, "tag": a.tag,
+                       "corpus_suffix": a.suffix or "(none)",
                        "built": _dt.datetime.now().strftime("%Y-%m-%d %H:%M")},
                       open(path[:-4] + ".meta.json", "w", encoding="utf-8"),
                       indent=2)
