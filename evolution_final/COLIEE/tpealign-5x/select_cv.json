@@ -1,0 +1,76 @@
+{
+ "COLIEE": {
+  "provenance": {
+   "diagnosis_model": null,
+   "base_url": null,
+   "rewrite_stamp": "strip_normalize|en|691021a8ae36|anthropic/claude-haiku-5.5|chars12000",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "691021a8ae36"
+  },
+  "distribution": {
+   "replicates": 5,
+   "admitted": 0,
+   "train": {
+    "mean": 0.0,
+    "sigma": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n_significant": 0
+   },
+   "val": {
+    "mean": 0.0,
+    "sigma": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n_significant": 0
+   },
+   "test": {
+    "mean": 0.0,
+    "sigma": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n_significant": 0
+   }
+  },
+  "theta0": {
+   "train": 0.2413,
+   "val": 0.2499,
+   "test": 0.2531
+  },
+  "n": {
+   "train": 1148,
+   "val": 127,
+   "test": 398
+  },
+  "floor_scaled": {
+   "train": 0.00286,
+   "val": 0.0086,
+   "test": 0.00486
+  },
+  "replicates": [
+   {
+    "run": "20261205_20:42:48_s4",
+    "selected": null
+   },
+   {
+    "run": "20261205_20:42:49_s2",
+    "selected": null
+   },
+   {
+    "run": "20261205_20:42:55_s3",
+    "selected": null
+   },
+   {
+    "run": "20261205_20:42:57_s5",
+    "selected": null
+   },
+   {
+    "run": "20261205_20:42:58_s1",
+    "selected": null
+   }
+  ]
+ },
+ "_select_rule": "cv",
+ "_rescore_path": "fast",
+ "_rescore_note": "질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 train 120질의에서 평균이 소수 8자리까지 동일하고(0.45438933) 2.93배 빠르다. 진화 런은 이 경로를 쓰지 않는다"
+}
