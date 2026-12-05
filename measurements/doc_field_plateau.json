@@ -1,0 +1,69 @@
+{
+ "LeCaRD": {
+  "_invalid": "semantic view 가 돌지 않았다. `_Fact` 벡터가 없었고(OOM 후 작은 배치로 재시도 중) build_index 가 조용히 emb=None 으로 넘어갔다. 그래서 theta_0@Fact == plateau@Fact == 0.6683, 간격 +0.0000 이 나왔고 그것은 '루프가 Fact 에서 이득이 없다' 가 아니라 '그 view 가 돌지 않았다' 는 뜻이다. 2026-12-05 에 build_index 가 이 경우를 거부하도록 고쳤다(FileNotFoundError).",
+  "_retracted": {
+   "theta0_all": 0.663717,
+   "theta0_fact": 0.668347,
+   "plateau_all": 0.669612,
+   "plateau_fact": 0.668347,
+   "gap_all": 0.005895,
+   "gap_fact": 0.0,
+   "gap_change": -0.005895,
+   "gap_change_ci95": [
+    -0.025069,
+    0.012004
+   ],
+   "floor": 0.01033,
+   "plateau_src": "theta_0 + 카드 (채택 없음)",
+   "n": 79
+  }
+ },
+ "LeCaRDv2": {
+  "theta0_all": 0.388474,
+  "theta0_fact": 0.402391,
+  "plateau_all": 0.409152,
+  "plateau_fact": 0.423742,
+  "gap_all": 0.020678,
+  "gap_fact": 0.021351,
+  "gap_change": 0.000673,
+  "gap_change_ci95": [
+   -0.003602,
+   0.005015
+  ],
+  "floor": 0.0023,
+  "plateau_src": "20261203_14:36 round_4",
+  "n": 576
+ },
+ "COLIEE": {
+  "theta0_all": 0.241328,
+  "theta0_fact": 0.183944,
+  "plateau_all": 0.256905,
+  "plateau_fact": 0.184515,
+  "gap_all": 0.015577,
+  "gap_fact": 0.00057,
+  "gap_change": -0.015007,
+  "gap_change_ci95": [
+   -0.023295,
+   -0.006396
+  ],
+  "floor": 0.00286,
+  "plateau_src": "20261203_15:59 round_6",
+  "n": 1148
+ },
+ "LEGAR_stricter": {
+  "theta0_all": 0.051564,
+  "theta0_fact": 0.03627,
+  "plateau_all": 0.069123,
+  "plateau_fact": 0.051387,
+  "gap_all": 0.017559,
+  "gap_fact": 0.015117,
+  "gap_change": -0.002441,
+  "gap_change_ci95": [
+   -0.005692,
+   0.000887
+  ],
+  "floor": 0.0011,
+  "plateau_src": "20261203_15:45 round_5",
+  "n": 4228
+ }
+}
