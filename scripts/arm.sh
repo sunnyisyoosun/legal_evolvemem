@@ -16,6 +16,11 @@
 #
 # 분리: `setsid` 로 새 세션을 만들고 터미널을 떼고, 로그를 파일로 보낸다.
 # 락은 PID 파일로 판별하므로 **죽은 락이 다음 실행을 막지 않는다.**
+#
+# 2026-12-05: 데이터셋 루프를 하위 셸 병렬로 바꿀 때 두 가지가 같이 바뀌어야
+# 했다 -- 하위 셸 안의 `continue` 는 루프 문맥이 없어 무의미하므로 `exit 0`
+# 이고, `$$` 는 하위 셸에서도 **부모** pid 라 세 칸이 같은 pid 를 적는다.
+# `$BASHPID` 로 각 칸이 자기 pid 를 적는다.
 set +e
 cd /home/yoosun/legal/evolve_legal || exit 1
 SCRIPT=$1; LABEL=$2; shift 2
@@ -40,18 +45,23 @@ if [ -z "$BUDGET" ]; then
 fi
 echo "arm.sh: $SCRIPT 예산 = $BUDGET" >&2
 
+# 데이터셋은 서로 독립이다. 순차로 돌면 9 칸이 직렬이 되는데 그럴 이유가
+# 없다 -- 칸마다 락이 따로다. 각 데이터셋을 하위 셸로 띄우고 끝에서
+# 기다린다. 채점이 데이터셋당 ~13 GiB 이고 가용 메모리가 200 GiB 라
+# 세 팔 × 세 데이터셋 = 9 칸을 동시에 열어도 들어간다.
 for DS in "$@"; do
+ (
   LOCK="logs/.arm_${LABEL}_${DS}.lock"
   if mkdir "$LOCK" 2>/dev/null; then
-    echo $$ > "$LOCK/pid"
+    echo $BASHPID > "$LOCK/pid"
   else
     OLD=$(cat "$LOCK/pid" 2>/dev/null)
     if [ -n "$OLD" ] && kill -0 "$OLD" 2>/dev/null; then
-      echo "$LABEL/$DS 이미 실행 중 (pid $OLD)" >&2; continue
+      echo "$LABEL/$DS 이미 실행 중 (pid $OLD)" >&2; exit 0
     fi
     # 죽은 락 -- 치우고 이어받는다
     echo "$LABEL/$DS 죽은 락 정리 (옛 pid ${OLD:-?})" >&2
-    echo $$ > "$LOCK/pid"
+    echo $BASHPID > "$LOCK/pid"
   fi
   LOG="logs/${LABEL}_${DS}.log"
   echo "##### $(date '+%m-%d %H:%M:%S') $LABEL/$DS 시작" >> "$LOG"
@@ -117,4 +127,6 @@ PYC
     echo "##### $(date '+%m-%d %H:%M:%S') $DS 미완 ($N/5) -- 다시 실행하면 이어진다" >> "$LOG"
   fi
   rm -rf "$LOCK"
+ ) &
 done
+wait

@@ -15,9 +15,18 @@ echo "===== $(date '+%m-%d %H:%M:%S') resume_all 시작" >> $L
 # 같은 명령이 정렬된 팔을 만든다. `-align` 라벨로 따로 쌓아 옛 수치를
 # 지우지 않는다.
 DS3="LeCaRDv2 COLIEE LEGAR_stricter"
-./scripts/arm.sh random_search.py  randalign-5x  $DS3 >> $L 2>&1
-./scripts/arm.sh optuna_capped.py  tpecapalign-5x $DS3 >> $L 2>&1
-./scripts/arm.sh optuna_search.py  tpealign-5x   $DS3 >> $L 2>&1
+# 세 팔은 서로 독립이다. 순차로 호출하면 9 칸이 직렬이 되는데 그럴 이유가
+# 없다 -- 칸마다 `logs/.arm_<label>_<ds>.lock` 이 따로라 충돌하지 않는다.
+#
+# 폭을 9 가 아니라 3 으로 둔다. 채점 프로세스 하나가 13 GiB 를 쓰고(576 질의
+# LeCaRDv2 실측), 9 칸을 동시에 열면 채점만 ~117 GiB 다. 가용 200 GiB 에서
+# 다른 사용자와 같이 쓰는 기계이므로 팔 단위 3 병렬(동시 채점 최대 3,
+# 탐색 프로세스 15)로 묶는다. 팔 안에서는 데이터셋이 순차이고, 그쪽이
+# 가벼운 LeCaRDv2 를 먼저 끝내 LEGAR 채점이 혼자 남게 한다.
+./scripts/arm.sh random_search.py  randalign-5x   $DS3 >> $L 2>&1 &
+./scripts/arm.sh optuna_capped.py  tpecapalign-5x $DS3 >> $L 2>&1 &
+./scripts/arm.sh optuna_search.py  tpealign-5x    $DS3 >> $L 2>&1 &
+wait
 
 # 1b) LeCaRD final-5x 를 7 라운드로 "이어붙이는" 단계가 여기 있었다. 지웠다.
 #     **빈 칸이 아니었다.** LeCaRD 는 네 데이터셋 중 조기 종료 기준
