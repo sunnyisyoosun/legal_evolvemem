@@ -1168,13 +1168,29 @@ def check_rubric(dataset: str) -> list[str]:
              "100 inert")
 
     # 3. criterion 2 must not assert that a low score IS an ordering problem
-    for claim in ("low -> ordering problem", "偏低 → 排序问题",
-                  "점수가 낮다 → 순서 문제"):
-        if claim in rubric:
-            fail(f"criterion 2 still asserts {claim!r}: on this benchmark "
-                 f"the top ranks hold a minority of the gold, so the "
-                 f"inference is backwards -- it must send the model to the "
-                 f"recall numbers instead")
+    #
+    # 2026-12-05: this check used to search for the bare claim
+    # ("점수가 낮다 → 순서 문제") as a SUBSTRING, and that is exactly what the
+    # hedged sentence contains -- "점수가 낮다 → 순서 문제*일 수도, 재현율
+    # 문제일 수도*". So it failed a correct Korean rubric, while Chinese
+    # passed only because its word order happens to put a word between the
+    # arrow and the noun ("偏低 → 这既可能是排序问题"). A check that a correct
+    # sentence fails and an identical claim can evade by word order is
+    # testing punctuation, not the claim.
+    #
+    # Inverted: assert the HEDGE is there. The hedge is the thing we want,
+    # it is one phrase per language, and no reordering removes it without
+    # removing the meaning.
+    _hedge = {"en": "Do NOT assume ordering",
+              "zh": "**不要**默认是排序问题",
+              "ko": "순서 문제라고 **단정하지 마라**"}
+    _lang = LANG_OF.get(dataset, "en")
+    _want = _hedge.get(_lang)
+    if _want and _want not in rubric:
+        fail(f"criterion 2 is missing the {_lang} hedge {_want!r}: on this "
+             f"benchmark the top ranks hold a minority of the gold, so "
+             f"'low score therefore ordering' is backwards -- the rubric "
+             f"must send the model to the recall numbers instead")
 
     # 4. and those recall numbers must actually be in the prompt
     recall_marks = ("Recall vs order", "本轮的召回与排序",
@@ -1539,6 +1555,19 @@ def check_records(_selftest: bool = False) -> list[str]:
     for _ds in sorted(LANG_OF):
         _rundir = os.path.join("evolution_final", _ds, "final-5x")
         if not os.path.isdir(_rundir):
+            continue
+        # A replicate being WRITTEN RIGHT NOW is not a stale record. The
+        # resume loop holds `logs/.arm_<label>_<ds>.lock` for exactly the
+        # window in which a new run directory exists and the select file has
+        # not been rewritten yet, so under that lock the two SHOULD disagree
+        # and this check has nothing to say. Skipping is not weakening it:
+        # the arm releases the lock when it finishes and the next gate run
+        # reads a settled pair. Without this the gate was flaky-by-design --
+        # it failed whenever a measurement was in flight, which trains
+        # everyone to read a red gate as noise.
+        if os.path.isdir(os.path.join("logs", f".arm_final-5x_{_ds}.lock")):
+            print(f"  4c11: {_ds} is under an active arm lock -- "
+                  f"replicate-count check skipped (a run is in flight)")
             continue
         _reps = sorted(d for d in os.listdir(_rundir)
                        if os.path.isdir(os.path.join(_rundir, d))

@@ -44,13 +44,34 @@ bad=0
 # the text they were built from, and `main` checks the wiring of the entry
 # point itself. A run that skips either can still be wrong in a way the
 # other three cannot see.
+# 그룹마다 데이터셋 의존성이 다르다. `rubric` 은 조립된 프롬프트를 읽으므로
+# 데이터셋별이고, `records`·`bm25`·`semcache`·`credential` 은 데이터셋과
+# 무관하다(네 번 돌리면 같은 검사를 네 번 한다).
+#
+# 2026-12-05 정정: 이 목록이 `levers prompt seams vectors main` 이었고
+# **4c11~4c19 가 사는 다섯 그룹이 빠져 있었다.** 그래서 논문 실행이 게이트를
+# 통과하면서 새 게이트 아홉은 한 번도 돌지 않았다.
+PER_DS="levers prompt seams vectors main rubric"
+ONCE="records bm25 semcache credential"
+
+for g in $ONCE; do
+  out=$(python3 verify.py --only $g 2>&1 | tail -1)
+  echo "  (공통)/$g: $out" >> $LOG
+  case "$out" in *"GATE OK"*) ;; *) bad=1 ;; esac
+done
+# 데이터셋별 칸은 서로 독립한 프로세스이므로 병렬로 돌린다.
 for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
-  for g in levers prompt seams vectors main; do
-    out=$(python3 verify.py --only $g --dataset $ds 2>&1 | tail -1)
-    echo "  $ds/$g: $out" >> $LOG
-    case "$out" in *"GATE OK"*) ;; *) bad=1 ;; esac
+  for g in $PER_DS; do
+    (
+      out=$(python3 verify.py --only $g --dataset $ds 2>&1 | tail -1)
+      echo "  $ds/$g: $out" >> $LOG
+      case "$out" in *"GATE OK"*) ;; *) echo "$ds/$g" >> logs/.gate_bad ;; esac
+    ) &
   done
 done
+wait
+[ -s logs/.gate_bad ] && bad=1
+rm -f logs/.gate_bad
 # 판정을 버전 관리되는 파일로 옮긴다. $LOG 는 logs/*.log 이고 그것은
 # gitignore 이므로, 판정이 저장소 밖에만 있으면 "게이트를 통과했다" 는
 # 주장을 나중에 확인할 길이 없다.
@@ -58,15 +79,21 @@ python3 - <<'PYGATE' >> $LOG 2>&1
 import json, re, os
 rows = {}
 for l in open("logs/final.log", encoding="utf-8"):
-    if re.match(r"^  (LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter)/", l):
+    if re.match(r"^  (LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter|\(공통\))/", l):
         k, _, v = l.strip().partition(": ")
         rows[k] = "OK" if "GATE OK" in v else v[:120]
-g = ("levers", "prompt", "seams", "vectors", "main")
-out = {"_source": "logs/final.log", "runs": {
+g = ("levers", "prompt", "seams", "vectors", "main", "rubric")
+once = ("records", "bm25", "semcache", "credential")
+out = {"_source": "logs/final.log",
+       "common": {x: rows.get(f"(공통)/{x}", "(기록 없음)") for x in once},
+       "runs": {
     ds: {x: rows.get(f"{ds}/{x}", "(기록 없음)") for x in g}
     for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter")}}
-out["_summary"] = (f"{sum(1 for d in out['runs'] for x in out['runs'][d] "
-                   f"if out['runs'][d][x] == 'OK')}/20 OK")
+_ok = (sum(1 for d in out["runs"] for x in out["runs"][d]
+           if out["runs"][d][x] == "OK")
+       + sum(1 for x in out["common"] if out["common"][x] == "OK"))
+_tot = len(g) * 4 + len(once)
+out["_summary"] = f"{_ok}/{_tot} OK"
 os.makedirs("measurements", exist_ok=True)
 json.dump(out, open("measurements/gate_runs.json", "w", encoding="utf-8"),
           ensure_ascii=False, indent=1)
