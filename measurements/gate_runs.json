@@ -1,0 +1,42 @@
+{
+ "_what": "run_final.sh 가 실행 직전에 돌린 게이트 판정. 다섯 그룹 × 네 데이터셋. 원본은 logs/final.log 이고 그 파일은 gitignore 이므로 여기에 옮겨 둔다 -- 판정이 저장소 밖에만 있으면 '게이트를 통과했다' 는 주장을 확인할 길이 없다.",
+ "_source": "logs/final.log (2026-12-03 13:46 블록)",
+ "_groups": {
+  "levers": "레버 등록부와 등록 규칙 (데이터셋 문맥 없이)",
+  "prompt": "조립된 프롬프트 -- 지표 라벨, 카드, action space, 클램프",
+  "seams": "데이터셋별 이음 -- 제안 경로, 무효 레버, 판정 게이트 4c*",
+  "vectors": "임베딩이 그것을 만든 텍스트와 맞는가 (.meta.json 지문)",
+  "main": "진입점 배선 -- 죽은 엔드포인트로 한 라운드"
+ },
+ "runs": {
+  "LeCaRD": {
+   "levers": "OK",
+   "prompt": "OK",
+   "seams": "OK",
+   "vectors": "OK",
+   "main": "OK"
+  },
+  "LeCaRDv2": {
+   "levers": "OK",
+   "prompt": "OK",
+   "seams": "OK",
+   "vectors": "OK",
+   "main": "OK"
+  },
+  "COLIEE": {
+   "levers": "OK",
+   "prompt": "OK",
+   "seams": "OK",
+   "vectors": "OK",
+   "main": "OK"
+  },
+  "LEGAR_stricter": {
+   "levers": "OK",
+   "prompt": "OK",
+   "seams": "OK",
+   "vectors": "OK",
+   "main": "OK"
+  }
+ },
+ "_summary": "20/20 OK"
+}

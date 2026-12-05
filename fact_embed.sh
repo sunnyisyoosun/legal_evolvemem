@@ -39,8 +39,17 @@ for ds in LeCaRDv2 LEGAR_stricter COLIEE LeCaRD; do
   done
   [ -z "$G" ] && continue
   echo "##### $(date '+%H:%M:%S') $ds -> cuda:$G" >> $LOG
-  python3 -u build.py embed --dataset "$ds" --suffix _Fact --tag m3fact --model "/opt/huggingface/hub/models--BAAI--bge-m3/snapshots/5617a9f61b028005a4858fdac845db406aefb181/" \
-    --queries --device "cuda:$G" >> $LOG 2>&1
-  echo "##### $(date '+%H:%M:%S') $ds 종료 rc=$?" >> $LOG
+  # 배치 크기는 데이터셋마다 다르다. LeCaRD 는 문서가 가장 길어서 기본
+  # 배치가 한 번에 15.58 GiB 를 요구하고 OOM 으로 죽었다.
+  BS=8
+  case "$ds" in LeCaRD) BS=2 ;; LeCaRDv2|LEGAR_stricter) BS=4 ;; esac
+  python3 -u build.py embed --dataset "$ds" --suffix _Fact --tag m3fact \
+    --model "/opt/huggingface/hub/models--BAAI--bge-m3/snapshots/5617a9f61b028005a4858fdac845db406aefb181/" \
+    --queries --device "cuda:$G" --batch-size "$BS" >> $LOG 2>&1
+  # rc 를 먼저 잡는다. `rc=$?` 를 `$(date)` 뒤에 쓰면 날짜 명령의 상태가
+  # 들어가고, 그래서 LeCaRD 의 OOM 크래시가 `rc=0` 으로 기록됐다 --
+  # 로그가 성공이라고 거짓말했다.
+  RC=$?
+  echo "##### $(date '+%H:%M:%S') $ds 종료 rc=$RC" >> $LOG
 done
 echo "##### $(date '+%H:%M:%S') FACT EMBED DONE" >> $LOG

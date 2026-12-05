@@ -51,6 +51,28 @@ for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
     case "$out" in *"GATE OK"*) ;; *) bad=1 ;; esac
   done
 done
+# 판정을 버전 관리되는 파일로 옮긴다. $LOG 는 logs/*.log 이고 그것은
+# gitignore 이므로, 판정이 저장소 밖에만 있으면 "게이트를 통과했다" 는
+# 주장을 나중에 확인할 길이 없다.
+python3 - <<'PYGATE' >> $LOG 2>&1
+import json, re, os
+rows = {}
+for l in open("logs/final.log", encoding="utf-8"):
+    if re.match(r"^  (LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter)/", l):
+        k, _, v = l.strip().partition(": ")
+        rows[k] = "OK" if "GATE OK" in v else v[:120]
+g = ("levers", "prompt", "seams", "vectors", "main")
+out = {"_source": "logs/final.log", "runs": {
+    ds: {x: rows.get(f"{ds}/{x}", "(기록 없음)") for x in g}
+    for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter")}}
+out["_summary"] = (f"{sum(1 for d in out['runs'] for x in out['runs'][d] "
+                   f"if out['runs'][d][x] == 'OK')}/20 OK")
+os.makedirs("measurements", exist_ok=True)
+json.dump(out, open("measurements/gate_runs.json", "w", encoding="utf-8"),
+          ensure_ascii=False, indent=1)
+print(f"  게이트 판정 -> measurements/gate_runs.json ({out['_summary']})")
+PYGATE
+
 if [ "$bad" = "1" ]; then
   echo "##### 게이트 실패 -- 실행하지 않는다. 한 라운드가 설정이 만들지 않은 증거를 기록한다" >> $LOG
   exit 1
