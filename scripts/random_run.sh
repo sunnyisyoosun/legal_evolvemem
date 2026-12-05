@@ -1,8 +1,8 @@
 #!/bin/bash
 # 무작위 탐색 대조군. 루프와 같은 예산(7라운드 × 5시드), 시드만 다르다.
 #
-#   ./random_run.sh                 # LeCaRDv2
-#   ./random_run.sh COLIEE LEGAR_stricter
+#   ./scripts/random_run.sh                 # LeCaRDv2
+#   ./scripts/random_run.sh COLIEE LEGAR_stricter
 #
 # 데이터셋마다 락이 따로다 -- 둘을 동시에 돌리는 것이 안전하고, 같은
 # 데이터셋을 두 번 띄우는 것은 막아야 한다(같은 label 디렉터리에 쓴다).
