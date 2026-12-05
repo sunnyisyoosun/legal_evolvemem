@@ -38,17 +38,8 @@ from legal_meta import LANG_OF
 CARD = ("fusion_mode", "semantic_top_k", "weight_semantic")
 
 
-# 루프가 실제로 제안할 수 있는 깊이 범위.
-#
-# 2026-12-05: 이것이 없었고, 그래서 대조군이 `RL.RANGES` 의 (0, 2000) 에서
-# 깊이를 뽑는 동안 루프는 `legal_evolve` 의 이음이 설치한 (0, 200) 에 갇혀
-# 있었다 -- **대조군이 10 배 넓은 공간을 뒤졌다.** "같은 범위" 라고 적어
-# 놓고 아니었다. 방향은 대조군에 유리하므로 루프의 우위는 흔들리지 않지만,
-# LeCaRD 에서 floor 를 넘은 단 하나의 설정이 `semantic_top_k=1242` 였다 --
-# 루프는 제안할 수조차 없는 값이다. 그 칸은 비대칭이 만들어낸 것이다.
-LOOP_DEPTH = (0, 200)
-DEPTH_FIELDS = ("semantic_top_k", "keyword_top_k", "structured_top_k",
-                "entity_swap_keyword_k")
+# 깊이 클램프는 `measurement.LOOP_DEPTH` 한 곳에 있다 -- 세 대조군이 각자
+# 복사하면 또 갈린다(12-05 에 바로 그래서 갈렸다).
 
 
 def sample_value(field: str, rng: random.Random, align: bool = True):
@@ -58,8 +49,8 @@ def sample_value(field: str, rng: random.Random, align: bool = True):
     """
     if field in RL.ENUMS:
         return rng.choice(list(RL.ENUMS[field]))
-    if align and field in DEPTH_FIELDS:
-        return rng.randint(*LOOP_DEPTH)
+    if align and field in RL.DEPTH_FIELDS:
+        return rng.randint(*RL.LOOP_DEPTH)
     if field in RL.RANGES:
         lo, hi = RL.RANGES[field]
         if isinstance(lo, int) and isinstance(hi, int):

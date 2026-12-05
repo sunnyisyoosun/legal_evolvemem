@@ -8,8 +8,16 @@ L=logs/resume_all.log
 echo "===== $(date '+%m-%d %H:%M:%S') resume_all 시작" >> $L
 
 # 1) 비어 있는 대조군 팔 (arm.sh 가 완료된 반복 수를 세고 부족분만 돌린다)
-./scripts/arm.sh random_search.py random-5x LEGAR_stricter LeCaRD >> $L 2>&1
-./scripts/arm.sh optuna_capped.py tpecap-5x LEGAR_stricter      >> $L 2>&1
+# 2026-12-05: 원래 16 칸의 빈 칸을 채우는 단계였고 다 찼다. 이제 **범위를
+# 맞춘 재측정**이다 -- 12-05 이전의 세 대조군은 깊이를 `RANGES` 의
+# (0, 2000) 에서 뽑아 루프보다 10 배 넓은 공간을 뒤졌다(§0b 정정). 세
+# 스크립트의 기본이 이제 루프와 같은 `measurement.LOOP_DEPTH` 이므로,
+# 같은 명령이 정렬된 팔을 만든다. `-align` 라벨로 따로 쌓아 옛 수치를
+# 지우지 않는다.
+DS3="LeCaRDv2 COLIEE LEGAR_stricter"
+./scripts/arm.sh random_search.py  randalign-5x  $DS3 >> $L 2>&1
+./scripts/arm.sh optuna_capped.py  tpecapalign-5x $DS3 >> $L 2>&1
+./scripts/arm.sh optuna_search.py  tpealign-5x   $DS3 >> $L 2>&1
 
 # 1b) LeCaRD final-5x 를 7 라운드로 "이어붙이는" 단계가 여기 있었다. 지웠다.
 #     **빈 칸이 아니었다.** LeCaRD 는 네 데이터셋 중 조기 종료 기준

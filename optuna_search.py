@@ -31,9 +31,17 @@ import evolvemem.diagnosis as DIAG
 from legal_meta import LANG_OF
 
 
+ALIGN_DEPTH = [True]
+
+
 def suggest(trial, field: str):
     if field in RL.ENUMS:
         return trial.suggest_categorical(field, list(RL.ENUMS[field]))
+    # 깊이 네 필드는 루프와 같은 `measurement.LOOP_DEPTH` 로 좁힌다.
+    # 12-05 까지 `RANGES` 의 (0, 2000) 에서 그대로 뽑았고, 그래서 루프가
+    # 제안할 수조차 없는 설정이 선택됐다. `--wide-depth` 가 옛 동작이다.
+    if ALIGN_DEPTH[0] and field in RL.DEPTH_FIELDS:
+        return trial.suggest_int(field, *RL.LOOP_DEPTH)
     if field in RL.RANGES:
         lo, hi = RL.RANGES[field]
         if isinstance(lo, int) and isinstance(hi, int):
@@ -48,10 +56,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default="LeCaRDv2", choices=sorted(LANG_OF))
     ap.add_argument("--trials", type=int, default=7)
+    ap.add_argument("--wide-depth", action="store_true",
+                    help="깊이 필드를 RL.RANGES 의 (0,2000) 에서 뽑는다. "
+                         "기본은 루프와 같은 (0,200) 이다")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--label", default="tpe-5x")
     ap.add_argument("--out", default="evolution_final")
     a = ap.parse_args()
+    ALIGN_DEPTH[0] = not a.wide_depth
 
     import optuna
     optuna.logging.set_verbosity(optuna.logging.WARNING)

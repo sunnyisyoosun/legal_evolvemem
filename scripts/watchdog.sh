@@ -15,8 +15,10 @@ while [ "$(date +%s)" -lt "$END" ]; do
   REMAIN=$(python3 - <<'PYC'
 import glob, os
 left = 0
-for lab, dss in (("random-5x", ("LEGAR_stricter", "LeCaRD")),
-                 ("tpecap-5x", ("LEGAR_stricter",))):
+# 범위를 맞춘 재측정: 세 대조군 × 세 데이터셋 = 9 칸 × 5 반복
+for lab, dss in (("randalign-5x", ("LeCaRDv2", "COLIEE", "LEGAR_stricter")),
+                 ("tpecapalign-5x", ("LeCaRDv2", "COLIEE", "LEGAR_stricter")),
+                 ("tpealign-5x", ("LeCaRDv2", "COLIEE", "LEGAR_stricter"))):
     for ds in dss:
         n = sum(1 for d in glob.glob(f"evolution_final/{ds}/{lab}/*/")
                 if os.path.exists(d + "SEED_DONE")
@@ -24,8 +26,7 @@ for lab, dss in (("random-5x", ("LEGAR_stricter", "LeCaRD")),
         left += max(0, 5 - n)
 # LeCaRD final-5x 는 5 라운드가 맞다 -- 조기 종료 기준을 밟는 유일한
 # 데이터셋이다(resume_all.sh 1b 참고). 7 로 세면 영원히 빈 칸이 된다.
-if not os.path.exists("evolution_final/LeCaRD/final-5x/select_cv.json"):
-    left += 1
+
 if not os.path.exists("embeddings/LeCaRD_cases_m3fact.npy"):
     left += 1
 print(left)
