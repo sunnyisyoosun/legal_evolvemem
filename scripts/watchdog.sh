@@ -8,7 +8,9 @@ set +e
 cd /home/yoosun/legal/evolve_legal || exit 1
 L=logs/watchdog.log
 echo "$$" > logs/watchdog.pid
-END=$(( $(date +%s) + 86400 ))
+# 48 시간. 9 칸 병렬이면 한 시간 안이지만, 자리를 비운 동안
+# 한 칸이 죽어 다시 채워지는 주기까지 여유를 둔다.
+END=$(( $(date +%s) + 172800 ))
 while [ "$(date +%s)" -lt "$END" ]; do
   ./scripts/resume_all.sh
   # 남은 일이 있는지 확인
@@ -33,7 +35,12 @@ print(left)
 PYC
 )
   echo "$(date '+%m-%d %H:%M:%S') 남은 일 $REMAIN" >> $L
-  [ "$REMAIN" = "0" ] && { echo "$(date '+%m-%d %H:%M:%S') 전부 완료 -- 감시 종료" >> $L; break; }
+  if [ "$REMAIN" = "0" ]; then
+    python3 arm_table.py > /dev/null 2>&1
+    echo "$(date '+%m-%d %H:%M:%S') 전부 완료 -- 표를 쓰고 감시 종료" >> $L
+    echo "$(date '+%m-%d %H:%M:%S') ALL_ARMS_DONE" >> $L
+    break
+  fi
   sleep 600
 done
 rm -f logs/watchdog.pid

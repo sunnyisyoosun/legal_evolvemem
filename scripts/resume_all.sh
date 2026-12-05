@@ -73,4 +73,10 @@ if [ "$(ls embeddings/*_cases_m3fact.npy 2>/dev/null | wc -l)" -eq 4 ] \
     measurements/doc_field_plateau_full.json
 fi
 
+# 측정이 끝나면 표를 **자동으로** 쓴다. 손으로 옮겨 적으면 숫자 하나가
+# 틀려도 아무도 모르고, 12-05 에 실제로 틀렸다(유의 정의를 반쪽만 셌다).
+# 그리고 이것이 있으면 세션이 죽어도 결과가 디스크에 남는다.
+python3 arm_table.py > /dev/null 2>&1 \
+  && echo "표 갱신: measurements/control_arms.{json,md}" >> $L
+
 echo "===== $(date '+%m-%d %H:%M:%S') resume_all 끝" >> $L
