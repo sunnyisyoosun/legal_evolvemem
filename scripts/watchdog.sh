@@ -22,10 +22,9 @@ for lab, dss in (("random-5x", ("LEGAR_stricter", "LeCaRD")),
                 if os.path.exists(d + "SEED_DONE")
                 or len(glob.glob(d + "round_*.json")) >= 7)
         left += max(0, 5 - n)
-# LeCaRD final-5x 는 7 라운드로 이어붙여야 한다 (다섯 반복 × 7 = 35)
-left += max(0, 35 - len(glob.glob(
-    "evolution_final/LeCaRD/final-5x/*/round_*.json")))
-if not os.path.exists("evolution_final/LeCaRD/final-5x/.cv_at_7rounds"):
+# LeCaRD final-5x 는 5 라운드가 맞다 -- 조기 종료 기준을 밟는 유일한
+# 데이터셋이다(resume_all.sh 1b 참고). 7 로 세면 영원히 빈 칸이 된다.
+if not os.path.exists("evolution_final/LeCaRD/final-5x/select_cv.json"):
     left += 1
 if not os.path.exists("embeddings/LeCaRD_cases_m3fact.npy"):
     left += 1

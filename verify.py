@@ -35,6 +35,7 @@ import functools
 import importlib
 import json
 import glob
+import yaml
 import io
 import os
 import sys
@@ -1692,6 +1693,63 @@ def check_records(_selftest: bool = False) -> list[str]:
                 fail(f"{_path} reports {len(_rows)} replicates but "
                      f"{len(_reps)} run directories sit beside it -- one of "
                      f"the two is stale")
+    # 4c20. a run with fewer rounds than it asked for must be EXPLAINED
+    #
+    # LeCaRD's five replicates hold 5 round files while `config.yaml` says
+    # `rounds: 7`, and for a day that read as "the run was cut short" -- it
+    # went into the results as "5반복 × 7라운드" and then into a queue of
+    # work to resume. It was neither. LeCaRD is the one dataset that reaches
+    # the vendor's early stop (`max_consec_noaccept = 5`): all five
+    # replicates end round 4 at `consec_noaccept = 4`, round 5 is rejected,
+    # and the loop converges. The other three never exceed 3.
+    #
+    # Trying to "finish" it found two more things: the convergence branch
+    # writes no `round_N.json` for the round it stops on, and `--resume`
+    # into that branch crashes in the vendor (`report` unbound, because
+    # resume skips the diagnosis call that assigns it). The vendor is not
+    # ours to patch, so the only defence is to make the gap unmistakable in
+    # the record instead of inviting the next reader to "fix" it.
+    #
+    # So: short is allowed, UNEXPLAINED short is not.
+    for _ds in sorted(LANG_OF):
+        _rd = os.path.join("evolution_final", _ds, "final-5x")
+        if not os.path.isdir(_rd):
+            continue
+        for _run in sorted(os.listdir(_rd)):
+            _p = os.path.join(_rd, _run)
+            _cy = os.path.join(_p, "config.yaml")
+            if not os.path.isfile(_cy):
+                continue
+            try:
+                _want = int(((yaml.safe_load(open(_cy, encoding="utf-8"))
+                              or {}).get("loop") or {}).get("rounds") or 0)
+            except Exception as _e:          # noqa: BLE001
+                fail(f"{_cy} does not parse ({_e})")
+                continue
+            _have = len(glob.glob(os.path.join(_p, "round_*.json")))
+            if not _want or _have >= _want:
+                continue
+            _rs = os.path.join(_p, "resume_state.json")
+            if not os.path.isfile(_rs):
+                fail(f"{_p} holds {_have} rounds but asked for {_want} and "
+                     f"has no resume_state.json: nothing says whether it "
+                     f"converged or died")
+                continue
+            try:
+                _c = (_json.load(open(_rs, encoding="utf-8"))
+                      .get("consec_noaccept"))
+            except (OSError, ValueError) as _e:
+                fail(f"{_rs} does not parse ({_e})")
+                continue
+            # The vendor's default; the run that stops on it records
+            # `consec = cap - 1` because the stopping round is never written.
+            if _c is None or _c < 4:
+                fail(f"{_p} holds {_have} of {_want} rounds with "
+                     f"consec_noaccept={_c}: too few rejections to have "
+                     f"converged, so this run is TRUNCATED and must not be "
+                     f"read as a completed {_have}-round result")
+    print(f"    4c20             short runs are converged, not truncated")
+
     # 4c12. a live cache's stamp must describe the body sitting next to it
     #
     # The split is structural, not accidental: `.stamp` and `.meta.json` are
