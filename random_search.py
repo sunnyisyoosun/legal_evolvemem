@@ -38,10 +38,28 @@ from legal_meta import LANG_OF
 CARD = ("fusion_mode", "semantic_top_k", "weight_semantic")
 
 
-def sample_value(field: str, rng: random.Random):
-    """선언된 범위에서 하나. 없으면 None(그 필드는 건너뛴다)."""
+# 루프가 실제로 제안할 수 있는 깊이 범위.
+#
+# 2026-12-05: 이것이 없었고, 그래서 대조군이 `RL.RANGES` 의 (0, 2000) 에서
+# 깊이를 뽑는 동안 루프는 `legal_evolve` 의 이음이 설치한 (0, 200) 에 갇혀
+# 있었다 -- **대조군이 10 배 넓은 공간을 뒤졌다.** "같은 범위" 라고 적어
+# 놓고 아니었다. 방향은 대조군에 유리하므로 루프의 우위는 흔들리지 않지만,
+# LeCaRD 에서 floor 를 넘은 단 하나의 설정이 `semantic_top_k=1242` 였다 --
+# 루프는 제안할 수조차 없는 값이다. 그 칸은 비대칭이 만들어낸 것이다.
+LOOP_DEPTH = (0, 200)
+DEPTH_FIELDS = ("semantic_top_k", "keyword_top_k", "structured_top_k",
+                "entity_swap_keyword_k")
+
+
+def sample_value(field: str, rng: random.Random, align: bool = True):
+    """선언된 범위에서 하나. 없으면 None(그 필드는 건너뛴다).
+
+    `align` 이면 깊이 필드를 루프와 같은 (0, 200) 으로 좁힌다.
+    """
     if field in RL.ENUMS:
         return rng.choice(list(RL.ENUMS[field]))
+    if align and field in DEPTH_FIELDS:
+        return rng.randint(*LOOP_DEPTH)
     if field in RL.RANGES:
         lo, hi = RL.RANGES[field]
         if isinstance(lo, int) and isinstance(hi, int):
@@ -52,12 +70,13 @@ def sample_value(field: str, rng: random.Random):
     return None
 
 
-def propose(fields: list[str], rng: random.Random, card_prob: float) -> dict:
+def propose(fields: list[str], rng: random.Random, card_prob: float,
+            align: bool = True) -> dict:
     """카드 한 장, 또는 필드 1~2 개. 모델이 가진 선택지와 같다."""
     if rng.random() < card_prob and all(f in fields for f in CARD):
         out = {}
         for f in CARD:
-            v = sample_value(f, rng)
+            v = sample_value(f, rng, align)
             if v is not None:
                 out[f] = v
         # 카드는 융합을 비단일 모드로 옮기는 것이 존재 이유다. 모델에게도
@@ -67,7 +86,7 @@ def propose(fields: list[str], rng: random.Random, card_prob: float) -> dict:
     k = rng.choice([1, 2])
     picked, out = rng.sample(fields, min(k, len(fields))), {}
     for f in picked:
-        v = sample_value(f, rng)
+        v = sample_value(f, rng, align)
         if v is not None:
             out[f] = v
     return out
@@ -80,6 +99,11 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--label", default="random-5x")
     ap.add_argument("--out", default="evolution_final")
+    ap.add_argument("--wide-depth", action="store_true",
+                    help="깊이 필드를 RL.RANGES 의 (0,2000) 에서 뽑는다. "
+                         "기본은 루프와 같은 (0,200) 이다 -- 12-05 이전의 "
+                         "대조군은 이 플래그와 같은 상태였고 그만큼 "
+                         "루프보다 넓은 공간을 뒤졌다")
     ap.add_argument("--card-prob", type=float, default=1 / 3,
                     help="라운드마다 카드를 고를 확률. 모델의 실측 호출률은 "
                          "225 라운드 중 30 회(13%%)였고, 1/3 은 무작위에게 "
@@ -114,7 +138,8 @@ def main() -> None:
 
     incumbent, inc_score = t0, st.fmean(base)
     for r in range(a.rounds):
-        prop = propose(fields, rng, a.card_prob)
+        prop = propose(fields, rng, a.card_prob,
+                       align=not a.wide_depth)
         cand = replace(incumbent, **prop)
         q = E.per_query(*folds, cand)
         sc = st.fmean(q)
