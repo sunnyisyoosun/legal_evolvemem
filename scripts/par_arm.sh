@@ -3,7 +3,7 @@
 # 170 GB 남아 있으므로 순차로 돌릴 이유가 없다 -- LEGAR 는 시드당 13 분
 # (train 4,228 × 8 채점)이라 순차면 65 분, 병렬이면 ~15 분이다.
 #
-#   ./par_arm.sh <script> <label> <dataset>
+#   ./scripts/par_arm.sh <script> <label> <dataset>
 set +e
 cd /home/yoosun/legal/evolve_legal || exit 1
 SCRIPT=$1; LABEL=$2; DS=$3
