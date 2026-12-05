@@ -1318,13 +1318,32 @@ def build_index(dataset: str, cases: list[dict], queries: list[dict] | None = No
     emb = qmap = None
     if semantic:
         mpath = f"{EMB_DIR}/{dataset}_cases_{emb_tag}.npy"
-        if os.path.exists(mpath):
-            emb = np.load(mpath)
-            if len(emb) != len(cases):
-                raise ValueError(
-                    f"{dataset}: {len(emb)} vectors vs {len(cases)} cases — "
-                    "rebuild embeddings after changing the memory file")
-            _check_embedding_text(mpath, cases, dataset)
+        if not os.path.exists(mpath):
+            # ASKED FOR and MISSING is not the same as not asked for.
+            #
+            # This used to fall through to `emb = None`, which disables the
+            # semantic view and returns an index that scores. On 2026-12-05
+            # that produced a published row: LeCaRD's `_Fact` vectors had not
+            # been built (OOM, retried at a smaller batch), and the plateau
+            # measurement reported theta_0@Fact == plateau@Fact == 0.6683,
+            # gap +0.0000 -- which reads as "the loop gains nothing under
+            # Fact" when the truth is that its semantic view never ran.
+            #
+            # The fingerprint check below guards MISMATCHED vectors; nothing
+            # guarded absent ones. A caller that can live without the view
+            # passes `semantic=False` and says so.
+            raise FileNotFoundError(
+                f"{dataset}: no `{emb_tag}` document vectors at {mpath}. "
+                f"Run `build.py embed --dataset {dataset} --tag {emb_tag}` "
+                f"(add `--suffix` for a corpus variant), or pass "
+                f"semantic=False if the caller does not need the view -- "
+                f"silently dropping it returns an index that still scores.")
+        emb = np.load(mpath)
+        if len(emb) != len(cases):
+            raise ValueError(
+                f"{dataset}: {len(emb)} vectors vs {len(cases)} cases — "
+                "rebuild embeddings after changing the memory file")
+        _check_embedding_text(mpath, cases, dataset)
         qpath = f"{EMB_DIR}/{dataset}_queries_{emb_tag}.npy"
         if queries and os.path.exists(qpath):
             qv = np.load(qpath)

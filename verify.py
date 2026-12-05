@@ -1553,8 +1553,14 @@ def check_records(_selftest: bool = False) -> list[str]:
             except (OSError, ValueError) as _e:
                 fail(f"{_path} does not parse ({_e})")
                 continue
-            if set(_rec) - {_ds}:
-                fail(f"{_path} holds rows for {sorted(set(_rec) - {_ds})} "
+            # `_`-prefixed keys are run-level notes that the writer puts in
+            # every per-dataset file on purpose (`_select_rule`,
+            # `_rescore_path`, `_rescore_note`). The first version of this
+            # check counted them as foreign datasets and failed on a correct
+            # file -- the gate was wrong, not the record.
+            _foreign = {k for k in _rec if k != _ds and not k.startswith("_")}
+            if _foreign:
+                fail(f"{_path} holds rows for {sorted(_foreign)} "
                      f"but sits under {_ds}: the record and the rounds it "
                      f"describes have come apart")
             _rows = (_rec.get(_ds) or {}).get("replicates") or []
