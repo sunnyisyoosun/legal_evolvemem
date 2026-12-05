@@ -1,22 +1,19 @@
 {
  "LeCaRD": {
-  "_invalid": "semantic view 가 돌지 않았다. `_Fact` 벡터가 없었고(OOM 후 작은 배치로 재시도 중) build_index 가 조용히 emb=None 으로 넘어갔다. 그래서 theta_0@Fact == plateau@Fact == 0.6683, 간격 +0.0000 이 나왔고 그것은 '루프가 Fact 에서 이득이 없다' 가 아니라 '그 view 가 돌지 않았다' 는 뜻이다. 2026-12-05 에 build_index 가 이 경우를 거부하도록 고쳤다(FileNotFoundError).",
-  "_retracted": {
-   "theta0_all": 0.663717,
-   "theta0_fact": 0.668347,
-   "plateau_all": 0.669612,
-   "plateau_fact": 0.668347,
-   "gap_all": 0.005895,
-   "gap_fact": 0.0,
-   "gap_change": -0.005895,
-   "gap_change_ci95": [
-    -0.025069,
-    0.012004
-   ],
-   "floor": 0.01033,
-   "plateau_src": "theta_0 + 카드 (채택 없음)",
-   "n": 79
-  }
+  "theta0_all": 0.663717,
+  "theta0_fact": 0.668347,
+  "plateau_all": 0.669612,
+  "plateau_fact": 0.684863,
+  "gap_all": 0.005895,
+  "gap_fact": 0.016516,
+  "gap_change": 0.010621,
+  "gap_change_ci95": [
+   0.000386,
+   0.021107
+  ],
+  "floor": 0.01033,
+  "plateau_src": "theta_0 + 카드 (채택 없음)",
+  "n": 79
  },
  "LeCaRDv2": {
   "theta0_all": 0.388474,

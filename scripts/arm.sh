@@ -25,6 +25,21 @@ export FAST_RESCORE=1
 SEEDS="1 2 3 4 5"
 mkdir -p logs
 
+# 예산 플래그 이름이 스크립트마다 다르다: random_search.py 는 `--rounds`,
+# optuna_capped.py / optuna_search.py 는 `--trials`. 앞 판은 둘 다 넘겼고
+# 그래서 **모든 런이 argparse 에서 rc=2 로 즉사했다** -- 7 초 만에. 재개
+# 기반을 만들면서 프로세스가 detach 되는지는 확인하고 일을 하는지는 확인하지
+# 않은 결과다. 이제 스크립트에게 직접 물어본다. 둘 다 없거나 둘 다 있으면
+# 멈춘다 -- 추측해서 또 조용히 죽는 것보다 낫다.
+HELP=$(python3 "$SCRIPT" --help 2>&1)
+BUDGET=""
+case "$HELP" in *"--rounds"*) BUDGET="--rounds 7" ;; esac
+case "$HELP" in *"--trials"*) BUDGET="${BUDGET:+$BUDGET }--trials 7" ;; esac
+if [ -z "$BUDGET" ]; then
+  echo "arm.sh: $SCRIPT 는 --rounds 도 --trials 도 받지 않는다" >&2; exit 1
+fi
+echo "arm.sh: $SCRIPT 예산 = $BUDGET" >&2
+
 for DS in "$@"; do
   LOCK="logs/.arm_${LABEL}_${DS}.lock"
   if mkdir "$LOCK" 2>/dev/null; then
@@ -74,7 +89,7 @@ PYC
   echo "  돌릴 시드:${TODO:- (없음 -- 이미 5/5)}" >> "$LOG"
 
   for i in $TODO; do
-    ( python3 -u "$SCRIPT" --dataset "$DS" --seed "$i" --trials 7 --rounds 7 \
+    ( python3 -u "$SCRIPT" --dataset "$DS" --seed "$i" $BUDGET \
         --label "$LABEL" > "logs/${LABEL}_${DS}_s$i.log" 2>&1
       RC=$?
       echo "##### $(date '+%m-%d %H:%M:%S') $DS seed $i rc=$RC" >> "$LOG" ) &

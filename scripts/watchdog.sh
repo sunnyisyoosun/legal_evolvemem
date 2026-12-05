@@ -22,7 +22,10 @@ for lab, dss in (("random-5x", ("LEGAR_stricter", "LeCaRD")),
                 if os.path.exists(d + "SEED_DONE")
                 or len(glob.glob(d + "round_*.json")) >= 7)
         left += max(0, 5 - n)
-if not os.path.exists("evolution_final/LeCaRD/final-5x/select_cv.json"):
+# LeCaRD final-5x 는 7 라운드로 이어붙여야 한다 (다섯 반복 × 7 = 35)
+left += max(0, 35 - len(glob.glob(
+    "evolution_final/LeCaRD/final-5x/*/round_*.json")))
+if not os.path.exists("evolution_final/LeCaRD/final-5x/.cv_at_7rounds"):
     left += 1
 if not os.path.exists("embeddings/LeCaRD_cases_m3fact.npy"):
     left += 1

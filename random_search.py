@@ -82,7 +82,7 @@ def main() -> None:
     ap.add_argument("--out", default="evolution_final")
     ap.add_argument("--card-prob", type=float, default=1 / 3,
                     help="라운드마다 카드를 고를 확률. 모델의 실측 호출률은 "
-                         "225 라운드 중 30 회(13%)였고, 1/3 은 무작위에게 "
+                         "225 라운드 중 30 회(13%%)였고, 1/3 은 무작위에게 "
                          "유리한 쪽으로 넉넉히 준 값이다")
     a = ap.parse_args()
 
