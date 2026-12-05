@@ -869,15 +869,59 @@ _hedge = {"en": "Do NOT assume ordering",
 직접 쓴다. 이제 공통 그룹까지 포함해 **28칸**을 기록한다
 (`common` / `runs` 두 블록, `_summary` 는 `N/28`).
 
-### 남은 하나
+### 순서 의존도 단정으로 바꿨다 (2026-12-05)
 
-게이트들이 공유 모듈 상태를 건드린다 (`DIAG.ACTION_FIELDS`, `_VIEW_STATS`,
-`MR._fuse`, `MBR.rescale`). 한 프로세스에서 여러 그룹을 연달아 돌리면 순서가
-load-bearing 이고, 실제로 한 번 당했다 — `4c4` 자체 검사의 `check_prompt`
-호출이 제안-이음 검사가 읽는 클램프 기록을 지워서 맨 뒤로 옮겨야 했다. 지금
-구조에서는 **각 칸이 별도 프로세스**라 병렬화가 오히려 이걸 격리한다. 즉
-`run_final.sh` 경로는 안전하고, `--only` 없이 한 프로세스로 전체를 돌리는
-경로만 순서에 의존한다. 그 의존은 주석에만 있고 **단정되지 않는다.**
+앞 판은 이것을 "남은 하나" 로 적었다 — 게이트들이 공유 모듈 상태를
+건드리고(`DIAG.ACTION_FIELDS`, `LE._VIEW_STATS`, `LE._CLAMPS`,
+`LE._REFUSALS`, `LE._LEVER_STATS`), 한 프로세스에서 연달아 돌리면 순서가
+load-bearing 인데 **주석에만 있고 단정되지 않는다**. 실제로 한 번 당했다:
+`4c4` 자체 검사의 `check_prompt` 호출이 제안-이음 검사가 읽는 클램프 기록을
+지워서 맨 뒤로 옮겨야 했다.
+
+누출한 게이트는 **스스로 실패하지 않는다** — 뒤에 오는 게이트를 오염시키고,
+그 게이트는 더미를 읽고 OK 를 찍는다. 그래서 순서를 단정하는 게 아니라
+**의존을 없애고 그 다음에 단정**했다.
+
+**1. 누출하는 쪽에서 복원한다.** `assemble` 은 공유 상태를 **의도적으로**
+바꾼다 — `DIAG.ACTION_FIELDS` 와 `_VIEW_STATS` 는 호출자가 반환 뒤에 읽는
+것이라 `assemble` 자신은 복원하면 안 된다. 복원은 호출자의 출구에 속한다.
+데코레이터로 걸어서 게이트 본문은 그대로 두고, 중간 `return` 이나 예외에도
+복원되게 했다:
+
+```python
+@_isolates_shared_state   # check_prompt, check_seams, check_rubric
+```
+
+**2. 프로세스 전체 불변식 — 열거가 아니라 일반 규칙.** `main()` 시작과 끝에
+공유 상태를 찍어 비교한다. 데코레이터를 **잊은 새 게이트**를 아무도 목록에
+추가하지 않아도 잡힌다.
+
+```
+gates left module state changed: ['DIAG.ACTION_FIELDS'].
+Whatever ran last did not restore what it mutated, so every gate after it in
+this process read the mutation instead of the real value and reported OK
+about it. Snapshot-and-restore in the gate that mutates; do not fix this by
+reordering.
+```
+
+**3. 무는지 확인했다.** 세 게이트에서 데코레이터를 하나씩 떼자 전부 이
+불변식에 걸렸다.
+
+| 데코레이터를 뗀 게이트 | 결과 |
+|---|---|
+| `check_prompt` | `left module state changed: ['DIAG.ACTION_FIELDS']` |
+| `check_seams` | 같음 |
+| `check_rubric` | 같음 |
+
+**4. 그리고 불변식이 죽은 코드를 지목했다.** 데코레이터가 생기자 `4c4` 탐침
+주위의 로컬 스냅샷/복원은 **보호할 것이 없어졌고**, 그 검사의 (a) 절 — "탐침이
+실제로 기록을 지워야 한다, 아니면 이 전체가 아무것도 지키지 않는다" — 이
+정확히 그렇게 보고했다. 지웠다. 남은 것은 불변식 한 줄이다: 탐침 전후로 기록이
+같아야 한다. 출력도 의도가 아니라 **결과**를 적는다 (`unchanged across the
+probe` / `CHANGED`) — 통과든 실패든 같게 읽히는 줄은 없는 줄보다 나쁘다.
+
+**재확인: 28/28 OK, 431초.** 단일 프로세스 전체 경로(`--only` 없이)도
+`GATE OK` 다 — 이제 두 경로 모두 순서에 의존하지 않는다.
 
 ---
 

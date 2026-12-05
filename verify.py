@@ -31,6 +31,7 @@ you have to remember to run twice is a gate.
 from __future__ import annotations
 
 import argparse
+import functools
 import importlib
 import json
 import glob
@@ -73,6 +74,32 @@ def _failer(prefix: str):
     return bad, fail
 
 
+def _shared_state() -> dict:
+    """The module-level state gates mutate, as comparable values.
+
+    Gate ordering inside one process was load-bearing and nothing enforced
+    it: a gate that leaves `LE._VIEW_STATS` holding its dummy numbers makes
+    every later gate read fakes, and the later gate still prints OK. The
+    per-gate fix is snapshot-and-restore; this is the net underneath it, so
+    a NEW gate that forgets to restore is caught without anyone having
+    remembered to add it to a list.
+
+    Only containers whose contents a gate can judge on belong here. The
+    seam modules (`rrf_seam` substituting `MR._fuse`, `MBR.rescale`) rebind
+    functions rather than fill containers; those are covered by `bm25`'s own
+    fresh-build comparison, which would fail outright under a stale binding.
+    """
+    return {
+        "LE._VIEW_STATS": {k: (sorted(v) if isinstance(v, set) else v)
+                           for k, v in LE._VIEW_STATS.items()},
+        "LE._CLAMPS": list(LE._CLAMPS),
+        "LE._REFUSALS": list(LE._REFUSALS),
+        "LE._LEVER_STATS": {k: list(v) for k, v in LE._LEVER_STATS.items()},
+        "DIAG.ACTION_FIELDS": (sorted(DIAG.ACTION_FIELDS)
+                               if DIAG.ACTION_FIELDS else None),
+    }
+
+
 def assemble(dataset: str) -> tuple[str, list, float, list]:
     """The prompt a round-1 diagnosis would receive, plus what shaped it."""
     importlib.reload(CB)
@@ -111,6 +138,41 @@ def assemble(dataset: str) -> tuple[str, list, float, list]:
     return prompt, pool, thr, gone
 
 
+def _isolates_shared_state(fn):
+    """Undo the module state the wrapped gate installs, on every exit.
+
+    `assemble` mutates shared state ON PURPOSE -- `DIAG.ACTION_FIELDS` and
+    `LE._VIEW_STATS` are what the caller inspects after it returns, so
+    assemble itself must not restore them. But leaving them set makes every
+    LATER gate in the same process read assemble's dummies, and a gate
+    reading dummies prints OK, which is how an ordering constraint nobody
+    enforced turned into a correctness problem.
+
+    A decorator rather than a `with` block so the gate bodies stay as they
+    are, and so an early `return` or a raise still restores. `_shared_state`
+    in `main` is the net that catches a gate that forgets the decorator.
+    """
+    @functools.wraps(fn)
+    def inner(*a, **kw):
+        _save = {"view": dict(LE._VIEW_STATS),
+                 "lever": {k: list(v) for k, v in LE._LEVER_STATS.items()},
+                 "clamps": list(LE._CLAMPS),
+                 "refusals": list(LE._REFUSALS),
+                 "fields": DIAG.ACTION_FIELDS}
+        try:
+            return fn(*a, **kw)
+        finally:
+            LE._VIEW_STATS.clear()
+            LE._VIEW_STATS.update(_save["view"])
+            LE._LEVER_STATS.clear()
+            LE._LEVER_STATS.update(_save["lever"])
+            LE._CLAMPS[:] = _save["clamps"]
+            LE._REFUSALS[:] = _save["refusals"]
+            DIAG.ACTION_FIELDS = _save["fields"]
+    return inner
+
+
+@_isolates_shared_state
 def check_prompt(dataset: str) -> list[str]:
     bad: list[str] = []
     prompt, pool, thr, gone = assemble(dataset)
@@ -619,6 +681,7 @@ def check_vectors(dataset: str) -> list[str]:
     return bad
 
 
+@_isolates_shared_state
 def check_seams(dataset: str) -> list[str]:
     """Checks that need the per-dataset seams installed. One dataset is enough.
 
@@ -981,8 +1044,22 @@ def check_seams(dataset: str) -> list[str]:
                  f"and the row does not record a scaling")
 
     # 4c4 self-test: does the alpha-as-view gate actually fire?
-    # Runs LAST: `check_prompt` rebuilds the action space, which clears
-    # the clamp/refusal record the proposal-seam test above reads.
+    #
+    # `check_prompt` rebuilds the action space, which CLEARS the
+    # clamp/refusal record (`LE._CLAMPS` / `LE._REFUSALS`) that the
+    # proposal-seam checks around it read. That used to be handled by
+    # placing this probe last and saying so in a comment -- an ordering
+    # constraint that nothing enforced, so any later edit that moved a read
+    # below this point would read an emptied record and pass vacuously.
+    #
+    # 2026-12-05: the dependency is REMOVED rather than asserted, but not
+    # here -- `check_prompt` carries `@_isolates_shared_state`, so the probe
+    # cannot clobber anything in the first place. The local
+    # snapshot-and-restore this comment used to describe became dead code
+    # the moment that decorator existed, and the (a) half of its own
+    # assertion -- "the probe must actually clobber the record, or this
+    # guards nothing" -- is what said so. Only the invariant is kept: after
+    # the probe the record must read exactly as it did before.
     #
     # Nothing is admitted today, so 4c4 passes vacuously on every dataset --
     # which is exactly the state in which a broken gate looks healthy. The
@@ -991,12 +1068,29 @@ def check_seams(dataset: str) -> list[str]:
     # the test reported "the contradiction passes" about itself rather than
     # about the gate. Read the returned failures.
     _rk_save = (RL.admitted_rerank, RL.rerank_alpha_range)
+    _rec_before = (list(LE._CLAMPS), list(LE._REFUSALS))
     try:
         RL.admitted_rerank = lambda ds: (["100@0.25"], [])
         RL.rerank_alpha_range = lambda ds: (0.25, 0.5)
         _probe = check_prompt(dataset)
     finally:
         RL.admitted_rerank, RL.rerank_alpha_range = _rk_save
+    _rec_after = (list(LE._CLAMPS), list(LE._REFUSALS))
+    _isolated = _rec_after == _rec_before
+    if not _isolated:
+        fail(f"the 4c4 probe left the clamp/refusal record changed "
+             f"({len(_rec_before[0])}+{len(_rec_before[1])} rows -> "
+             f"{len(_rec_after[0])}+{len(_rec_after[1])}): every "
+             f"proposal-seam check after this point reads state the probe "
+             f"wrote, not state the run produced. `check_prompt` must keep "
+             f"`@_isolates_shared_state`; do not fix this by reordering")
+    # Report the RESULT, not the intent. An earlier gate in this file
+    # printed "writer merges (exercised)" while failing; a line that reads
+    # the same whether the check passed or not is worse than no line.
+    print(f"    4c4 probe        clamp record "
+          f"{len(_rec_before[0])}+{len(_rec_before[1])} rows "
+          f"{'unchanged across the probe' if _isolated else 'CHANGED'}"
+          + (" (order no longer load-bearing)" if _isolated else ""))
     if not any("registered as" in x for x in _probe):
         fail("gate 4c4 does not fire: an admitted rerank_alpha below 1.0 "
              "combines the cross-encoder as a view, and the lever is "
@@ -1108,6 +1202,7 @@ def check_credential() -> list[str]:
     return bad
 
 
+@_isolates_shared_state
 def check_rubric(dataset: str) -> list[str]:
     """4c15. the Decision Rubric must not point at what is not there.
 
@@ -1868,6 +1963,7 @@ def main() -> int:
 
     bad: list[str] = []
     print("verify: assembling the real prompt and the real retrieval path")
+    _state0 = _shared_state()
     if a.only in (None, "levers"):
         bad += check_levers()
     if a.only in (None, "seams"):
@@ -1889,6 +1985,20 @@ def main() -> int:
             bad += check_prompt(ds)
         if a.only in (None, "vectors"):
             bad += check_vectors(ds)
+    # Shared-state invariant. A gate that leaks module state does not fail
+    # itself -- it corrupts the gates after it, which then pass on fakes.
+    # Asserted here rather than trusted to the order the calls happen to be
+    # written in. Only meaningful for a run that touched the state at all,
+    # so a single `--only` group checks itself too.
+    _leak = [k for k, v in _shared_state().items() if v != _state0[k]]
+    if _leak:
+        bad.append(
+            f"gates left module state changed: {_leak}. Whatever ran last "
+            f"did not restore what it mutated, so every gate after it in "
+            f"this process read the mutation instead of the real value and "
+            f"reported OK about it. Snapshot-and-restore in the gate that "
+            f"mutates; do not fix this by reordering.")
+
     print()
     if bad:
         print(f"GATE FAILED ({len(bad)}):")
