@@ -16,16 +16,26 @@ ds = sys.argv[1] if len(sys.argv) > 1 else "LeCaRDv2"
 N = int(sys.argv[2]) if len(sys.argv) > 2 else 5
 index, rows, labels = E.load_fold(ds, "train")
 t0 = E.weak_config()
-sel = [r for r in (json.load(open(
-    f"evolution_final/{ds}/final-5x/select_cv.json", encoding="utf-8")
-    ).get(ds) or {}).get("replicates", []) if r.get("selected")]
-cfg = replace(t0, **max(sel, key=lambda r: r["train"]["delta"])["config"]) \
-    if sel else t0
+# 고원 설정: cv 가 고른 채택 설정. 없으면 theta_0 + 카드.
+# LeCaRD 는 cv 를 돌린 적이 없고(원래 실행은 LeCaRDv2, 체인이 COLIEE·
+# LEGAR), 그 자체가 네 데이터셋 cv 표의 빈 칸이다.
+CARD = {"fusion_mode": "rrf", "semantic_top_k": 200, "weight_semantic": 0.4}
+_f = f"evolution_final/{ds}/final-5x/select_cv.json"
+sel = []
+if os.path.exists(_f):
+    sel = [r for r in (json.load(open(_f, encoding="utf-8")).get(ds) or {}
+                       ).get("replicates", []) if r.get("selected")]
+if sel:
+    cfg = replace(t0, **max(sel, key=lambda r: r["train"]["delta"])["config"])
+    src = "cv 채택 설정"
+else:
+    cfg = replace(t0, **CARD)
+    src = "theta_0 + 카드 (cv 기록 없음)"
 
 scores = E.per_query(index, rows, labels, cfg)
 pairs = sorted(zip(scores, rows), key=lambda p: p[0])
 out = []
-print(f"{ds} 고원 설정, train n={len(rows)}  평균 {st.fmean(scores):.4f}")
+print(f"{ds} [{src}], train n={len(rows)}  평균 {st.fmean(scores):.4f}")
 print(f"0 점 질의 {sum(1 for s in scores if s == 0)}개 / "
       f"0.1 미만 {sum(1 for s in scores if s < 0.1)}개\n")
 for sc, q in pairs[:N]:
@@ -48,7 +58,8 @@ for sc, q in pairs[:N]:
 os.makedirs("measurements", exist_ok=True)
 p = "measurements/fail_examples.json"
 on = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}
-on[ds] = {"n": len(rows), "mean": round(st.fmean(scores), 6),
+on[ds] = {"n": len(rows), "plateau_src": src,
+          "mean": round(st.fmean(scores), 6),
           "n_zero": sum(1 for s in scores if s == 0), "examples": out}
 json.dump(on, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print(f"\n저장 {p}")
