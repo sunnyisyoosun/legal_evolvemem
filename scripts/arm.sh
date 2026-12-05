@@ -1,0 +1,105 @@
+#!/bin/bash
+# 재시작 가능한 대조군 러너. 세션이 죽어도 **다시 실행하면 이어진다.**
+#
+#   ./scripts/arm.sh <script> <label> <ds...>
+#   ./scripts/arm.sh random_search.py  random-5x  LEGAR_stricter LeCaRD
+#   ./scripts/arm.sh optuna_capped.py  tpecap-5x  LEGAR_stricter
+#
+# 왜 이렇게 만들었나. 2026-12-05 에 세션이 끝나면서 COLIEE 3/5 와
+# LEGAR 1/5 를 버려야 했다 -- 런 디렉터리가 타임스탬프뿐이라 **어느 시드가
+# 끝났는지 알 수 없었다**. 지금은 디렉터리 이름에 `_s<seed>` 가 들어가고
+# 마지막 라운드까지 끝난 시드만 `SEED_DONE` 을 갖는다. 그래서:
+#
+#   - 끝난 시드는 **건너뛴다** (중복 실행도, 부분 작업 폐기도 없다)
+#   - 중간에 죽은 시드는 표시가 없으므로 **다시 돌린다**
+#   - 아무 때나 다시 실행해도 안전하다(멱등)
+#
+# 분리: `setsid` 로 새 세션을 만들고 터미널을 떼고, 로그를 파일로 보낸다.
+# 락은 PID 파일로 판별하므로 **죽은 락이 다음 실행을 막지 않는다.**
+set +e
+cd /home/yoosun/legal/evolve_legal || exit 1
+SCRIPT=$1; LABEL=$2; shift 2
+[ -z "$SCRIPT" ] || [ -z "$LABEL" ] || [ $# -eq 0 ] && {
+  echo "사용법: $0 <script> <label> <ds...>" >&2; exit 2; }
+export FAST_RESCORE=1
+SEEDS="1 2 3 4 5"
+mkdir -p logs
+
+for DS in "$@"; do
+  LOCK="logs/.arm_${LABEL}_${DS}.lock"
+  if mkdir "$LOCK" 2>/dev/null; then
+    echo $$ > "$LOCK/pid"
+  else
+    OLD=$(cat "$LOCK/pid" 2>/dev/null)
+    if [ -n "$OLD" ] && kill -0 "$OLD" 2>/dev/null; then
+      echo "$LABEL/$DS 이미 실행 중 (pid $OLD)" >&2; continue
+    fi
+    # 죽은 락 -- 치우고 이어받는다
+    echo "$LABEL/$DS 죽은 락 정리 (옛 pid ${OLD:-?})" >&2
+    echo $$ > "$LOCK/pid"
+  fi
+  LOG="logs/${LABEL}_${DS}.log"
+  echo "##### $(date '+%m-%d %H:%M:%S') $LABEL/$DS 시작" >> "$LOG"
+
+  # 끝난 시드를 이름으로 찾는 대신 **완료된 반복 수**를 센다.
+  #
+  # 이 패치 이전의 런은 라운드 json 에 `seed` 가 없고 디렉터리 이름에도
+  # 없어서 어느 시드였는지 알 수 없다. 시드 값은 RNG 를 고르는 것뿐이고
+  # 필요한 것은 **독립 반복 5 개**이므로, 완료된 반복을 세고 부족한 만큼
+  # 기존 `_s<n>` 과 **충돌하지 않는** 새 시드로 채운다. 그러면 옛 런을
+  # 버리지 않고도 이어진다.
+  HAVE=$(python3 - "$DS" "$LABEL" <<'PYC'
+import glob, sys, os
+ds, lab = sys.argv[1], sys.argv[2]
+n = 0
+for d in glob.glob(f"evolution_final/{ds}/{lab}/*/"):
+    if os.path.exists(os.path.join(d, "SEED_DONE")):
+        n += 1
+    elif len(glob.glob(d + "round_*.json")) >= 7:
+        n += 1          # 이 패치 이전의 완료된 런
+print(n)
+PYC
+)
+  USED=$(ls -d "evolution_final/$DS/$LABEL"/*_s* 2>/dev/null          | sed 's/.*_s//' | sort -un | tr '\n' ' ')
+  NEED=$((5 - HAVE))
+  echo "  완료된 반복 $HAVE/5  (쓰인 시드: ${USED:-없음})" >> "$LOG"
+  TODO=""
+  if [ "$NEED" -gt 0 ]; then
+    i=1; c=0
+    while [ "$c" -lt "$NEED" ] && [ "$i" -le 50 ]; do
+      case " $USED " in *" $i "*) ;; *) TODO="$TODO $i"; c=$((c+1)) ;; esac
+      i=$((i+1))
+    done
+  fi
+  echo "  돌릴 시드:${TODO:- (없음 -- 이미 5/5)}" >> "$LOG"
+
+  for i in $TODO; do
+    ( python3 -u "$SCRIPT" --dataset "$DS" --seed "$i" --trials 7 --rounds 7 \
+        --label "$LABEL" > "logs/${LABEL}_${DS}_s$i.log" 2>&1
+      RC=$?
+      echo "##### $(date '+%m-%d %H:%M:%S') $DS seed $i rc=$RC" >> "$LOG" ) &
+  done
+  wait
+
+  # 다섯 시드가 다 끝났을 때만 채점한다. 아니면 다음 실행이 이어받는다.
+  N=$(python3 - "$DS" "$LABEL" <<'PYC'
+import glob, sys, os
+ds, lab = sys.argv[1], sys.argv[2]
+n = 0
+for d in glob.glob(f"evolution_final/{ds}/{lab}/*/"):
+    if os.path.exists(os.path.join(d, "SEED_DONE")) or \
+       len(glob.glob(d + "round_*.json")) >= 7:
+        n += 1
+print(n)
+PYC
+)
+  if [ "$N" -ge 5 ]; then
+    echo "##### $(date '+%m-%d %H:%M:%S') $DS 채점 ($N/5)" >> "$LOG"
+    python3 -u report_final.py --datasets "$DS" --label "$LABEL" \
+      --select-rule cv >> "$LOG" 2>&1
+    echo "##### $(date '+%m-%d %H:%M:%S') $DS DONE" >> "$LOG"
+  else
+    echo "##### $(date '+%m-%d %H:%M:%S') $DS 미완 ($N/5) -- 다시 실행하면 이어진다" >> "$LOG"
+  fi
+  rm -rf "$LOCK"
+done

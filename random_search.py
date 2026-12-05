@@ -98,9 +98,16 @@ def main() -> None:
     fields = [f for f in (DIAG.ACTION_FIELDS or RL.ALLOWED_FIELDS)
               if f != "per_category_overrides"]
 
+    # 시드를 디렉터리 이름에 넣는다. 타임스탬프만 쓰면 **어느 시드가
+    # 끝났는지 알 수 없고**, 그래서 세션이 죽으면 재시작이 중복이 되거나
+    # 부분 작업을 버려야 한다(2026-12-05 에 COLIEE 3/5 와 LEGAR 1/5 를
+    # 그렇게 버렸다). 이름에 시드가 있으면 러너가 끝난 시드를 건너뛴다.
     run_dir = os.path.join(a.out, a.dataset, a.label,
-                           time.strftime("%Y%m%d_%H:%M:%S"))
+                           f"{time.strftime('%Y%m%d_%H:%M:%S')}_s{a.seed}")
     os.makedirs(run_dir, exist_ok=True)
+    # 완료 표시. 마지막 라운드까지 쓰고 나서 만든다 -- 중간에 죽으면
+    # 표시가 없고, 러너가 그 시드를 다시 돌린다.
+    done_marker = os.path.join(run_dir, "SEED_DONE")
     rng = random.Random(a.seed)
     print(f"{a.dataset} train n={len(folds[1])}  theta_0 {st.fmean(base):.4f}  "
           f"floor {floor:.5f}  필드 {len(fields)}개  seed {a.seed}", flush=True)
@@ -117,7 +124,8 @@ def main() -> None:
                    "NDCG@30": round(sc, 6),
                    "proposal": prop, "accepted": bool(accept),
                    "delta_vs_theta0": round(delta_vs_t0, 6),
-                   "proposer": "random-uniform"},
+                   "proposer": "random-uniform",
+                   "seed": a.seed},
                   open(os.path.join(run_dir, f"round_{r}.json"), "w"),
                   ensure_ascii=False, indent=1)
         print(f"  round_{r}  {sc:.4f}  vs theta_0 {delta_vs_t0:+.4f}  "
@@ -125,6 +133,8 @@ def main() -> None:
               flush=True)
         if accept:
             incumbent, inc_score = cand, sc
+    open(done_marker, "w", encoding="utf-8").write(
+        f"seed={a.seed} rounds={a.rounds}\n")
     print(f"저장 {run_dir}", flush=True)
 
 

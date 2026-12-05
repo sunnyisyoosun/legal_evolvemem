@@ -1,0 +1,38 @@
+#!/bin/bash
+# 남은 측정을 전부 이어받는다. **멱등하다** — 아무 때나 몇 번이든 실행해도
+# 끝난 것은 건너뛰고 빈 것만 채운다. 그래서 감시 루프가 이것을 반복 호출
+# 하는 것만으로 세션 종료를 견딘다.
+set +e
+cd /home/yoosun/legal/evolve_legal || exit 1
+L=logs/resume_all.log
+echo "===== $(date '+%m-%d %H:%M:%S') resume_all 시작" >> $L
+
+# 1) 비어 있는 대조군 팔 (arm.sh 가 완료된 반복 수를 세고 부족분만 돌린다)
+./scripts/arm.sh random_search.py random-5x LEGAR_stricter LeCaRD >> $L 2>&1
+./scripts/arm.sh optuna_capped.py tpecap-5x LEGAR_stricter      >> $L 2>&1
+
+# 2) LeCaRD 는 cv 를 한 번도 돌리지 않았다 -- 네 데이터셋 cv 표의 빈 칸
+if [ ! -f evolution_final/LeCaRD/final-5x/select_cv.json ]; then
+  echo "--- LeCaRD cv 채점" >> $L
+  FAST_RESCORE=1 python3 -u report_final.py --datasets LeCaRD \
+    --label final-5x --select-rule cv >> $L 2>&1
+fi
+
+# 3) `_Fact` 벡터 (fact_embed.sh 가 이미 있는 것을 건너뛴다). LeCaRD 는 첫
+#    시도가 OOM 이었고 배치 2 로 재시도한다 -- 문서가 가장 길다.
+if [ ! -f embeddings/LeCaRD_cases_m3fact.npy ]; then
+  echo "--- LeCaRD _Fact 임베딩" >> $L
+  ./scripts/fact_embed.sh >> $L 2>&1
+fi
+
+# 4) 벡터가 네 데이터셋 다 생기면 고원 Fact 측정 (철회한 LeCaRD 행을 채운다)
+if [ "$(ls embeddings/*_cases_m3fact.npy 2>/dev/null | wc -l)" -eq 4 ] \
+   && [ ! -f measurements/doc_field_plateau_full.json ]; then
+  echo "--- 고원 Fact 측정 (네 데이터셋)" >> $L
+  ALLOW_TEST=1 FAST_RESCORE=1 PYTHONPATH=. python3 -u \
+    /tmp/claude-1003/-home-yoosun-legal/0fb20f38-c757-4274-9424-b0e2730de3eb/scratchpad/fact_plateau.py \
+    >> $L 2>&1 && cp measurements/doc_field_plateau.json \
+    measurements/doc_field_plateau_full.json
+fi
+
+echo "===== $(date '+%m-%d %H:%M:%S') resume_all 끝" >> $L
