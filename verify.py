@@ -37,7 +37,9 @@ import json
 import glob
 import yaml
 import io
+import multiprocessing
 import os
+import subprocess
 import sys
 from dataclasses import replace
 
@@ -619,6 +621,36 @@ def check_levers() -> list[str]:
     return bad
 
 
+# --- check_vectors 의 쿼리 루프를 쪼개는 일꾼 -------------------------------
+# 측정: LEGAR_stricter 한 칸이 420초이고 그 중 385초가 5,960번의 BM25
+# 검색이다(인덱스 구축은 4.1초). 29칸을 병렬로 띄워도 이 한 칸이 벽시계를
+# 혼자 정했다 -- 28칸은 5분 36초에 끝났다.
+#
+# GPU 는 답이 아니다. 이 게이트는 인코딩을 하지 않는다. `semantic_search` 를
+# 빈 리스트 스텁으로 갈아끼운 뒤 BM25 만 돌리고, 벡터는 집합 멤버십으로만
+# 본다(독스트링의 "and no GPU" 가 그 뜻이다).
+#
+# 쪼개도 검사가 약해지지 않는다. 게이트가 보는 것은 요청된 텍스트의
+# 합집합이고 쿼리끼리 독립이다. fork 로 띄우므로 자식은 이미 만들어진
+# 인덱스를 물려받아 다시 만들지 않는다.
+_VEC_SHARD: dict = {}
+
+
+def _vec_shard(bounds):
+    i0, i1 = bounds
+    idx, cfg, qs = _VEC_SHARD["index"], _VEC_SHARD["cfg"], _VEC_SHARD["qs"]
+    asked: list[str] = []
+    original = idx.semantic_search
+    try:
+        idx.semantic_search = lambda q, top_k=20, _a=asked, _i=idx: (
+            _a.append(_i.semantic_query(q)) or [])
+        for r in qs[i0:i1]:
+            L.search(idx, r, cfg, top_n=30)
+    finally:
+        idx.semantic_search = original
+    return set(asked)
+
+
 def check_vectors(dataset: str) -> list[str]:
     """Every text the semantic view asks for must have a precomputed vector.
 
@@ -654,29 +686,32 @@ def check_vectors(dataset: str) -> list[str]:
                   enable_entity_swap=True, entity_swap_semantic_k=15,
                   enable_query_rewrite=L.rewrite_coverage(
                       dataset, labeled_qids(dataset))[0] > 0)
-    asked: list[str] = []
-    original = index.semantic_search
-    try:
-        # `index.semantic_query(q)` is the resolver `semantic_search` itself
-        # uses. Recording the handed string would check a text the search
-        # never looks up (JOURNAL 44).
-        index.semantic_search = lambda q, top_k=20, _a=asked, _i=index: (
-            _a.append(_i.semantic_query(q)) or [])
-        for r in qs:
-            L.search(index, r, cfg, top_n=30)
-    finally:
-        index.semantic_search = original
+    # `index.semantic_query(q)` is the resolver `semantic_search` itself
+    # uses. Recording the handed string would check a text the search
+    # never looks up (JOURNAL 44).
+    _VEC_SHARD.update(index=index, cfg=cfg, qs=qs)
+    _n = len(qs)
+    _shards = min(8, max(1, _n // 250))
+    if _shards > 1:
+        _edge = [(_n * i // _shards, _n * (i + 1) // _shards)
+                 for i in range(_shards)]
+        _ctx = multiprocessing.get_context("fork")
+        with _ctx.Pool(_shards) as _pool:
+            asked = set().union(*_pool.map(_vec_shard, _edge))
+    else:
+        asked = _vec_shard((0, _n))
 
-    off_row = set(asked) - row_texts
+    off_row = asked - row_texts
     if off_row:
         bad.append(f"{dataset}: semantic view asked for {len(off_row)} text(s) "
                    f"that are not a row's own query text -- the view is no "
                    f"longer pinned to the row, so those need vectors")
-    missing = (set(asked) | row_texts) - have
+    missing = (asked | row_texts) - have
     if missing:
         bad.append(f"{dataset}: {len(missing)} query text(s) have no vector")
-    print(f"  {dataset:16s} vectors: {len(qs)} queries, "
-          f"{len(set(asked))} distinct asked, {len(missing)} missing"
+    print(f"  {dataset:16s} vectors: {len(qs)} queries in "
+          f"{_shards} shard(s), {len(asked)} distinct asked, "
+          f"{len(missing)} missing"
           + ("  <- semantic view would be dark" if missing else "  OK"))
     del index
     return bad
@@ -2262,6 +2297,42 @@ def main() -> int:
                                       "semcache", "paper"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
+
+    # 직렬 경로는 없다.
+    #
+    # `--only` 없이 부르면 29칸을 한 프로세스에서 차례로 돌았고 그건 13분
+    # 22초다. 같은 칸을 부채꼴로 띄우면 그 절반도 안 걸리고, 칸은 서로
+    # 독립한 프로세스다. 느린 길을 기본값으로 남겨 두면 느린 길로 간다 --
+    # 이 저장소에서 대조군 아홉 칸을 직렬로 돌린 적이 이미 있다.
+    #
+    # 직렬을 택한 변명은 "공유 상태 불변식을 한 프로세스에서 같이 본다"
+    # 였고, 아래 그 불변식 옆의 주석이 그걸 반박한다 -- 칸 하나도 자기를
+    # 검사한다. 병렬로 잃는 것이 없다.
+    #
+    # 칸 목록은 scripts/gate.sh 한 곳에만 있다. 여기에 복사해 두면 어긋난다.
+    if a.only is None:
+        if os.environ.get("VERIFY_CELL"):
+            # gate.sh 가 띄운 칸이 --only 를 빼먹었다. 여기서 다시 gate.sh 를
+            # 부르면 무한히 번진다.
+            print("verify: a gate cell was launched without --only. "
+                  "scripts/gate.sh must pass one.", file=sys.stderr)
+            return 2
+        if a.dataset:
+            # 전체 묶음은 네 데이터셋을 모두 돈다. --dataset 만 주면 조용히
+            # 무시되고 "그 데이터셋만 검사했다" 고 믿게 된다.
+            print(f"verify: --dataset {a.dataset} without --only. The full "
+                  f"suite covers all four datasets; pass --only <group> to "
+                  f"check one cell.", file=sys.stderr)
+            return 2
+        # 찍기 전에 거부한다. 거부하면서 "병렬로 돌린다" 를 먼저 찍으면
+        # 하지 않은 일을 보고하는 것이고, 이 파일에는 실패하면서
+        # "restored" 를 찍던 게이트가 이미 한 번 있었다.
+        print("verify: 29 cells, in parallel -> scripts/gate.sh")
+        os.environ["VERIFY_CELL"] = "1"
+        _gate = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "scripts", "gate.sh")
+        return subprocess.call(["sh", _gate, "logs/gate.log"])
+
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
 
     bad: list[str] = []
