@@ -331,12 +331,18 @@ recommendation follows.**
 
 ## 6. Transfer — four datasets give four different answers
 
-| | rounds | accepted | train Δ | test Δ | transfer |
-|---|---|---|---|---|---|
-| **LeCaRDv2** | 7 | 5/5 | +0.0189 (5/5) | **+0.0198** (5/5) | **105%** |
-| **COLIEE** | 7 | 4/5 | +0.0100 (4/5) | +0.0128 (2/5) | 128% |
-| **LEGAR** | 7 | 5/5 | +0.0141 (5/5) | +0.0066 (3/5) | **47%** |
-| **LeCaRD** | **5** | 0/5 | +0.0000 | +0.0000 | — |
+| | rounds | accepted | θ₀ (train) | train Δ | θ₀ (test) | test Δ | transfer |
+|---|---|---|---|---|---|---|---|
+| **LeCaRDv2** | 7 | 5/5 | 0.3885 | +0.0189 (5/5) | 0.3772 | **+0.0198** (5/5) | **105%** |
+| **COLIEE** | 7 | 4/5 | 0.2413 | +0.0100 (4/5) | 0.2531 | +0.0128 (2/5) | 128% |
+| **LEGAR** | 7 | 5/5 | 0.0516 | +0.0141 (5/5) | 0.0598 | +0.0066 (3/5) | **47%** |
+| **LeCaRD** | **5** | 0/5 | 0.6637 | +0.0000 | 0.6179 | +0.0000 | — |
+
+θ₀ is printed beside each Δ because a Δ alone cannot be read: LEGAR's
++0.0066 is **11%** above a θ₀ of 0.0598, and the same size is **1%** on
+LeCaRD (θ₀ 0.6637). The four θ₀ span 0.05 to 0.66 (§2, label density), so
+reading one Δ against another down the column requires the denominator to
+be visible.
 
 - **LeCaRDv2 — transfer holds.** test σ 0.0023, absolute 0.3772 → 0.3969; even
   the most conservative replicate has test CI95 [+0.0079, +0.0274]. All five
