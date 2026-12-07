@@ -505,13 +505,15 @@ We measured down to the mechanism, which matters more than the list.
 
 ### 9.2 Rank arithmetic cannot extract the gold outside the pool
 
-On LeCaRDv2 train, recall@30 is 39% and recall@200 is 64.3% — **25 pp of the
-gold sits between rank 30 and rank 200.** To lift it we varied RRF's k. Raising k hurts all four
+On LeCaRDv2 train, under the fused setting §9.1's reranking used (NDCG@30
+0.4059), recall@30 is **37.9%** and recall@200 is **65.6%** — **27.7 pp of
+the gold sits between rank 30 and rank 200.** To lift it we varied RRF's k. Raising k hurts all four
 datasets and lowers recall@30 as well. Lowering k helps only COLIEE and fails
 Bonferroni correction (α/6).
 
-The oracle decomposition is **order +0.0921 (@30) / depth +0.3319 (@200) /
-retrieval failure 0.124.** Most of the headroom is in "depth," and the two instruments for
+The oracle decomposition is **order +0.0939 (@30) / depth +0.3286 (@200) /
+retrieval failure 0.0991** — depth is **3.5×** order, and 2.5 gold documents
+per query (out of 27.9) are unreachable even at depth 2000. Most of the headroom is in "depth," and the two instruments for
 reaching it — reranking (9.1) and rank arithmetic (9.2) — are both closed.
 
 ### 9.3 Our own refuted hypotheses
@@ -545,14 +547,14 @@ Rewritten as **headroom above that floor**:
 
 | | ours | theirs (best) | |
 |---|---|---|---|
-| LeCaRD | +0.671 | **+0.712** | theirs ahead |
+| LeCaRD | +0.671 | **+0.711** | theirs ahead |
 | LeCaRDv2 | **+0.318** | +0.285 | ours ahead |
-| COLIEE | **+0.0475** | +0.029 | both near the floor |
-| LEGAR | **+0.0085** | +0.0025 | both near the floor |
+| COLIEE | **+0.0475** | +0.0297 | both near the floor |
+| LEGAR | **+0.0086** | +0.0061 | both near the floor |
 
-**LEGAR's reported "0.863" is 0.0025 above a floor of 0.8605.** The reported
-performance is essentially the floor itself, and our 0.8690 is in the same
-position at +0.0085 — **on that dataset this metric measures nothing.** COLIEE
+**On LEGAR their best (`bert_aux`, 0.8666) is +0.0061 above a floor of
+0.8605.** The reported performance is essentially the floor itself, and our
+0.8690 is in the same position at +0.0086 — **on that dataset this metric measures nothing.** COLIEE
 is similar, with a floor of 0.8017. Signal exists only on LeCaRD and LeCaRDv2
 (floors 0.20–0.25), and there the two systems split.
 
@@ -564,8 +566,11 @@ if `NDCG@1` equals `Precision@1` the standard formula was used; if it is far
 higher, the inflated one was.
 
 Separately, **their `Recall@30` is a property of the pool, not of the model**
-(pool = 30, K = 30, so every candidate is returned). That all three models
-report the same value is the evidence.
+(pool = 30, K = 30, so every candidate is returned). On three datasets all
+three models report the same value — LeCaRD 1.0000, LeCaRDv2 0.3750, COLIEE
+0.5879 — which is the evidence. **LEGAR is the exception**, splitting into
+0.1051 and 0.2084 (`bert_aux` is the 0.2084), meaning their three models there
+were not scored against the same pool.
 
 ---
 
@@ -598,7 +603,9 @@ report the same value is the evidence.
 python3 source_decomp.py                                 # §3 (LOO · card share · sweep · 2x2)
 python3 arm_table.py                                     # builds the §4 tables
 python3 fact_plateau.py                                  # §5.3
-python3 pool_headtohead.py                               # §10
+python3 recipe_admission.py                              # §8 (recipe table)
+python3 headroom.py                                      # §9.2 (recall, headroom)
+python3 pool_headtohead.py                               # §10 (floors, theirs)
 ```
 
 **Gate cheatsheet.**

@@ -2267,6 +2267,17 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
         # version of this block, because the original value still occurred
         # elsewhere in §3. So the question is turned around -- every number
         # §3 prints must be a number the record measured.
+        def _sec(t, num):
+            """§<num> 의 본문만. 다른 절의 표를 읽으면 거짓 고발이 된다 --
+            §10 행 파서가 처음에 §4 의 데이터셋 행을 §10 으로 읽었다."""
+            out, on = [], False
+            for ln in t.split("\n"):
+                if ln.startswith("## "):
+                    on = ln.startswith(f"## {num}.")
+                if on:
+                    out.append(ln)
+            return "\n".join(out)
+
         def _sec3(t):
             out, on = [], False
             for ln in t.split("\n"):
@@ -2394,6 +2405,146 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
                      f"({DECO} grid). Those counts are the evidence that "
                      f"theta_0's `keyword_only` keeps three views from "
                      f"running at all")
+
+    # §8 / §9.2 / §10 -- the same gap §3 had. Until 2026-12-07 these three
+    # blocks had no generator either: the recipe-admission table lived in
+    # RESULTS.md prose and a comment in learn_recipes.py, the headroom
+    # decomposition in two docstrings WITHOUT the config it was measured
+    # under, and §10's floors only in prose. `recipe_admission.py`,
+    # `headroom.py` and `pool_headtohead.py` now write them.
+    def _same(printed: str, value: float) -> bool:
+        """Does `printed` agree with `value` at the precision it shows?
+
+        §10 prints +0.671 in one row and +0.0475 in the next. Comparing at
+        a fixed precision would fail every row that chose the other one.
+        """
+        try:
+            d = len(printed.split(".")[1].rstrip("*"))
+        except IndexError:
+            return False
+        return f"{value:+.{d}f}" == printed or f"{value:.{d}f}" == printed
+
+    ADM = "measurements/recipe_admission.json"
+    if not _os.path.isfile(ADM):
+        fail(f"{ADM} is missing: run `python3 recipe_admission.py`. §8's "
+             f"recipe table then has no generator")
+    else:
+        ad = _json.load(open(ADM, encoding="utf-8"))["rows"]
+        NAME = {"LeCaRD": "LeCaRD", "LeCaRDv2": "LeCaRDv2",
+                "COLIEE": "COLIEE", "LEGAR": "LEGAR_stricter"}
+        for f, t in norm.items():
+            seen = set()
+            for ln in _sec(t, 8).split("\n"):
+                m = _re.match(r"^(LeCaRDv2|LeCaRD|COLIEE|LEGAR)\s+(\d+)\s+"
+                              r"(0\.\d+)\s+(\d+)\s+([-+]\d\.\d+)",
+                              ln.strip())
+                if not m:
+                    continue
+                ds = NAME[m.group(1)]
+                if ds not in ad:
+                    continue
+                seen.add(ds)
+                e = ad[ds]
+                want = [("dev n", str(e["dev_n"]), m.group(2)),
+                        ("dev floor", f"{e['dev_floor']:.5f}", m.group(3)),
+                        ("admitted", str(e["n_admitted"]), m.group(4))]
+                for what, w, got in want:
+                    if w != got:
+                        fail(f"{f} §8 {ds} {what}: the table says {got!r}, "
+                             f"{ADM} says {w!r}")
+                if not _same(m.group(5), e["best_proposal"]["delta"]):
+                    fail(f"{f} §8 {ds} best proposal: the table says "
+                         f"{m.group(5)!r}, {ADM} says "
+                         f"{e['best_proposal']['delta']:+.4f} "
+                         f"({e['best_proposal']['name']})")
+            if seen != set(ad):
+                fail(f"{f} §8: the recipe table covers {sorted(seen)}, "
+                     f"{ADM} has {sorted(ad)}. A dataset left out of that "
+                     f"table is the one whose fold could not adjudicate")
+
+    HR = "measurements/headroom.json"
+    if not _os.path.isfile(HR):
+        fail(f"{HR} is missing: run `python3 headroom.py`. §9.2's recall and "
+             f"oracle decomposition then have no generator -- the state in "
+             f"which they were printed without the config they were "
+             f"measured under")
+    else:
+        hr = _json.load(open(HR, encoding="utf-8"))
+        bd, dc = hr["by_depth"], hr["decomposition"]
+        _need(f"{bd['30']['recall'] * 100:.1f}%", "§9.2 recall@30",
+              "the 25-vs-27.7 pp gap between rank 30 and 200 is the whole "
+              "subsection, and it moves with the config")
+        _need(f"{bd['200']['recall'] * 100:.1f}%", "§9.2 recall@200",
+              "same measurement, other depth")
+        _need(f"{hr['recall_gap_30_to_200_pp']:.1f}", "§9.2 recall gap (pp)",
+              "it is the difference of the two above and was retyped")
+        for k, lab in (("order", "@30"), ("depth", "@200")):
+            _need(f"{dc[k]:+.4f}", f"§9.2 {k} headroom {lab}",
+                  "depth headroom was printed as +0.3319 once, which is "
+                  "the other paper's COLIEE Recall@30, not this number")
+        _need(f"{dc['retrieval_failure']:.4f}", "§9.2 retrieval failure",
+              "the share of gold no depth reaches")
+        if dc.get("depth_over_order"):
+            _need(f"{dc['depth_over_order']}", "§9.2 depth/order ratio",
+                  "the claim that most headroom is in depth is this ratio")
+
+    H2H = "measurements/pool_headtohead.json"
+    if not _os.path.isfile(H2H):
+        fail(f"{H2H} is missing: run `python3 pool_headtohead.py`. §10's "
+             f"floors and the over-floor table then have no generator")
+    else:
+        h2 = _json.load(open(H2H, encoding="utf-8"))["rows"]
+        NAME2 = {"LeCaRDv2": "LeCaRDv2", "LeCaRD": "LeCaRD",
+                 "COLIEE": "COLIEE", "LEGAR": "LEGAR_stricter"}
+        for ds, e in h2.items():
+            _need(f"{e['floor_their_formula']:.4f}", f"§10 {ds} floor",
+                  "every §10 conclusion is a distance from this floor, and "
+                  "on LEGAR the floor IS the reported performance")
+        for f, t in norm.items():
+            rows_seen = set()
+            for ln in _sec(t, 10).split("\n"):
+                s = ln.strip()
+                if not s.startswith("|"):
+                    continue
+                c = [_re.sub(r"[*`]", "", x).strip()
+                     for x in s.strip("|").split("|")]
+                if len(c) < 3 or c[0] not in NAME2:
+                    continue
+                ds = NAME2[c[0]]
+                if ds not in h2 or not _re.fullmatch(r"[-+]\d\.\d+",
+                                                     c[1] or ""):
+                    continue
+                rows_seen.add(ds)
+                e = h2[ds]
+                if not _same(c[1], e["ours_over_floor"]):
+                    fail(f"{f} §10 {ds} ours: the table says {c[1]!r}, "
+                         f"{H2H} says {e['ours_over_floor']:+.4f}")
+                if (e["external_best_over_floor"] is not None
+                        and _re.fullmatch(r"[-+]\d\.\d+", c[2] or "")
+                        and not _same(c[2], e["external_best_over_floor"])):
+                    fail(f"{f} §10 {ds} theirs: the table says {c[2]!r}, "
+                         f"{H2H} says "
+                         f"{e['external_best_over_floor']:+.4f} from "
+                         f"{e['external_best_file']}. Their published "
+                         f"numbers are read from their result files, not "
+                         f"retyped -- the LEGAR triple in RESULTS.md was "
+                         f"0.863 while the file says 0.8666")
+            if rows_seen != set(h2):
+                fail(f"{f} §10: the over-floor table covers "
+                     f"{sorted(rows_seen)}, {H2H} has {sorted(h2)}")
+        # the second §10 claim: their Recall@30 is a property of the pool
+        for ds, e in h2.items():
+            if e["external_recall30_identical"]:
+                continue
+            vals = e["external_recall30_values"]
+            hit = [1 for f, t in norm.items()
+                   if all(f"{v:.4f}".rstrip("0") in t or f"{v}" in t
+                          for v in vals)]
+            if not hit:
+                fail(f"§10 {ds}: their three models do NOT share one "
+                     f"Recall@30 ({vals}) -- the editions say that identity "
+                     f"is the evidence Recall@30 is a pool property, and "
+                     f"this dataset is the exception. Say so or drop it")
 
     # ---- 2. the two editions carry the same claims -----------------------
     if len(doc) == 2:

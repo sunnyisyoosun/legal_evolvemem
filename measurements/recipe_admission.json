@@ -1,0 +1,117 @@
+{
+ "_generator": "recipe_admission.py",
+ "_source": "measurements/learned_recipes_<ds>.json",
+ "rows": {
+  "LeCaRD": {
+   "dev_n": 28,
+   "fold": "train-dev",
+   "dev_floor": 0.01735,
+   "floor_src": "median CI95 half-width over 11 config pairs on LeCaRD train (n=79, measure.py (floor)), scaled by sqrt(79/28)=1.680 for n=28",
+   "n_proposals": 8,
+   "n_measured": 7,
+   "n_invalid": 1,
+   "n_admitted": 0,
+   "admitted": [],
+   "best_proposal": {
+    "name": "weighted_sum_semantic_boost",
+    "delta": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "admitted": false
+   }
+  },
+  "LeCaRDv2": {
+   "dev_n": 106,
+   "fold": "train-dev",
+   "dev_floor": 0.00536,
+   "floor_src": "median CI95 half-width over 12 config pairs on LeCaRDv2 train (n=576, measure.py (floor)), scaled by sqrt(576/106)=2.331 for n=106",
+   "n_proposals": 8,
+   "n_measured": 7,
+   "n_invalid": 1,
+   "n_admitted": 0,
+   "admitted": [],
+   "best_proposal": {
+    "name": "weighted_sum_light_semantic",
+    "delta": 0.0085,
+    "ci95": [
+     -0.0083,
+     0.0257
+    ],
+    "admitted": false
+   }
+  },
+  "COLIEE": {
+   "dev_n": 236,
+   "fold": "train-dev",
+   "dev_floor": 0.00631,
+   "floor_src": "median CI95 half-width over 11 config pairs on COLIEE train (n=1148, measure.py (floor)), scaled by sqrt(1148/236)=2.206 for n=236",
+   "n_proposals": 8,
+   "n_measured": 8,
+   "n_invalid": 0,
+   "n_admitted": 0,
+   "admitted": [],
+   "best_proposal": {
+    "name": "add_semantic_weighted_sum_modest",
+    "delta": 0.0134,
+    "ci95": [
+     -0.0198,
+     0.0416
+    ],
+    "admitted": false
+   }
+  },
+  "LEGAR_stricter": {
+   "dev_n": 854,
+   "fold": "train-dev",
+   "dev_floor": 0.00245,
+   "floor_src": "median CI95 half-width over 11 config pairs on LEGAR_stricter train (n=4228, measure.py (floor)), scaled by sqrt(4228/854)=2.225 for n=854",
+   "n_proposals": 8,
+   "n_measured": 7,
+   "n_invalid": 1,
+   "n_admitted": 2,
+   "admitted": [
+    {
+     "name": "semantic_rrf_shallow_lexical",
+     "delta": 0.0086,
+     "ci95": [
+      0.0016,
+      0.0158
+     ],
+     "fields": [
+      "fusion_mode",
+      "keyword_top_k",
+      "semantic_top_k"
+     ]
+    },
+    {
+     "name": "semantic_weighted_sum_boost",
+     "delta": 0.0112,
+     "ci95": [
+      0.0011,
+      0.0211
+     ],
+     "fields": [
+      "fusion_mode",
+      "semantic_top_k",
+      "weight_semantic"
+     ]
+    }
+   ],
+   "best_proposal": {
+    "name": "semantic_weighted_sum_boost",
+    "delta": 0.0112,
+    "ci95": [
+     0.0011,
+     0.0211
+    ],
+    "admitted": true
+   }
+  }
+ },
+ "rejected_bigger_than_admitted": {
+  "COLIEE": 0.0134
+ },
+ "smallest_admitted_delta": 0.0086
+}
