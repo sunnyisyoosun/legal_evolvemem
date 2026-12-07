@@ -492,13 +492,13 @@ We measured down to the mechanism, which matters more than the list.
 
 ### 9.2 Rank arithmetic cannot extract the gold outside the pool
 
-recall@30 is 39% and recall@200 is 64.3% — **25 pp of the gold sits between
-rank 30 and rank 200.** To lift it we varied RRF's k. Raising k hurts all four
+On LeCaRDv2 train, recall@30 is 39% and recall@200 is 64.3% — **25 pp of the
+gold sits between rank 30 and rank 200.** To lift it we varied RRF's k. Raising k hurts all four
 datasets and lowers recall@30 as well. Lowering k helps only COLIEE and fails
 Bonferroni correction (α/6).
 
-The oracle decomposition is **order 0.092 / depth 0.375 / retrieval failure
-0.124.** Most of the headroom is in "depth," and the two instruments for
+The oracle decomposition is **order +0.0921 (@30) / depth +0.3319 (@200) /
+retrieval failure 0.124.** Most of the headroom is in "depth," and the two instruments for
 reaching it — reranking (9.1) and rank arithmetic (9.2) — are both closed.
 
 ### 9.3 Our own refuted hypotheses
