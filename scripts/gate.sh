@@ -44,16 +44,21 @@ ONCE="records bm25 semcache credential paper"
 rm -f logs/.gate_bad
 for g in $ONCE; do
   (
+    _s=$(date +%s)
     out=$(python3 verify.py --only $g 2>&1 | tail -1)
-    echo "  (공통)/$g: $out" >> "$LOG"
+    echo "  (공통)/$g: $out  [$(( $(date +%s)-_s ))s]" >> "$LOG"
     case "$out" in *"GATE OK"*) ;; *) echo "(공통)/$g" >> logs/.gate_bad ;; esac
   ) &
 done
 for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
   for g in $PER_DS; do
     (
+      # 칸별 소요를 로그에 남긴다. 남기지 않으면 "어느 칸이 느린가" 를
+      # 물을 때마다 칸을 따로 다시 돌려야 하고, 그게 이 단계에서 벽시계를
+      # 가장 많이 쓴 일이었다.
+      _s=$(date +%s)
       out=$(python3 verify.py --only $g --dataset $ds 2>&1 | tail -1)
-      echo "  $ds/$g: $out" >> "$LOG"
+      echo "  $ds/$g: $out  [$(( $(date +%s)-_s ))s]" >> "$LOG"
       case "$out" in *"GATE OK"*) ;; *) echo "$ds/$g" >> logs/.gate_bad ;; esac
     ) &
   done

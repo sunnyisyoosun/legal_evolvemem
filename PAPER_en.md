@@ -548,15 +548,34 @@ report the same value is the evidence.
 ## 12. Reproduction
 
 ```bash
-./scripts/run_final.sh                                   # 28 gate cells → evolve → score
+./scripts/run_final.sh                                   # 29 gate cells → evolve → score
 ./scripts/arm.sh random_search.py  randalign-5x   <ds>   # controls (matched range is the default)
 ./scripts/arm.sh optuna_capped.py  tpecapalign-5x <ds>
 ./scripts/arm.sh optuna_search.py  tpealign-5x    <ds>
 python3 arm_table.py                                     # builds the §4 tables
 python3 fact_plateau.py                                  # §5.3
 python3 pool_headtohead.py                               # §10
-python3 verify.py                                        # full gate suite (28 cells, 7m11s, 0 paid calls)
 ```
+
+**Gate cheatsheet.**
+
+```bash
+sh scripts/gate.sh          # all 29 cells, in parallel. 1m42s, 0 paid calls
+python3 verify.py           # the same -- it hands off to gate.sh (there is no serial path)
+
+# one cell: the 5 dataset-independent groups
+python3 verify.py --only records|bm25|semcache|credential|paper
+# one cell: the 6 per-dataset groups (--dataset required)
+python3 verify.py --only levers|prompt|seams|rubric|main|vectors \
+                  --dataset LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter
+```
+
+The verdict is read in two places: `_summary` in
+`measurements/gate_runs.json` (`29/29 OK`, plus OK or the failure text per
+cell), and the per-cell `[Ns]` in `logs/gate.log`. Passing `--dataset`
+without `--only` is **rejected** -- it used to be silently ignored, which
+left you believing only that dataset had been checked. If any cell fails,
+`run_final.sh` does not start the evolution.
 
 Artifacts live in `measurements/` (`control_arms.{json,md}`,
 `doc_field_plateau_full.json`, `gate_runs.json`, `rerank_lifts.json`), run
@@ -564,7 +583,7 @@ records in `evolution_final/<ds>/<label>/`, and the full history in
 [JOURNAL.md](JOURNAL.md), [RESULTS.md](RESULTS.md) and
 [METHODOLOGY.md](METHODOLOGY.md).
 
-**The adjudication machinery.** Every number reported here sits behind 28 gate
+**The adjudication machinery.** Every number reported here sits behind 29 gate
 cells in `verify.py` — whether a record sits beside the run it read, whether a
 cache stamp describes the body next to it, whether a short run converged or was
 truncated, whether the rubric refrains from asserting that a low score implies
