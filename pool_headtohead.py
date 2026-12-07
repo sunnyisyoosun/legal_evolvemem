@@ -72,6 +72,21 @@ def floor_of(labels, use):
     return st.fmean(out)
 
 
+def _model_of(fname):
+    """파일명 -> 저쪽 모델 이름. 표가 "저쪽" 이라고만 적으면 읽는 사람이
+    어느 방식과 비교되는지 알 수 없다."""
+    if not fname:
+        return None
+    f = fname.lower()
+    if "bert_aux" in f:
+        return "bert_aux"
+    if "ranknet" in f:
+        return "ranknet"
+    if "joint" in f:
+        return "joint"
+    return fname
+
+
 def external(ds):
     """저쪽 공개 수치를 **파일에서 읽는다**.
 
@@ -131,20 +146,24 @@ for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"):
               f"(우리 {str(rows[0]['query_id'])!r} vs 풀 "
               f"{list(pool)[0]!r})")
         continue
-    t_scores, o_scores, cov = [], [], []
+    # θ₀ 도 같은 풀·같은 공식으로 재야 한다. 그러지 않으면 "+0.671" 이
+    # 루프의 몫인지 BM25 의 몫인지 표에서 알 수 없다 -- §10 은 바닥 위
+    # 여유를 비교하는 절이고 θ₀ 가 그 여유의 출발점이다.
+    t_scores, o_scores, cov, z_scores = [], [], [], []
     for q in use:
         cand = [str(x) for x in pool[str(q["query_id"])]]
-        ranked = L.search(index, q, cfg, top_n=K,
-                          pool=cand)
-        got = [str(getattr(h, "doc_id", h)) for h in ranked]
         qr = {str(d): float(v) for d, v in labels[q["query_id"]].items()}
-        pred = [qr.get(d, 0.0) for d in got]
         gt = [v for v in qr.values() if v > 0]
-        t_scores.append(theirs(pred, gt))
-        o_scores.append(ours(pred, gt))
+        for c, sink in ((cfg, t_scores), (t0, z_scores)):
+            got = [str(getattr(h, "doc_id", h))
+                   for h in L.search(index, q, c, top_n=K, pool=cand)]
+            sink.append(theirs([qr.get(d, 0.0) for d in got], gt))
+            if c is cfg:
+                o_scores.append(ours([qr.get(d, 0.0) for d in got], gt))
         cov.append(sum(1 for d in cand if qr.get(d, 0) > 0) /
                    max(len(gt), 1))
     fl = floor_of(labels, use)
+    theta0_theirs = st.fmean(z_scores)
     ext = external(ds)
     best = (max(ext.items(), key=lambda kv: kv[1]["ndcg30"])
             if ext else (None, {"ndcg30": None}))
@@ -154,12 +173,15 @@ for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"):
     table["rows"][ds] = {
         "n_queries": len(use), "n_rows": len(rows),
         "ours_their_formula": round(ours_theirs, 4),
+        "theta0_their_formula": round(theta0_theirs, 4),
+        "theta0_over_floor": round(theta0_theirs - fl, 4),
         "ours_our_formula": round(st.fmean(o_scores), 4),
         "pool_recall": round(st.fmean(cov), 4),
         "floor_their_formula": round(fl, 4),
         "ours_over_floor": round(ours_theirs - fl, 4),
         "external": ext,
         "external_best_file": best[0],
+        "external_best_model": _model_of(best[0]),
         "external_best_ndcg30": best[1]["ndcg30"],
         "external_best_over_floor": (None if best[1]["ndcg30"] is None
                                      else round(best[1]["ndcg30"] - fl, 4)),
@@ -172,8 +194,9 @@ for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"):
     print(f"{ds:16s} 질의 {len(use):4d}/{len(rows)}  "
           f"저쪽 공식 {ours_theirs:.4f}   우리 공식 "
           f"{st.fmean(o_scores):.4f}   풀 재현율 {st.fmean(cov):.4f}   "
-          f"바닥 {fl:.4f}   여유 우리 {e['ours_over_floor']:+.4f} / 저쪽 "
-          f"{e['external_best_over_floor']:+.4f} ({best[0]})",
+          f"바닥 {fl:.4f}   여유 θ₀ {e['theta0_over_floor']:+.4f} / 루프 "
+          f"{e['ours_over_floor']:+.4f} / {e['external_best_model']} "
+          f"{e['external_best_over_floor']:+.4f}",
           flush=True)
 
 os.makedirs("measurements", exist_ok=True)

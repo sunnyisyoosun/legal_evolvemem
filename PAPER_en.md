@@ -551,12 +551,20 @@ no gold at all, under each dataset's actual gold distribution, gives
 
 Rewritten as **headroom above that floor**:
 
-| | ours | theirs (best) | |
-|---|---|---|---|
-| LeCaRD | +0.671 | **+0.711** | theirs ahead |
-| LeCaRDv2 | **+0.318** | +0.285 | ours ahead |
-| COLIEE | **+0.0475** | +0.0297 | both near the floor |
-| LEGAR | **+0.0086** | +0.0061 | both near the floor |
+| | θ₀ (BM25 only) | loop | best published model | which | |
+|---|---|---|---|---|---|
+| LeCaRD | +0.6627 | +0.6714 | **+0.7109** | `joint` | published ahead |
+| LeCaRDv2 | +0.3061 | **+0.3183** | +0.2854 | `ranknet` | loop ahead |
+| COLIEE | +0.0468 | **+0.0475** | +0.0297 | `ranknet` | all three near the floor |
+| LEGAR | +0.0076 | **+0.0086** | +0.0061 | `bert_aux` | all three near the floor |
+
+**The table is unreadable without the θ₀ column.** Over θ₀, the loop adds
++0.0087 / +0.0122 / +0.0007 / +0.0010 of over-floor headroom — **almost
+everything this comparison separates is work BM25 was already doing**, and the
+loop's own share is smaller than the gaps on LeCaRD and LeCaRDv2 (−0.0395 and
++0.0329). The three published models are `bert_aux` (a BERT auxiliary
+classifier), `ranknet` (a pairwise ranking loss) and `joint` (TSR joint), and
+the column gives the best of the three and which one it was.
 
 **On LEGAR their best (`bert_aux`, 0.8666) is +0.0061 above a floor of
 0.8605.** The reported performance is essentially the floor itself, and our
@@ -564,19 +572,19 @@ Rewritten as **headroom above that floor**:
 is similar, with a floor of 0.8017. Signal exists only on LeCaRD and LeCaRDv2
 (floors 0.20–0.25), and there the two systems split.
 
-**As a by-product, one contradiction inside their own table is explained.** On
+**As a by-product, one contradiction inside those three models' own table is explained.** On
 COLIEE, `bert_aux` reports 0.147 while `ranknet` and `joint` report 0.831 — a
 gap of 0.68, where on the other three datasets the three models agree to three
 decimals. **This is a formula difference, not a model difference.** The test:
 if `NDCG@1` equals `Precision@1` the standard formula was used; if it is far
 higher, the inflated one was.
 
-Separately, **their `Recall@30` is a property of the pool, not of the model**
+Separately, **the three models' `Recall@30` is a property of the pool, not of the model**
 (pool = 30, K = 30, so every candidate is returned). On three datasets all
 three models report the same value — LeCaRD 1.0000, LeCaRDv2 0.3750, COLIEE
 0.5879 — which is the evidence. **LEGAR is the exception**, splitting into
-0.1051 and 0.2084 (`bert_aux` is the 0.2084), meaning their three models there
-were not scored against the same pool.
+0.1051 and 0.2084 (`bert_aux` is the 0.2084), meaning `bert_aux` there
+was not scored against the same pool as the other two.
 
 ---
 
@@ -611,7 +619,7 @@ python3 arm_table.py                                     # builds the §4 tables
 python3 fact_plateau.py                                  # §5.3
 python3 recipe_admission.py                              # §8 (recipe table)
 python3 headroom.py                                      # §9.2 (recall, headroom)
-python3 pool_headtohead.py                               # §10 (floors, theirs)
+python3 pool_headtohead.py                               # §10 (θ₀, floors, published)
 ```
 
 **Gate cheatsheet.**

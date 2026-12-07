@@ -2516,19 +2516,39 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
                     continue
                 rows_seen.add(ds)
                 e = h2[ds]
-                if not _same(c[1], e["ours_over_floor"]):
-                    fail(f"{f} §10 {ds} ours: the table says {c[1]!r}, "
-                         f"{H2H} says {e['ours_over_floor']:+.4f}")
-                if (e["external_best_over_floor"] is not None
-                        and _re.fullmatch(r"[-+]\d\.\d+", c[2] or "")
-                        and not _same(c[2], e["external_best_over_floor"])):
-                    fail(f"{f} §10 {ds} theirs: the table says {c[2]!r}, "
-                         f"{H2H} says "
-                         f"{e['external_best_over_floor']:+.4f} from "
-                         f"{e['external_best_file']}. Their published "
-                         f"numbers are read from their result files, not "
-                         f"retyped -- the LEGAR triple in RESULTS.md was "
-                         f"0.863 while the file says 0.8666")
+                # Three numeric columns now: theta_0, the loop, the best
+                # external model -- and the model's NAME. Without theta_0
+                # the reader cannot tell whether +0.671 is the loop's doing
+                # or BM25's, and "theirs" does not say which method.
+                cols = [("theta_0", "theta0_over_floor"),
+                        ("ours", "ours_over_floor"),
+                        ("theirs", "external_best_over_floor")]
+                for i, (what, key) in enumerate(cols, start=1):
+                    if e.get(key) is None or i >= len(c):
+                        continue
+                    if not _re.fullmatch(r"[-+]\d\.\d+", c[i] or ""):
+                        fail(f"{f} §10 {ds} column {i} ({what}): "
+                             f"{c[i]!r} is not a delta. The row needs "
+                             f"theta_0, the loop and the named external "
+                             f"model, in that order")
+                        continue
+                    if not _same(c[i], e[key]):
+                        fail(f"{f} §10 {ds} {what}: the table says "
+                             f"{c[i]!r}, {H2H} says {e[key]:+.4f}"
+                             + (f" from {e['external_best_file']}. Their "
+                                f"published numbers are read from their "
+                                f"result files, not retyped -- the LEGAR "
+                                f"triple in RESULTS.md was 0.863 while the "
+                                f"file says 0.8666"
+                                if what == "theirs" else ""))
+                mdl = e.get("external_best_model")
+                if mdl and not any(mdl in x for x in c[4:]):
+                    fail(f"{f} §10 {ds}: the row does not name the external "
+                         f"model it compares against. {H2H} says it is "
+                         f"`{mdl}` ({e['external_best_file']}) -- 'theirs' "
+                         f"hides which of bert_aux / ranknet / joint the "
+                         f"number belongs to, and on COLIEE they differ by "
+                         f"0.68")
             if rows_seen != set(h2):
                 fail(f"{f} §10: the over-floor table covers "
                      f"{sorted(rows_seen)}, {H2H} has {sorted(h2)}")
