@@ -2546,6 +2546,44 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
                      f"is the evidence Recall@30 is a pool property, and "
                      f"this dataset is the exception. Say so or drop it")
 
+    # §7 counts the human side's measurement cells: "444 cells in
+    # measurements/, 216 of them the reranking search". That count goes
+    # STALE every time a generator is added -- it was 444 before §3/§8/§9.2
+    # /§10 got theirs on 2026-12-07 and 471 after, and nothing told us.
+    # So it is computed here instead of trusted.
+    import glob as _glob
+
+    def _cells(o):
+        """Leaf measurements carrying a delta -- §7's unit."""
+        if isinstance(o, dict):
+            if "delta" in o and not isinstance(o.get("delta"), dict):
+                return 1
+            return sum(_cells(v) for v in o.values())
+        if isinstance(o, list):
+            return sum(_cells(v) for v in o)
+        return 0
+
+    # diag_audit.json is per-round diagnosis bookkeeping, not a config cell;
+    # the 444 was counted without it and the 216 claim only holds that way.
+    _tot, _rr = 0, 0
+    for _f in sorted(_glob.glob("measurements/*.json")):
+        if _os.path.basename(_f) == "diag_audit.json":
+            continue
+        try:
+            _c = _cells(_json.load(open(_f, encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+        _tot += _c
+        if _os.path.basename(_f) == "rerank_lifts.json":
+            _rr = _c
+    if _tot:
+        _need(str(_tot), "§7 measurement cells",
+              "the cost comparison's denominator -- adding a generator "
+              "changes it, and a stale count understates the human side")
+    if _rr:
+        _need(str(_rr), "§7 reranking cells",
+              "the share of that denominator the paper drops")
+
     # ---- 2. the two editions carry the same claims -----------------------
     if len(doc) == 2:
         def _shape(t):
