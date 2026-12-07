@@ -37,68 +37,13 @@ for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
   echo "  $ds: $(cat cache/rewrite/$ds.stamp)" >> $LOG
 done
 
-echo "##### $(date '+%H:%M:%S') 게이트 (네 데이터셋 x 3)" >> $LOG
+echo "##### $(date '+%H:%M:%S') 게이트 (29칸, 병렬)" >> $LOG
+# 목록도 판정 기록도 scripts/gate.sh 한 곳에만 있다. 이 블록이 여기 복사돼
+# 있던 동안 기록기가 그룹 목록을 따로 들고 있었고, ONCE 에 paper 를 넣었을 때
+# 칸은 돌면서 판정에서는 빠졌다.
 bad=0
-# All five gate groups, all four datasets. Three of them (levers, prompt,
-# seams) were what I ran by habit; `vectors` checks that the embeddings match
-# the text they were built from, and `main` checks the wiring of the entry
-# point itself. A run that skips either can still be wrong in a way the
-# other three cannot see.
-# 그룹마다 데이터셋 의존성이 다르다. `rubric` 은 조립된 프롬프트를 읽으므로
-# 데이터셋별이고, `records`·`bm25`·`semcache`·`credential` 은 데이터셋과
-# 무관하다(네 번 돌리면 같은 검사를 네 번 한다).
-#
-# 2026-12-05 정정: 이 목록이 `levers prompt seams vectors main` 이었고
-# **4c11~4c19 가 사는 다섯 그룹이 빠져 있었다.** 그래서 논문 실행이 게이트를
-# 통과하면서 새 게이트 아홉은 한 번도 돌지 않았다.
-PER_DS="levers prompt seams vectors main rubric"
-ONCE="records bm25 semcache credential"
-
-for g in $ONCE; do
-  out=$(python3 verify.py --only $g 2>&1 | tail -1)
-  echo "  (공통)/$g: $out" >> $LOG
-  case "$out" in *"GATE OK"*) ;; *) bad=1 ;; esac
-done
-# 데이터셋별 칸은 서로 독립한 프로세스이므로 병렬로 돌린다.
-for ds in LeCaRD LeCaRDv2 COLIEE LEGAR_stricter; do
-  for g in $PER_DS; do
-    (
-      out=$(python3 verify.py --only $g --dataset $ds 2>&1 | tail -1)
-      echo "  $ds/$g: $out" >> $LOG
-      case "$out" in *"GATE OK"*) ;; *) echo "$ds/$g" >> logs/.gate_bad ;; esac
-    ) &
-  done
-done
-wait
-[ -s logs/.gate_bad ] && bad=1
-rm -f logs/.gate_bad
-# 판정을 버전 관리되는 파일로 옮긴다. $LOG 는 logs/*.log 이고 그것은
-# gitignore 이므로, 판정이 저장소 밖에만 있으면 "게이트를 통과했다" 는
-# 주장을 나중에 확인할 길이 없다.
-python3 - <<'PYGATE' >> $LOG 2>&1
-import json, re, os
-rows = {}
-for l in open("logs/final.log", encoding="utf-8"):
-    if re.match(r"^  (LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter|\(공통\))/", l):
-        k, _, v = l.strip().partition(": ")
-        rows[k] = "OK" if "GATE OK" in v else v[:120]
-g = ("levers", "prompt", "seams", "vectors", "main", "rubric")
-once = ("records", "bm25", "semcache", "credential")
-out = {"_source": "logs/final.log",
-       "common": {x: rows.get(f"(공통)/{x}", "(기록 없음)") for x in once},
-       "runs": {
-    ds: {x: rows.get(f"{ds}/{x}", "(기록 없음)") for x in g}
-    for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter")}}
-_ok = (sum(1 for d in out["runs"] for x in out["runs"][d]
-           if out["runs"][d][x] == "OK")
-       + sum(1 for x in out["common"] if out["common"][x] == "OK"))
-_tot = len(g) * 4 + len(once)
-out["_summary"] = f"{_ok}/{_tot} OK"
-os.makedirs("measurements", exist_ok=True)
-json.dump(out, open("measurements/gate_runs.json", "w", encoding="utf-8"),
-          ensure_ascii=False, indent=1)
-print(f"  게이트 판정 -> measurements/gate_runs.json ({out['_summary']})")
-PYGATE
+sh scripts/gate.sh "$LOG.gate" || bad=1
+cat "$LOG.gate" >> $LOG; rm -f "$LOG.gate"
 
 if [ "$bad" = "1" ]; then
   echo "##### 게이트 실패 -- 실행하지 않는다. 한 라운드가 설정이 만들지 않은 증거를 기록한다" >> $LOG

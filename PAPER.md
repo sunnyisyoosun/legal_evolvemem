@@ -511,22 +511,40 @@ K = 30 이므로 모든 후보가 반환된다). 세 모델이 같은 값을 내
 ## 12. 재현
 
 ```bash
-./scripts/run_final.sh                     # 게이트 28 칸 → 진화 → 채점
+./scripts/run_final.sh                     # 게이트 29 칸 → 진화 → 채점
 ./scripts/arm.sh random_search.py  randalign-5x   <ds>   # 대조군 (기본이 범위 정렬)
 ./scripts/arm.sh optuna_capped.py  tpecapalign-5x <ds>
 ./scripts/arm.sh optuna_search.py  tpealign-5x    <ds>
 python3 arm_table.py                       # §4 표 생성
 python3 fact_plateau.py                    # §5.3
 python3 pool_headtohead.py                 # §10
-python3 verify.py                          # 게이트 전체 (28 칸, 7분 11초, 유료 호출 0)
 ```
+
+**게이트 치트시트.**
+
+```bash
+sh scripts/gate.sh          # 29 칸 전부, 병렬. 1분 42초, 유료 호출 0
+python3 verify.py           # 같은 것 -- gate.sh 로 넘어간다 (직렬 경로는 없다)
+
+# 한 칸만: 데이터셋 무관 5 칸
+python3 verify.py --only records|bm25|semcache|credential|paper
+# 한 칸만: 데이터셋별 6 칸 (--dataset 필수)
+python3 verify.py --only levers|prompt|seams|rubric|main|vectors \
+                  --dataset LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter
+```
+
+판정은 두 곳에서 읽는다 — `measurements/gate_runs.json` 의 `_summary`
+(`29/29 OK`, 칸별 OK/실패 사유)와 `logs/gate.log` 의 칸별 `[N초]`.
+`--only` 없이 `--dataset` 만 주면 **거부한다**(전에는 조용히 무시돼
+"그 데이터셋만 검사했다" 고 믿게 됐다). 실패 칸이 하나라도 있으면
+`run_final.sh` 는 진화를 시작하지 않는다.
 
 측정 산출물은 `measurements/`(`control_arms.{json,md}`,
 `doc_field_plateau_full.json`, `gate_runs.json`, `rerank_lifts.json`),
 실행 기록은 `evolution_final/<ds>/<label>/`, 전체 경위는
 [JOURNAL.md](JOURNAL.md)·[RESULTS.md](RESULTS.md)·[METHODOLOGY.md](METHODOLOGY.md).
 
-**판정 기계.** 보고된 모든 수치 앞에 `verify.py` 의 게이트 28 칸이 선다 —
+**판정 기계.** 보고된 모든 수치 앞에 `verify.py` 의 게이트 29 칸이 선다 —
 기록이 읽은 런 옆에 있는지, 캐시 stamp 가 본문을 설명하는지, 짧은 런이
 수렴인지 절단인지, 준칙이 낮은 점수를 순서 문제로 단정하지 않는지 등. 모든
 게이트는 **무는 것을 확인한 뒤** 넣었다(일부러 깨뜨려 실패를 관찰).

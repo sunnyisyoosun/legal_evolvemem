@@ -37,7 +37,9 @@ import json
 import glob
 import yaml
 import io
+import multiprocessing
 import os
+import subprocess
 import sys
 from dataclasses import replace
 
@@ -619,6 +621,36 @@ def check_levers() -> list[str]:
     return bad
 
 
+# --- check_vectors 의 쿼리 루프를 쪼개는 일꾼 -------------------------------
+# 측정: LEGAR_stricter 한 칸이 420초이고 그 중 385초가 5,960번의 BM25
+# 검색이다(인덱스 구축은 4.1초). 29칸을 병렬로 띄워도 이 한 칸이 벽시계를
+# 혼자 정했다 -- 28칸은 5분 36초에 끝났다.
+#
+# GPU 는 답이 아니다. 이 게이트는 인코딩을 하지 않는다. `semantic_search` 를
+# 빈 리스트 스텁으로 갈아끼운 뒤 BM25 만 돌리고, 벡터는 집합 멤버십으로만
+# 본다(독스트링의 "and no GPU" 가 그 뜻이다).
+#
+# 쪼개도 검사가 약해지지 않는다. 게이트가 보는 것은 요청된 텍스트의
+# 합집합이고 쿼리끼리 독립이다. fork 로 띄우므로 자식은 이미 만들어진
+# 인덱스를 물려받아 다시 만들지 않는다.
+_VEC_SHARD: dict = {}
+
+
+def _vec_shard(bounds):
+    i0, i1 = bounds
+    idx, cfg, qs = _VEC_SHARD["index"], _VEC_SHARD["cfg"], _VEC_SHARD["qs"]
+    asked: list[str] = []
+    original = idx.semantic_search
+    try:
+        idx.semantic_search = lambda q, top_k=20, _a=asked, _i=idx: (
+            _a.append(_i.semantic_query(q)) or [])
+        for r in qs[i0:i1]:
+            L.search(idx, r, cfg, top_n=30)
+    finally:
+        idx.semantic_search = original
+    return set(asked)
+
+
 def check_vectors(dataset: str) -> list[str]:
     """Every text the semantic view asks for must have a precomputed vector.
 
@@ -654,29 +686,32 @@ def check_vectors(dataset: str) -> list[str]:
                   enable_entity_swap=True, entity_swap_semantic_k=15,
                   enable_query_rewrite=L.rewrite_coverage(
                       dataset, labeled_qids(dataset))[0] > 0)
-    asked: list[str] = []
-    original = index.semantic_search
-    try:
-        # `index.semantic_query(q)` is the resolver `semantic_search` itself
-        # uses. Recording the handed string would check a text the search
-        # never looks up (JOURNAL 44).
-        index.semantic_search = lambda q, top_k=20, _a=asked, _i=index: (
-            _a.append(_i.semantic_query(q)) or [])
-        for r in qs:
-            L.search(index, r, cfg, top_n=30)
-    finally:
-        index.semantic_search = original
+    # `index.semantic_query(q)` is the resolver `semantic_search` itself
+    # uses. Recording the handed string would check a text the search
+    # never looks up (JOURNAL 44).
+    _VEC_SHARD.update(index=index, cfg=cfg, qs=qs)
+    _n = len(qs)
+    _shards = min(8, max(1, _n // 250))
+    if _shards > 1:
+        _edge = [(_n * i // _shards, _n * (i + 1) // _shards)
+                 for i in range(_shards)]
+        _ctx = multiprocessing.get_context("fork")
+        with _ctx.Pool(_shards) as _pool:
+            asked = set().union(*_pool.map(_vec_shard, _edge))
+    else:
+        asked = _vec_shard((0, _n))
 
-    off_row = set(asked) - row_texts
+    off_row = asked - row_texts
     if off_row:
         bad.append(f"{dataset}: semantic view asked for {len(off_row)} text(s) "
                    f"that are not a row's own query text -- the view is no "
                    f"longer pinned to the row, so those need vectors")
-    missing = (set(asked) | row_texts) - have
+    missing = (asked | row_texts) - have
     if missing:
         bad.append(f"{dataset}: {len(missing)} query text(s) have no vector")
-    print(f"  {dataset:16s} vectors: {len(qs)} queries, "
-          f"{len(set(asked))} distinct asked, {len(missing)} missing"
+    print(f"  {dataset:16s} vectors: {len(qs)} queries in "
+          f"{_shards} shard(s), {len(asked)} distinct asked, "
+          f"{len(missing)} missing"
           + ("  <- semantic view would be dark" if missing else "  OK"))
     del index
     return bad
@@ -1945,6 +1980,251 @@ def check_records(_selftest: bool = False) -> list[str]:
     return bad
 
 
+def check_manuscripts(_text: dict | None = None) -> list[str]:
+    """4c21. A number in the manuscript must be the number in
+    `measurements/`, and the two language editions must carry the same
+    claims.
+
+    Hand-copied tables are wrong, and they were wrong twice in one week:
+    once the control-arm table used `over_floor` alone and omitted `sep`,
+    turning COLIEE's 2/5 into 4/5; once "the same range" was written while
+    the controls searched ten times wider. `arm_table.py` was the answer to
+    the first -- generate the table, do not retype it -- but the manuscript
+    still quotes those generated numbers by hand, so the copy can drift
+    from the generator the moment either is edited.
+
+    Both editions were verified ONCE, by a throwaway script, at the moment
+    they were written. That is a lesson read, not a gate: it says nothing
+    about the next edit. So the comparison lives here, and runs whole.
+
+    The cross-edition half is the same argument applied to translation. A
+    claim dropped from one edition is invisible to any check that reads
+    only one file -- and reading both by eye is exactly the method that
+    produced the two errors above.
+
+    `_text` injects substitute documents for the self-test; production
+    passes nothing and reads the files.
+    """
+    import json as _json
+    import re as _re
+    import os as _os
+
+    bad, fail = _failer("paper")
+
+    EDITIONS = {"PAPER.md": "ko", "PAPER_en.md": "en"}
+    doc: dict[str, str] = {}
+    for f in EDITIONS:
+        if _text and f in _text:
+            doc[f] = _text[f]
+            continue
+        if not _os.path.isfile(f):
+            fail(f"{f} is missing: an edition that does not exist cannot be "
+                 f"checked, and §12 of the other one links to it")
+            continue
+        doc[f] = open(f, encoding="utf-8").read()
+
+    # The minus sign is typographic in both editions (U+2212), the data is
+    # ASCII. Normalise before comparing or every negative cell "disagrees".
+    norm = {f: t.replace("−", "-") for f, t in doc.items()}
+
+    # ---- 1. the numbers are the measured numbers -------------------------
+    # The row label each edition uses, mapped to the generator's arm key.
+    ARM_ALIASES = {"loop": "final-5x", "루프": "final-5x",
+                   "random": "randalign-5x", "무작위": "randalign-5x",
+                   "TPE (capped)": "tpecapalign-5x",
+                   "TPE (cap)": "tpecapalign-5x",
+                   "TPE (uncapped)": "tpealign-5x",
+                   "TPE (cap 없음)": "tpealign-5x"}
+    ALIGNED = {"loop": "final-5x", "random": "randalign-5x",
+               "TPE (capped)": "tpecapalign-5x",
+               "TPE (uncapped)": "tpealign-5x"}
+    ARMS = "measurements/control_arms.json"
+    PLAT = "measurements/doc_field_plateau_full.json"
+
+    def _need(val: str, where: str, why: str):
+        """`val` must appear in EVERY edition; name the ones it does not."""
+        miss = [f for f in norm if val not in norm[f]]
+        if miss:
+            fail(f"{where}: {val} is in {ARMS if 'plateau' not in where else PLAT} "
+                 f"but not in {', '.join(miss)} -- {why}")
+
+    if not _os.path.isfile(ARMS):
+        fail(f"{ARMS} is missing: run `python3 arm_table.py`. The §4 tables "
+             f"then have no generator to be checked against, which is the "
+             f"state the hand-copied table was written in")
+    else:
+        ca = _json.load(open(ARMS, encoding="utf-8"))
+        # The three datasets §4.2 reports matched tables for. LeCaRD is
+        # excluded deliberately: its test floor (0.0205) adjudicates no arm,
+        # and both editions say so rather than tabulating it.
+        # Row-level, not substring. The first version of this gate asked
+        # only whether "2/5" occurred SOMEWHERE in the document -- which is
+        # satisfied by any other cell that happens to say 2/5. Flipping
+        # COLIEE's 2/5 to 4/5, the exact error this gate exists to catch,
+        # passed it. A table is a grid; check the grid.
+        def _grid(t):
+            """{(dataset, arm): [cells]} for every §4.2-shaped table."""
+            # Both editions head the LEGAR block "**LEGAR**", while the
+            # generator's key is LEGAR_stricter. The first version of this
+            # parser did not alias them, so every LEGAR row was filed under
+            # the dataset above it and OVERWROTE COLIEE's -- 28 failures
+            # about a manuscript that was correct. A gate that misreads the
+            # document is worse than no gate: it is a false accusation with
+            # a plausible message. Longest label first, so LeCaRDv2 is not
+            # read as LeCaRD.
+            HEADS = (("LeCaRDv2", "LeCaRDv2"), ("LeCaRD", "LeCaRD"),
+                     ("COLIEE", "COLIEE"), ("LEGAR_stricter", "LEGAR_stricter"),
+                     ("LEGAR", "LEGAR_stricter"))
+            out, ds_ = {}, None
+            for ln in t.split("\n"):
+                s = ln.strip()
+                for label, d in HEADS:
+                    if s.startswith("**" + label + "**"):
+                        ds_ = d
+                        break
+                if not s.startswith("|") or ds_ is None:
+                    continue
+                cells = [c.strip() for c in s.strip("|").split("|")]
+                arm = _re.sub(r"[*`]", "", cells[0]).strip()
+                key = ARM_ALIASES.get(arm)
+                if key:
+                    out[(ds_, key)] = [_re.sub(r"[*`]", "", c).strip()
+                                       for c in cells[1:]]
+            return out
+
+        for f, t in norm.items():
+            g = _grid(t)
+            for ds in ("LeCaRDv2", "COLIEE", "LEGAR_stricter"):
+                if ds not in ca:
+                    continue
+                for arm, label in ALIGNED.items():
+                    row = ca[ds].get(label)
+                    if not row:
+                        fail(f"{ARMS}/{ds} has no `{label}`: §4.2's "
+                             f"'{arm}' row has no source")
+                        continue
+                    cells = g.get((ds, label))
+                    if cells is None:
+                        fail(f"{f} §4.2 {ds}: no row for '{arm}'. Every "
+                             f"matched arm is reported for every measurable "
+                             f"dataset; a missing row is a silent omission")
+                        continue
+                    want = [str(row["accepted"]),
+                            f"{row['train']['mean']:+.4f} "
+                            f"({row['train']['n_significant']}/5)",
+                            f"{row['test']['mean']:+.4f} "
+                            f"({row['test']['n_significant']}/5)"]
+                    got = cells[:3]
+                    for k, (w, gv) in enumerate(zip(want, got)):
+                        if w != gv:
+                            fail(f"{f} §4.2 {ds} '{arm}' column {k + 1}: "
+                                 f"the table says {gv!r}, {ARMS} says "
+                                 f"{w!r}. Significance is `sep` AND "
+                                 f"`over_floor` (report_final.py:128) -- "
+                                 f"counting half of it turned COLIEE's 2/5 "
+                                 f"into 4/5 once, in a table copied by hand")
+        for ds in ("LeCaRDv2", "COLIEE", "LEGAR_stricter"):
+            if ds not in ca:
+                fail(f"{ARMS} has no {ds}: §4.2 reports a matched table for "
+                     f"it, so the table is quoting something else")
+                continue
+            for arm, label in ALIGNED.items():
+                row = ca[ds].get(label)
+                if not row:
+                    continue
+                _need(f"{row['floor']['test']:.5f}".rstrip("0"),
+                      f"§4.2 {ds} test floor",
+                      "the floor is what makes a Δ a result")
+            # the gap §4.1 and the abstract both quote
+            loop = ca[ds][ALIGNED["loop"]]["test"]["mean"]
+            best = max(ca[ds][l]["test"]["mean"]
+                       for a_, l in ALIGNED.items()
+                       if a_ != "loop" and ca[ds].get(l))
+            _need(f"{round(loop - best, 4):+.4f}", f"§4.1 {ds} gap",
+                  "the loop-minus-best-control gap is the paper's headline "
+                  "number and must come from the generator")
+            # the correction is its own evidence: after alignment no
+            # selected config may lie outside the loop's cage
+            for arm, label in ALIGNED.items():
+                row = ca[ds].get(label) or {}
+                if row.get("outside_loop_cage"):
+                    fail(f"§4.1 {ds} {arm}: outside_loop_cage="
+                         f"{row['outside_loop_cage']}, but both editions "
+                         f"report 0/5 for every matched arm. Either the "
+                         f"re-run was not matched or the table is stale")
+
+    if not _os.path.isfile(PLAT):
+        fail(f"{PLAT} is missing: run `python3 fact_plateau.py`. §5.3 has "
+             f"no generator to be checked against")
+    else:
+        pl = _json.load(open(PLAT, encoding="utf-8"))
+        for ds, e in pl.items():
+            for k in ("gap_all", "gap_fact", "gap_change"):
+                _need(f"{e[k]:+.4f}", f"§5.3 plateau {ds} {k}",
+                      "the sign of gap_change is the whole claim -- it is "
+                      "+0.0106 on one dataset and -0.0150 on another")
+            lo, hi = e["gap_change_ci95"]
+            _need(f"[{lo:+.4f}, {hi:+.4f}]", f"§5.3 plateau {ds} CI95",
+                  "a change without its interval cannot be read")
+
+    # ---- 2. the two editions carry the same claims -----------------------
+    if len(doc) == 2:
+        def _shape(t):
+            heads, rows, bullets, fences, nums = [], {}, {}, {}, set()
+            cur = "(head)"
+            for ln in t.split("\n"):
+                if ln.startswith("## ") or ln.startswith("### "):
+                    cur = ln.strip()
+                    heads.append(cur)
+                elif ln.startswith("|") and not _re.match(r"^\|[\s:|-]+\|$", ln):
+                    rows[cur] = rows.get(cur, 0) + 1
+                elif _re.match(r"^\s*[-*] ", ln) or _re.match(r"^\s*\d+\. ", ln):
+                    bullets[cur] = bullets.get(cur, 0) + 1
+                elif ln.startswith("```"):
+                    fences[cur] = fences.get(cur, 0) + 1
+            nums = set(_re.findall(r"[-+]?\d+\.\d{3,}", t))
+            return heads, rows, bullets, fences, nums
+
+        hk, rk, bk, fk, nk = _shape(norm["PAPER.md"])
+        he, re_, be, fe, ne = _shape(norm["PAPER_en.md"])
+
+        if len(hk) != len(he):
+            fail(f"the editions have {len(hk)} and {len(he)} sections. A "
+                 f"section present in one and absent in the other is a "
+                 f"claim only some readers get")
+        else:
+            for i, (a_, b_) in enumerate(zip(hk, he)):
+                da, db = a_.count("#"), b_.count("#")
+                if da != db:
+                    fail(f"section {i} is depth {da} in ko and {db} in en "
+                         f"({a_[:40]!r} / {b_[:40]!r}): the two outlines "
+                         f"have diverged")
+            for i, (a_, b_) in enumerate(zip(hk, he)):
+                for what, ka, kb in (("table rows", rk, re_),
+                                     ("list items", bk, be),
+                                     ("code blocks", fk, fe)):
+                    va, vb = ka.get(a_, 0), kb.get(b_, 0)
+                    if va != vb:
+                        fail(f"section {i} ({b_[:40]!r}) has {va} {what} in "
+                             f"ko and {vb} in en: a row or an item was "
+                             f"dropped in translation, and no check that "
+                             f"reads one edition can see it")
+
+        for side, miss in (("en", nk - ne), ("ko", ne - nk)):
+            if miss:
+                fail(f"{len(miss)} measured value(s) appear in the other "
+                     f"edition but not in {side}: {sorted(miss)[:6]}"
+                     f"{' ...' if len(miss) > 6 else ''}. Translation may "
+                     f"change the prose; it may not drop a number")
+
+    if bad:
+        print(f"    paper            {len(bad)} fault(s), see below")
+    else:
+        print("    paper            both editions match measurements/ and "
+              "each other (sections, rows, items, every 3+ dp value)")
+    return bad
+
+
 def check_main_wiring() -> list[str]:
     """Run `main()` for one round against a dead endpoint. The gate had no
     check that the program starts.
@@ -2014,9 +2294,45 @@ def main() -> int:
     ap.add_argument("--only", choices=["prompt", "vectors", "levers", "seams",
                                       "main", "records", "bm25",
                                       "rubric", "credential",
-                                      "semcache"],
+                                      "semcache", "paper"],
                     help="run one check instead of all of them")
     a = ap.parse_args()
+
+    # 직렬 경로는 없다.
+    #
+    # `--only` 없이 부르면 29칸을 한 프로세스에서 차례로 돌았고 그건 13분
+    # 22초다. 같은 칸을 부채꼴로 띄우면 그 절반도 안 걸리고, 칸은 서로
+    # 독립한 프로세스다. 느린 길을 기본값으로 남겨 두면 느린 길로 간다 --
+    # 이 저장소에서 대조군 아홉 칸을 직렬로 돌린 적이 이미 있다.
+    #
+    # 직렬을 택한 변명은 "공유 상태 불변식을 한 프로세스에서 같이 본다"
+    # 였고, 아래 그 불변식 옆의 주석이 그걸 반박한다 -- 칸 하나도 자기를
+    # 검사한다. 병렬로 잃는 것이 없다.
+    #
+    # 칸 목록은 scripts/gate.sh 한 곳에만 있다. 여기에 복사해 두면 어긋난다.
+    if a.only is None:
+        if os.environ.get("VERIFY_CELL"):
+            # gate.sh 가 띄운 칸이 --only 를 빼먹었다. 여기서 다시 gate.sh 를
+            # 부르면 무한히 번진다.
+            print("verify: a gate cell was launched without --only. "
+                  "scripts/gate.sh must pass one.", file=sys.stderr)
+            return 2
+        if a.dataset:
+            # 전체 묶음은 네 데이터셋을 모두 돈다. --dataset 만 주면 조용히
+            # 무시되고 "그 데이터셋만 검사했다" 고 믿게 된다.
+            print(f"verify: --dataset {a.dataset} without --only. The full "
+                  f"suite covers all four datasets; pass --only <group> to "
+                  f"check one cell.", file=sys.stderr)
+            return 2
+        # 찍기 전에 거부한다. 거부하면서 "병렬로 돌린다" 를 먼저 찍으면
+        # 하지 않은 일을 보고하는 것이고, 이 파일에는 실패하면서
+        # "restored" 를 찍던 게이트가 이미 한 번 있었다.
+        print("verify: 29 cells, in parallel -> scripts/gate.sh")
+        os.environ["VERIFY_CELL"] = "1"
+        _gate = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "scripts", "gate.sh")
+        return subprocess.call(["sh", _gate, "logs/gate.log"])
+
     targets = [a.dataset] if a.dataset else sorted(LANG_OF)
 
     bad: list[str] = []
@@ -2038,6 +2354,8 @@ def main() -> int:
         bad += check_records()
     if a.only in (None, "main"):
         bad += check_main_wiring()
+    if a.only in (None, "paper"):
+        bad += check_manuscripts()
     for ds in targets:
         if a.only in (None, "prompt"):
             bad += check_prompt(ds)
