@@ -290,7 +290,7 @@ it is neither task difficulty nor fold size but the (0, 200) clamp we chose as
 ①.** The same clamp that keeps search alive on three datasets (§5.1) cages the
 answer here. (Neither setting clears test — that fold adjudicates nothing.)
 
-### 5.3 The indexed document field is also ①, and its choice bounds ②
+### 5.3 The indexed document field (`doc_field`) is also ①, and its choice bounds ②
 
 What happens if we index the facts section (`Fact`) instead of the full
 document (`all`)? We measured θ₀ and the plateau setting under both indexes
