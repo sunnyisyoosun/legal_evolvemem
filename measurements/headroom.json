@@ -1,0 +1,65 @@
+{
+ "_generator": "headroom.py",
+ "ds": "LeCaRDv2",
+ "split": "train",
+ "base_config": {
+  "fusion_mode": "rrf",
+  "semantic_top_k": 100,
+  "structured_top_k": 100,
+  "enable_entity_swap": true,
+  "entity_swap_keyword_k": 100,
+  "weight_semantic": 0.3,
+  "weight_structured": 0.1
+ },
+ "base_config_src": "measurements/rerank_lifts.json bert_aux_our200|zh|hfl/chinese-roberta-wwm-ext-large|d200 30@1",
+ "depths": [
+  30,
+  200,
+  2000
+ ],
+ "by_depth": {
+  "30": {
+   "recall": 0.37924,
+   "ndcg30": 0.40585,
+   "oracle_ndcg30": 0.4997,
+   "headroom": 0.09385,
+   "gold_missing_mean": 17.116,
+   "gold_mean": 27.91,
+   "n": 576,
+   "max_context": 100,
+   "secs": 13
+  },
+  "200": {
+   "recall": 0.6561,
+   "ndcg30": 0.40585,
+   "oracle_ndcg30": 0.73447,
+   "headroom": 0.32862,
+   "gold_missing_mean": 9.252,
+   "gold_mean": 27.91,
+   "n": 576,
+   "max_context": 200,
+   "secs": 8
+  },
+  "2000": {
+   "recall": 0.90094,
+   "ndcg30": 0.40905,
+   "oracle_ndcg30": 0.92605,
+   "headroom": 0.517,
+   "gold_missing_mean": 2.464,
+   "gold_mean": 27.91,
+   "n": 576,
+   "max_context": 2000,
+   "secs": 34
+  }
+ },
+ "decomposition": {
+  "order": 0.09385,
+  "depth": 0.32862,
+  "retrieval_failure": 0.09906,
+  "retrieval_failure_depth": 2000,
+  "gold_unreachable_mean": 2.464,
+  "actual_ndcg30": 0.40585,
+  "depth_over_order": 3.5
+ },
+ "recall_gap_30_to_200_pp": 27.7
+}

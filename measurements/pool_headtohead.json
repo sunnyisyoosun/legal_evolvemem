@@ -1,0 +1,211 @@
+{
+ "_generator": "pool_headtohead.py",
+ "K": 30,
+ "_external_src": {
+  "LeCaRD": "/home/yoosun/legal/result/LeCaRD",
+  "LeCaRDv2": "/home/yoosun/legal/result/LeCaRDv2",
+  "COLIEE": "/home/yoosun/legal/result/COLIEE",
+  "LEGAR_stricter": "/home/yoosun/legal/result/LEGAR_BENCH"
+ },
+ "rows": {
+  "LeCaRD": {
+   "n_queries": 79,
+   "n_rows": 79,
+   "ours_their_formula": 0.8761,
+   "ours_our_formula": 0.834,
+   "pool_recall": 0.9886,
+   "floor_their_formula": 0.2047,
+   "ours_over_floor": 0.6714,
+   "external": {
+    "bert_aux_finetuned_result.json": {
+     "ndcg30": 0.9064,
+     "recall30": 1.0,
+     "ndcg1": 0.7063,
+     "precision1": 0.5,
+     "formula": "inflated"
+    },
+    "joint_eval.json": {
+     "ndcg30": 0.9156,
+     "recall30": 1.0,
+     "ndcg1": 0.725,
+     "precision1": 0.45,
+     "formula": "inflated"
+    },
+    "joint_result.json": {
+     "ndcg30": 0.9139,
+     "recall30": 1.0,
+     "ndcg1": 0.725,
+     "precision1": 0.45,
+     "formula": "inflated"
+    },
+    "ranknet_result.json": {
+     "ndcg30": 0.9066,
+     "recall30": 1.0,
+     "ndcg1": 0.75,
+     "precision1": 0.55,
+     "formula": "inflated"
+    }
+   },
+   "external_best_file": "joint_eval.json",
+   "external_best_ndcg30": 0.9156,
+   "external_best_over_floor": 0.7109,
+   "external_recall30_values": [
+    1.0
+   ],
+   "external_recall30_identical": true
+  },
+  "LeCaRDv2": {
+   "n_queries": 576,
+   "n_rows": 576,
+   "ours_their_formula": 0.5642,
+   "ours_our_formula": 0.4172,
+   "pool_recall": 0.3811,
+   "floor_their_formula": 0.2459,
+   "ours_over_floor": 0.3183,
+   "external": {
+    "bert_aux_finetuned_result.json": {
+     "ndcg30": 0.5273,
+     "recall30": 0.375,
+     "ndcg1": 0.557,
+     "precision1": 0.175,
+     "formula": "inflated"
+    },
+    "joint_eval_b64_ep60.json": {
+     "ndcg30": 0.5307,
+     "recall30": 0.375,
+     "ndcg1": 0.5242,
+     "precision1": 0.1125,
+     "formula": "inflated"
+    },
+    "joint_eval_sim_thresh2.json": {
+     "ndcg30": 0.5255,
+     "recall30": 0.375,
+     "ndcg1": 0.5008,
+     "precision1": 0.1187,
+     "formula": "inflated"
+    },
+    "joint_result.json": {
+     "ndcg30": 0.3703,
+     "recall30": 0.375,
+     "ndcg1": 0.3677,
+     "precision1": 0.0813,
+     "formula": "inflated"
+    },
+    "joint_result_b32_ep6_freeze5_nlayer5.json": {
+     "ndcg30": 0.5255,
+     "recall30": 0.375,
+     "ndcg1": 0.5203,
+     "precision1": 0.0938,
+     "formula": "inflated"
+    },
+    "ranknet_result.json": {
+     "ndcg30": 0.5313,
+     "recall30": 0.375,
+     "ndcg1": 0.5797,
+     "precision1": 0.1562,
+     "formula": "inflated"
+    }
+   },
+   "external_best_file": "ranknet_result.json",
+   "external_best_ndcg30": 0.5313,
+   "external_best_over_floor": 0.2854,
+   "external_recall30_values": [
+    0.375
+   ],
+   "external_recall30_identical": true
+  },
+  "COLIEE": {
+   "n_queries": 1148,
+   "n_rows": 1148,
+   "ours_their_formula": 0.8492,
+   "ours_our_formula": 0.2449,
+   "pool_recall": 0.3631,
+   "floor_their_formula": 0.8017,
+   "ours_over_floor": 0.0475,
+   "external": {
+    "bert_aux_finetuned_result.json": {
+     "ndcg30": 0.1472,
+     "recall30": 0.5879,
+     "ndcg1": 0.0578,
+     "precision1": 0.0578,
+     "formula": "standard"
+    },
+    "joint_eval_freeze0_nlayer5.json": {
+     "ndcg30": 0.8311,
+     "recall30": 0.5879,
+     "ndcg1": 0.5126,
+     "precision1": 0.0251,
+     "formula": "inflated"
+    },
+    "joint_result.json": {
+     "ndcg30": 0.13,
+     "recall30": 0.5879,
+     "ndcg1": 0.0226,
+     "precision1": 0.0226,
+     "formula": "standard"
+    },
+    "ranknet_result.json": {
+     "ndcg30": 0.8314,
+     "recall30": 0.5879,
+     "ndcg1": 0.5138,
+     "precision1": 0.0276,
+     "formula": "inflated"
+    }
+   },
+   "external_best_file": "ranknet_result.json",
+   "external_best_ndcg30": 0.8314,
+   "external_best_over_floor": 0.0297,
+   "external_recall30_values": [
+    0.5879
+   ],
+   "external_recall30_identical": true
+  },
+  "LEGAR_stricter": {
+   "n_queries": 4228,
+   "n_rows": 4228,
+   "ours_their_formula": 0.869,
+   "ours_our_formula": 0.0581,
+   "pool_recall": 0.1238,
+   "floor_their_formula": 0.8605,
+   "ours_over_floor": 0.0086,
+   "external": {
+    "bert_aux_finetuned_result.json": {
+     "ndcg30": 0.8666,
+     "recall30": 0.2084,
+     "ndcg1": 0.5056,
+     "precision1": 0.0112,
+     "formula": "inflated"
+    },
+    "joint_result_freeze0_nlayer5.json": {
+     "ndcg30": 0.8626,
+     "recall30": 0.1051,
+     "ndcg1": 0.5039,
+     "precision1": 0.0078,
+     "formula": "inflated"
+    },
+    "joint_result_freeze18_nlayer5.json": {
+     "ndcg30": 0.8625,
+     "recall30": 0.1051,
+     "ndcg1": 0.5026,
+     "precision1": 0.0052,
+     "formula": "inflated"
+    },
+    "ranknet_result.json": {
+     "ndcg30": 0.8623,
+     "recall30": 0.1051,
+     "ndcg1": 0.5022,
+     "precision1": 0.0043,
+     "formula": "inflated"
+    }
+   },
+   "external_best_file": "bert_aux_finetuned_result.json",
+   "external_best_ndcg30": 0.8666,
+   "external_best_over_floor": 0.0061,
+   "external_recall30_values": [
+    0.1051,
+    0.2084
+   ],
+   "external_recall30_identical": false
+  }
+ }
+}
