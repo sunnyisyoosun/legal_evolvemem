@@ -52,7 +52,7 @@ bad=0
 # **4c11~4c19 가 사는 다섯 그룹이 빠져 있었다.** 그래서 논문 실행이 게이트를
 # 통과하면서 새 게이트 아홉은 한 번도 돌지 않았다.
 PER_DS="levers prompt seams vectors main rubric"
-ONCE="records bm25 semcache credential"
+ONCE="records bm25 semcache credential paper"
 
 for g in $ONCE; do
   out=$(python3 verify.py --only $g 2>&1 | tail -1)
@@ -75,15 +75,18 @@ rm -f logs/.gate_bad
 # 판정을 버전 관리되는 파일로 옮긴다. $LOG 는 logs/*.log 이고 그것은
 # gitignore 이므로, 판정이 저장소 밖에만 있으면 "게이트를 통과했다" 는
 # 주장을 나중에 확인할 길이 없다.
-python3 - <<'PYGATE' >> $LOG 2>&1
+# 목록은 위의 PER_DS/ONCE 하나뿐이다. 기록기가 자기 목록을 따로 들고
+# 있었고, `paper` 를 ONCE 에 넣었을 때 칸은 돌면서 판정에서는 빠졌다 --
+# 목록이 두 군데 있으면 어긋난다는 것이 이 단계가 처음 고친 버그다.
+PER_DS="$PER_DS" ONCE="$ONCE" python3 - <<'PYGATE' >> $LOG 2>&1
 import json, re, os
 rows = {}
 for l in open("logs/final.log", encoding="utf-8"):
     if re.match(r"^  (LeCaRD|LeCaRDv2|COLIEE|LEGAR_stricter|\(공통\))/", l):
         k, _, v = l.strip().partition(": ")
         rows[k] = "OK" if "GATE OK" in v else v[:120]
-g = ("levers", "prompt", "seams", "vectors", "main", "rubric")
-once = ("records", "bm25", "semcache", "credential")
+g = tuple(os.environ["PER_DS"].split())
+once = tuple(os.environ["ONCE"].split())
 out = {"_source": "logs/final.log",
        "common": {x: rows.get(f"(공통)/{x}", "(기록 없음)") for x in once},
        "runs": {
