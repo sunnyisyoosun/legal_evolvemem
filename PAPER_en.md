@@ -459,14 +459,23 @@ LEGAR      854    0.00245        2        +0.0112
 
 ## 9. Negative results
 
-### 9.1 Reranking did not work (12 configurations)
+### 9.1 Reranking did not work (11 configurations)
 
-At `α=1` (discard the fusion order and let the reranker decide), **all 12
-configurations are negative** — 2 domain fine-tunes, hard negatives at 2
-epochs, 3 bge variants, a multilingual listwise fine-tune, Qwen3-Reranker 0.6B
-(3 variants) and 4B, and an LLM listwise ranker.
+The final system uses no reranker. Since the GPU time spent there is half of
+the human-side cost (§7), we record why it is not used.
 
-We measured down to the mechanism.
+At `α=1` (discard the fusion order and let the reranker decide), **all 11
+configurations are negative on a clean fold** — four base models
+(`BAAI/bge-reranker-v2-m3` ×4, `hfl/chinese-roberta-wwm-ext-large` ×3,
+`Qwen/Qwen3-Reranker` 0.6B ×2 and 4B ×1, `openai/gpt-oss-120b` listwise ×1).
+Per-configuration numbers are in `measurements/rerank_lifts.json`.
+
+Exactly one of the 33 cells came out positive — hard negatives at epoch 3,
+depth 30, +0.0075, CI95 [+0.0027, +0.0127] — and it was **scored on the fold
+it was trained on**, so it counts as 0
+(`zero_reason: trained-on-this-fold`).
+
+We measured down to the mechanism, which matters more than the list.
 
 - **The intruders are genuinely irrelevant.** 22 of our top 30 are unlabelled
   documents, and charge-agreement is 0.9213 for gold, 0.7373 for intruders and
