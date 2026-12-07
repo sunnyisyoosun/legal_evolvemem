@@ -412,10 +412,13 @@ performance claim it is unusable.
 8.1 single-process hours, and 130 diagnosis LLM calls. The dominant term is
 not computation but **LLM latency and index construction**: scoring LeCaRDv2's
 576 train queries takes ~10 s warm, so 7 rounds of scoring is ~70 s, yet a
-replicate took 7 minutes. On the human side `measurements/` holds 444 cells,
-216 of which are the reranking search that this paper reports as negative.
+replicate took 7 minutes. On the human side `measurements/` holds **471 cells**,
+216 of which are the reranking search that this paper reports as negative (a
+cell is a leaf carrying a delta, excluding the per-round `diag_audit`; the
+gate counts them and checks the manuscript — adding a generator moves this
+number).
 **This comparison is tilted toward the loop** — the card the loop reached is
-one a human wrote while holding a 2×2, and that 2×2 is among the 444 cells.
+one a human wrote while holding a 2×2, and that 2×2 is among those 471 cells.
 
 ---
 
@@ -497,11 +500,14 @@ We measured down to the mechanism, which matters more than the list.
 - **It is a scale failure, but fixing the scale does not help.** Among labelled
   candidates the reranker orders *better* than fusion (NDCG 0.9282 vs.
   0.9139). Retrained with an order-only loss (ListNet) it was still rejected
-  on every clean fold.
+  on every clean fold. (These four mechanism figures — the three charge-match
+  rates and NDCG 0.9282 — come from a one-off analysis in
+  [JOURNAL.md](JOURNAL.md) §59 and have no generator. Since we do not ship a
+  reranker, they were not re-measured.)
 - **Not length, not fields.** At 12,000 characters and 8,192 tokens: −0.0285.
   Adding the `Result` field makes it **worse** (−0.0349).
-- **The oracle headroom is still large** (+0.0921@30 / +0.3319@200). **What is
-  closed is "these models," not "reranking."**
+- **The oracle headroom is still large** (+0.0939@30 / +0.3286@200 — §9.2,
+  `headroom.py`). **What is closed is "these models," not "reranking."**
 
 ### 9.2 Rank arithmetic cannot extract the gold outside the pool
 
