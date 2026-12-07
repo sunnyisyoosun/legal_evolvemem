@@ -189,6 +189,19 @@ REPRESENTATIVE = {
     "mmr_diversity_weight": 0.3,
 }
 
+# 루프가 실제로 제안할 수 있는 깊이 범위.
+#
+# `RANGES` 는 **선언**값이고, `legal_evolve` 는 라운드를 시작하기 전에 깊이
+# 네 필드를 `DIAG.MemoryDiagnostics.INT_RANGES` 에서 이 값으로 좁힌다
+# (`int_range_mode: measured`). 대조군이 `RANGES` 에서 그대로 뽑으면 루프가
+# 제안할 수조차 없는 설정을 고를 수 있다 -- 2026-12-05 까지 그랬고, 선택된
+# 설정의 2~4/5 가 루프의 우리 밖이었다.
+#
+# 세 대조군 스크립트가 각자 복사하지 않도록 여기 둔다. 복사하면 또 갈린다.
+LOOP_DEPTH = (0, 200)
+DEPTH_FIELDS = ("semantic_top_k", "keyword_top_k", "structured_top_k",
+                "entity_swap_keyword_k")
+
 RANGES = {
     "semantic_top_k": (0, 2000), "keyword_top_k": (0, 2000),
     "structured_top_k": (0, 2000), "entity_swap_keyword_k": (0, 2000),

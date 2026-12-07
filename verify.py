@@ -31,9 +31,11 @@ you have to remember to run twice is a gate.
 from __future__ import annotations
 
 import argparse
+import functools
 import importlib
 import json
 import glob
+import yaml
 import io
 import os
 import sys
@@ -71,6 +73,32 @@ def _failer(prefix: str):
         bad.append(f"{prefix}: {msg}")
 
     return bad, fail
+
+
+def _shared_state() -> dict:
+    """The module-level state gates mutate, as comparable values.
+
+    Gate ordering inside one process was load-bearing and nothing enforced
+    it: a gate that leaves `LE._VIEW_STATS` holding its dummy numbers makes
+    every later gate read fakes, and the later gate still prints OK. The
+    per-gate fix is snapshot-and-restore; this is the net underneath it, so
+    a NEW gate that forgets to restore is caught without anyone having
+    remembered to add it to a list.
+
+    Only containers whose contents a gate can judge on belong here. The
+    seam modules (`rrf_seam` substituting `MR._fuse`, `MBR.rescale`) rebind
+    functions rather than fill containers; those are covered by `bm25`'s own
+    fresh-build comparison, which would fail outright under a stale binding.
+    """
+    return {
+        "LE._VIEW_STATS": {k: (sorted(v) if isinstance(v, set) else v)
+                           for k, v in LE._VIEW_STATS.items()},
+        "LE._CLAMPS": list(LE._CLAMPS),
+        "LE._REFUSALS": list(LE._REFUSALS),
+        "LE._LEVER_STATS": {k: list(v) for k, v in LE._LEVER_STATS.items()},
+        "DIAG.ACTION_FIELDS": (sorted(DIAG.ACTION_FIELDS)
+                               if DIAG.ACTION_FIELDS else None),
+    }
 
 
 def assemble(dataset: str) -> tuple[str, list, float, list]:
@@ -111,6 +139,41 @@ def assemble(dataset: str) -> tuple[str, list, float, list]:
     return prompt, pool, thr, gone
 
 
+def _isolates_shared_state(fn):
+    """Undo the module state the wrapped gate installs, on every exit.
+
+    `assemble` mutates shared state ON PURPOSE -- `DIAG.ACTION_FIELDS` and
+    `LE._VIEW_STATS` are what the caller inspects after it returns, so
+    assemble itself must not restore them. But leaving them set makes every
+    LATER gate in the same process read assemble's dummies, and a gate
+    reading dummies prints OK, which is how an ordering constraint nobody
+    enforced turned into a correctness problem.
+
+    A decorator rather than a `with` block so the gate bodies stay as they
+    are, and so an early `return` or a raise still restores. `_shared_state`
+    in `main` is the net that catches a gate that forgets the decorator.
+    """
+    @functools.wraps(fn)
+    def inner(*a, **kw):
+        _save = {"view": dict(LE._VIEW_STATS),
+                 "lever": {k: list(v) for k, v in LE._LEVER_STATS.items()},
+                 "clamps": list(LE._CLAMPS),
+                 "refusals": list(LE._REFUSALS),
+                 "fields": DIAG.ACTION_FIELDS}
+        try:
+            return fn(*a, **kw)
+        finally:
+            LE._VIEW_STATS.clear()
+            LE._VIEW_STATS.update(_save["view"])
+            LE._LEVER_STATS.clear()
+            LE._LEVER_STATS.update(_save["lever"])
+            LE._CLAMPS[:] = _save["clamps"]
+            LE._REFUSALS[:] = _save["refusals"]
+            DIAG.ACTION_FIELDS = _save["fields"]
+    return inner
+
+
+@_isolates_shared_state
 def check_prompt(dataset: str) -> list[str]:
     bad: list[str] = []
     prompt, pool, thr, gone = assemble(dataset)
@@ -619,6 +682,7 @@ def check_vectors(dataset: str) -> list[str]:
     return bad
 
 
+@_isolates_shared_state
 def check_seams(dataset: str) -> list[str]:
     """Checks that need the per-dataset seams installed. One dataset is enough.
 
@@ -981,8 +1045,22 @@ def check_seams(dataset: str) -> list[str]:
                  f"and the row does not record a scaling")
 
     # 4c4 self-test: does the alpha-as-view gate actually fire?
-    # Runs LAST: `check_prompt` rebuilds the action space, which clears
-    # the clamp/refusal record the proposal-seam test above reads.
+    #
+    # `check_prompt` rebuilds the action space, which CLEARS the
+    # clamp/refusal record (`LE._CLAMPS` / `LE._REFUSALS`) that the
+    # proposal-seam checks around it read. That used to be handled by
+    # placing this probe last and saying so in a comment -- an ordering
+    # constraint that nothing enforced, so any later edit that moved a read
+    # below this point would read an emptied record and pass vacuously.
+    #
+    # 2026-12-05: the dependency is REMOVED rather than asserted, but not
+    # here -- `check_prompt` carries `@_isolates_shared_state`, so the probe
+    # cannot clobber anything in the first place. The local
+    # snapshot-and-restore this comment used to describe became dead code
+    # the moment that decorator existed, and the (a) half of its own
+    # assertion -- "the probe must actually clobber the record, or this
+    # guards nothing" -- is what said so. Only the invariant is kept: after
+    # the probe the record must read exactly as it did before.
     #
     # Nothing is admitted today, so 4c4 passes vacuously on every dataset --
     # which is exactly the state in which a broken gate looks healthy. The
@@ -991,12 +1069,29 @@ def check_seams(dataset: str) -> list[str]:
     # the test reported "the contradiction passes" about itself rather than
     # about the gate. Read the returned failures.
     _rk_save = (RL.admitted_rerank, RL.rerank_alpha_range)
+    _rec_before = (list(LE._CLAMPS), list(LE._REFUSALS))
     try:
         RL.admitted_rerank = lambda ds: (["100@0.25"], [])
         RL.rerank_alpha_range = lambda ds: (0.25, 0.5)
         _probe = check_prompt(dataset)
     finally:
         RL.admitted_rerank, RL.rerank_alpha_range = _rk_save
+    _rec_after = (list(LE._CLAMPS), list(LE._REFUSALS))
+    _isolated = _rec_after == _rec_before
+    if not _isolated:
+        fail(f"the 4c4 probe left the clamp/refusal record changed "
+             f"({len(_rec_before[0])}+{len(_rec_before[1])} rows -> "
+             f"{len(_rec_after[0])}+{len(_rec_after[1])}): every "
+             f"proposal-seam check after this point reads state the probe "
+             f"wrote, not state the run produced. `check_prompt` must keep "
+             f"`@_isolates_shared_state`; do not fix this by reordering")
+    # Report the RESULT, not the intent. An earlier gate in this file
+    # printed "writer merges (exercised)" while failing; a line that reads
+    # the same whether the check passed or not is worse than no line.
+    print(f"    4c4 probe        clamp record "
+          f"{len(_rec_before[0])}+{len(_rec_before[1])} rows "
+          f"{'unchanged across the probe' if _isolated else 'CHANGED'}"
+          + (" (order no longer load-bearing)" if _isolated else ""))
     if not any("registered as" in x for x in _probe):
         fail("gate 4c4 does not fire: an admitted rerank_alpha below 1.0 "
              "combines the cross-encoder as a view, and the lever is "
@@ -1108,6 +1203,7 @@ def check_credential() -> list[str]:
     return bad
 
 
+@_isolates_shared_state
 def check_rubric(dataset: str) -> list[str]:
     """4c15. the Decision Rubric must not point at what is not there.
 
@@ -1168,13 +1264,29 @@ def check_rubric(dataset: str) -> list[str]:
              "100 inert")
 
     # 3. criterion 2 must not assert that a low score IS an ordering problem
-    for claim in ("low -> ordering problem", "偏低 → 排序问题",
-                  "점수가 낮다 → 순서 문제"):
-        if claim in rubric:
-            fail(f"criterion 2 still asserts {claim!r}: on this benchmark "
-                 f"the top ranks hold a minority of the gold, so the "
-                 f"inference is backwards -- it must send the model to the "
-                 f"recall numbers instead")
+    #
+    # 2026-12-05: this check used to search for the bare claim
+    # ("점수가 낮다 → 순서 문제") as a SUBSTRING, and that is exactly what the
+    # hedged sentence contains -- "점수가 낮다 → 순서 문제*일 수도, 재현율
+    # 문제일 수도*". So it failed a correct Korean rubric, while Chinese
+    # passed only because its word order happens to put a word between the
+    # arrow and the noun ("偏低 → 这既可能是排序问题"). A check that a correct
+    # sentence fails and an identical claim can evade by word order is
+    # testing punctuation, not the claim.
+    #
+    # Inverted: assert the HEDGE is there. The hedge is the thing we want,
+    # it is one phrase per language, and no reordering removes it without
+    # removing the meaning.
+    _hedge = {"en": "Do NOT assume ordering",
+              "zh": "**不要**默认是排序问题",
+              "ko": "순서 문제라고 **단정하지 마라**"}
+    _lang = LANG_OF.get(dataset, "en")
+    _want = _hedge.get(_lang)
+    if _want and _want not in rubric:
+        fail(f"criterion 2 is missing the {_lang} hedge {_want!r}: on this "
+             f"benchmark the top ranks hold a minority of the gold, so "
+             f"'low score therefore ordering' is backwards -- the rubric "
+             f"must send the model to the recall numbers instead")
 
     # 4. and those recall numbers must actually be in the prompt
     recall_marks = ("Recall vs order", "本轮的召回与排序",
@@ -1540,6 +1652,19 @@ def check_records(_selftest: bool = False) -> list[str]:
         _rundir = os.path.join("evolution_final", _ds, "final-5x")
         if not os.path.isdir(_rundir):
             continue
+        # A replicate being WRITTEN RIGHT NOW is not a stale record. The
+        # resume loop holds `logs/.arm_<label>_<ds>.lock` for exactly the
+        # window in which a new run directory exists and the select file has
+        # not been rewritten yet, so under that lock the two SHOULD disagree
+        # and this check has nothing to say. Skipping is not weakening it:
+        # the arm releases the lock when it finishes and the next gate run
+        # reads a settled pair. Without this the gate was flaky-by-design --
+        # it failed whenever a measurement was in flight, which trains
+        # everyone to read a red gate as noise.
+        if os.path.isdir(os.path.join("logs", f".arm_final-5x_{_ds}.lock")):
+            print(f"  4c11: {_ds} is under an active arm lock -- "
+                  f"replicate-count check skipped (a run is in flight)")
+            continue
         _reps = sorted(d for d in os.listdir(_rundir)
                        if os.path.isdir(os.path.join(_rundir, d))
                        and d[0].isdigit())
@@ -1568,6 +1693,63 @@ def check_records(_selftest: bool = False) -> list[str]:
                 fail(f"{_path} reports {len(_rows)} replicates but "
                      f"{len(_reps)} run directories sit beside it -- one of "
                      f"the two is stale")
+    # 4c20. a run with fewer rounds than it asked for must be EXPLAINED
+    #
+    # LeCaRD's five replicates hold 5 round files while `config.yaml` says
+    # `rounds: 7`, and for a day that read as "the run was cut short" -- it
+    # went into the results as "5반복 × 7라운드" and then into a queue of
+    # work to resume. It was neither. LeCaRD is the one dataset that reaches
+    # the vendor's early stop (`max_consec_noaccept = 5`): all five
+    # replicates end round 4 at `consec_noaccept = 4`, round 5 is rejected,
+    # and the loop converges. The other three never exceed 3.
+    #
+    # Trying to "finish" it found two more things: the convergence branch
+    # writes no `round_N.json` for the round it stops on, and `--resume`
+    # into that branch crashes in the vendor (`report` unbound, because
+    # resume skips the diagnosis call that assigns it). The vendor is not
+    # ours to patch, so the only defence is to make the gap unmistakable in
+    # the record instead of inviting the next reader to "fix" it.
+    #
+    # So: short is allowed, UNEXPLAINED short is not.
+    for _ds in sorted(LANG_OF):
+        _rd = os.path.join("evolution_final", _ds, "final-5x")
+        if not os.path.isdir(_rd):
+            continue
+        for _run in sorted(os.listdir(_rd)):
+            _p = os.path.join(_rd, _run)
+            _cy = os.path.join(_p, "config.yaml")
+            if not os.path.isfile(_cy):
+                continue
+            try:
+                _want = int(((yaml.safe_load(open(_cy, encoding="utf-8"))
+                              or {}).get("loop") or {}).get("rounds") or 0)
+            except Exception as _e:          # noqa: BLE001
+                fail(f"{_cy} does not parse ({_e})")
+                continue
+            _have = len(glob.glob(os.path.join(_p, "round_*.json")))
+            if not _want or _have >= _want:
+                continue
+            _rs = os.path.join(_p, "resume_state.json")
+            if not os.path.isfile(_rs):
+                fail(f"{_p} holds {_have} rounds but asked for {_want} and "
+                     f"has no resume_state.json: nothing says whether it "
+                     f"converged or died")
+                continue
+            try:
+                _c = (_json.load(open(_rs, encoding="utf-8"))
+                      .get("consec_noaccept"))
+            except (OSError, ValueError) as _e:
+                fail(f"{_rs} does not parse ({_e})")
+                continue
+            # The vendor's default; the run that stops on it records
+            # `consec = cap - 1` because the stopping round is never written.
+            if _c is None or _c < 4:
+                fail(f"{_p} holds {_have} of {_want} rounds with "
+                     f"consec_noaccept={_c}: too few rejections to have "
+                     f"converged, so this run is TRUNCATED and must not be "
+                     f"read as a completed {_have}-round result")
+    print(f"    4c20             short runs are converged, not truncated")
+
     # 4c12. a live cache's stamp must describe the body sitting next to it
     #
     # The split is structural, not accidental: `.stamp` and `.meta.json` are
@@ -1839,6 +2021,7 @@ def main() -> int:
 
     bad: list[str] = []
     print("verify: assembling the real prompt and the real retrieval path")
+    _state0 = _shared_state()
     if a.only in (None, "levers"):
         bad += check_levers()
     if a.only in (None, "seams"):
@@ -1860,6 +2043,20 @@ def main() -> int:
             bad += check_prompt(ds)
         if a.only in (None, "vectors"):
             bad += check_vectors(ds)
+    # Shared-state invariant. A gate that leaks module state does not fail
+    # itself -- it corrupts the gates after it, which then pass on fakes.
+    # Asserted here rather than trusted to the order the calls happen to be
+    # written in. Only meaningful for a run that touched the state at all,
+    # so a single `--only` group checks itself too.
+    _leak = [k for k, v in _shared_state().items() if v != _state0[k]]
+    if _leak:
+        bad.append(
+            f"gates left module state changed: {_leak}. Whatever ran last "
+            f"did not restore what it mutated, so every gate after it in "
+            f"this process read the mutation instead of the real value and "
+            f"reported OK about it. Snapshot-and-restore in the gate that "
+            f"mutates; do not fix this by reordering.")
+
     print()
     if bad:
         print(f"GATE FAILED ({len(bad)}):")
