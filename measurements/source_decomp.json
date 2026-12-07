@@ -1,0 +1,695 @@
+{
+ "_generator": "source_decomp.py",
+ "ds": "LeCaRDv2",
+ "split": "train",
+ "n": 576,
+ "theta0_ndcg": 0.38847,
+ "floor": 0.0023,
+ "floor_src": "median CI95 half-width over 12 config pairs on LeCaRDv2 train (n=576, measure.py (floor))",
+ "n_configs": 134,
+ "card_name": "semantic_needs_score_fusion",
+ "card_fields": [
+  "fusion_mode",
+  "semantic_top_k",
+  "weight_semantic"
+ ],
+ "sweep_path": {
+  "fusion_mode": "rrf",
+  "semantic_top_k": 200
+ },
+ "grid_fields": [
+  "fusion_mode",
+  "semantic_top_k",
+  "weight_semantic",
+  "structured_top_k",
+  "weight_structured",
+  "keyword_top_k",
+  "enable_entity_swap",
+  "entity_swap_keyword_k"
+ ],
+ "grid_move": {
+  "fusion_mode": "rrf",
+  "semantic_top_k": 100,
+  "weight_semantic": 0.3,
+  "structured_top_k": 100,
+  "weight_structured": 0.1,
+  "keyword_top_k": 50,
+  "enable_entity_swap": true,
+  "entity_swap_keyword_k": 200
+ },
+ "replicates": [
+  {
+   "run": "20261203_14:23",
+   "selected": "round_5",
+   "changed_fields": [
+    "enable_entity_swap",
+    "entity_swap_keyword_k",
+    "fusion_mode",
+    "keyword_top_k",
+    "semantic_top_k",
+    "structured_top_k"
+   ],
+   "loop": {
+    "delta": 0.01642,
+    "ci95": [
+     0.00967,
+     0.02341
+    ],
+    "sig": true
+   },
+   "card": {
+    "delta": 0.00129,
+    "ci95": [
+     -0.00695,
+     0.00961
+    ],
+    "sig": false
+   },
+   "card_fields_present": [
+    "fusion_mode",
+    "semantic_top_k"
+   ],
+   "outside_card": 0.01513,
+   "card_share": 0.0786,
+   "fields": {
+    "enable_entity_swap": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.00191,
+     "loo_loss": 0.01451
+    },
+    "entity_swap_keyword_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01544,
+     "loo_loss": 0.00098
+    },
+    "fusion_mode": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.0,
+     "loo_loss": 0.01642
+    },
+    "keyword_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01619,
+     "loo_loss": 0.00023
+    },
+    "semantic_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": -0.00161,
+     "loo_loss": 0.01803
+    },
+    "structured_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01381,
+     "loo_loss": 0.00261
+    }
+   },
+   "card_minus": {
+    "fusion_mode": 0.0,
+    "semantic_top_k": 0.0
+   }
+  },
+  {
+   "run": "20261203_14:30",
+   "selected": "round_4",
+   "changed_fields": [
+    "enable_entity_swap",
+    "entity_swap_keyword_k",
+    "fusion_mode",
+    "keyword_top_k",
+    "per_category_overrides",
+    "semantic_top_k",
+    "structured_top_k",
+    "weight_semantic"
+   ],
+   "loop": {
+    "delta": 0.02009,
+    "ci95": [
+     0.01441,
+     0.02602
+    ],
+    "sig": true
+   },
+   "card": {
+    "delta": 0.01517,
+    "ci95": [
+     0.00943,
+     0.02083
+    ],
+    "sig": true
+   },
+   "card_fields_present": [
+    "fusion_mode",
+    "semantic_top_k",
+    "weight_semantic"
+   ],
+   "outside_card": 0.00492,
+   "card_share": 0.7551,
+   "fields": {
+    "enable_entity_swap": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01635,
+     "loo_loss": 0.00374
+    },
+    "entity_swap_keyword_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01935,
+     "loo_loss": 0.00074
+    },
+    "fusion_mode": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.0,
+     "loo_loss": 0.02009
+    },
+    "keyword_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01988,
+     "loo_loss": 0.00021
+    },
+    "per_category_overrides": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.02009,
+     "loo_loss": 0.0
+    },
+    "semantic_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.00013,
+     "loo_loss": 0.01996
+    },
+    "structured_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01887,
+     "loo_loss": 0.00122
+    },
+    "weight_semantic": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01527,
+     "loo_loss": 0.00482
+    }
+   },
+   "card_minus": {
+    "fusion_mode": 0.0,
+    "semantic_top_k": 0.0,
+    "weight_semantic": 0.00129
+   }
+  },
+  {
+   "run": "20261203_14:36",
+   "selected": "round_4",
+   "changed_fields": [
+    "enable_entity_swap",
+    "fusion_mode",
+    "keyword_top_k",
+    "semantic_top_k",
+    "structured_top_k",
+    "weight_semantic"
+   ],
+   "loop": {
+    "delta": 0.02068,
+    "ci95": [
+     0.01481,
+     0.02657
+    ],
+    "sig": true
+   },
+   "card": {
+    "delta": 0.01517,
+    "ci95": [
+     0.00943,
+     0.02083
+    ],
+    "sig": true
+   },
+   "card_fields_present": [
+    "fusion_mode",
+    "semantic_top_k",
+    "weight_semantic"
+   ],
+   "outside_card": 0.00551,
+   "card_share": 0.7336,
+   "fields": {
+    "enable_entity_swap": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01779,
+     "loo_loss": 0.00289
+    },
+    "fusion_mode": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.0,
+     "loo_loss": 0.02068
+    },
+    "keyword_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.02019,
+     "loo_loss": 0.00049
+    },
+    "semantic_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.00117,
+     "loo_loss": 0.01951
+    },
+    "structured_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01802,
+     "loo_loss": 0.00266
+    },
+    "weight_semantic": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01544,
+     "loo_loss": 0.00524
+    }
+   },
+   "card_minus": {
+    "fusion_mode": 0.0,
+    "semantic_top_k": 0.0,
+    "weight_semantic": 0.00129
+   }
+  },
+  {
+   "run": "20261203_14:43",
+   "selected": "round_6",
+   "changed_fields": [
+    "enable_entity_swap",
+    "fusion_mode",
+    "keyword_top_k",
+    "per_category_overrides",
+    "semantic_top_k",
+    "weight_semantic"
+   ],
+   "loop": {
+    "delta": 0.01867,
+    "ci95": [
+     0.01292,
+     0.02431
+    ],
+    "sig": true
+   },
+   "card": {
+    "delta": 0.01517,
+    "ci95": [
+     0.00943,
+     0.02083
+    ],
+    "sig": true
+   },
+   "card_fields_present": [
+    "fusion_mode",
+    "semantic_top_k",
+    "weight_semantic"
+   ],
+   "outside_card": 0.0035,
+   "card_share": 0.8125,
+   "fields": {
+    "enable_entity_swap": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01592,
+     "loo_loss": 0.00275
+    },
+    "fusion_mode": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.0,
+     "loo_loss": 0.01867
+    },
+    "keyword_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01824,
+     "loo_loss": 0.00043
+    },
+    "per_category_overrides": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01802,
+     "loo_loss": 0.00065
+    },
+    "semantic_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.00163,
+     "loo_loss": 0.01704
+    },
+    "weight_semantic": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01344,
+     "loo_loss": 0.00523
+    }
+   },
+   "card_minus": {
+    "fusion_mode": 0.0,
+    "semantic_top_k": 0.0,
+    "weight_semantic": 0.00129
+   }
+  },
+  {
+   "run": "20261203_14:54",
+   "selected": "round_5",
+   "changed_fields": [
+    "enable_entity_swap",
+    "fusion_mode",
+    "keyword_top_k",
+    "per_category_overrides",
+    "semantic_top_k",
+    "weight_semantic"
+   ],
+   "loop": {
+    "delta": 0.0185,
+    "ci95": [
+     0.01323,
+     0.02353
+    ],
+    "sig": true
+   },
+   "card": {
+    "delta": 0.0171,
+    "ci95": [
+     0.01179,
+     0.02207
+    ],
+    "sig": true
+   },
+   "card_fields_present": [
+    "fusion_mode",
+    "semantic_top_k",
+    "weight_semantic"
+   ],
+   "outside_card": 0.0014,
+   "card_share": 0.9243,
+   "fields": {
+    "enable_entity_swap": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01644,
+     "loo_loss": 0.00206
+    },
+    "fusion_mode": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.0,
+     "loo_loss": 0.0185
+    },
+    "keyword_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.018,
+     "loo_loss": 0.0005
+    },
+    "per_category_overrides": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01869,
+     "loo_loss": -0.00019
+    },
+    "semantic_top_k": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.00122,
+     "loo_loss": 0.01728
+    },
+    "weight_semantic": {
+     "solo": 0.0,
+     "solo_ci95": [
+      0.0,
+      0.0
+     ],
+     "loo_kept": 0.01264,
+     "loo_loss": 0.00586
+    }
+   },
+   "card_minus": {
+    "fusion_mode": 0.0,
+    "semantic_top_k": 0.0,
+    "weight_semantic": 0.00129
+   }
+  }
+ ],
+ "loop_mean_delta": 0.01887,
+ "card_mean_delta": 0.01278,
+ "sweep": [
+  {
+   "delta": 0.00129,
+   "ci95": [
+    -0.00695,
+    0.00961
+   ],
+   "sig": false,
+   "weight_semantic": 1.0
+  },
+  {
+   "delta": 0.00828,
+   "ci95": [
+    0.00107,
+    0.01541
+   ],
+   "sig": true,
+   "weight_semantic": 0.8
+  },
+  {
+   "delta": 0.01001,
+   "ci95": [
+    0.00348,
+    0.01656
+   ],
+   "sig": true,
+   "weight_semantic": 0.7
+  },
+  {
+   "delta": 0.01279,
+   "ci95": [
+    0.00662,
+    0.01875
+   ],
+   "sig": true,
+   "weight_semantic": 0.6
+  },
+  {
+   "delta": 0.01517,
+   "ci95": [
+    0.00943,
+    0.02083
+   ],
+   "sig": true,
+   "weight_semantic": 0.5
+  },
+  {
+   "delta": 0.0171,
+   "ci95": [
+    0.01179,
+    0.02207
+   ],
+   "sig": true,
+   "weight_semantic": 0.4
+  },
+  {
+   "delta": 0.01638,
+   "ci95": [
+    0.01185,
+    0.02072
+   ],
+   "sig": true,
+   "weight_semantic": 0.3
+  },
+  {
+   "delta": 0.01399,
+   "ci95": [
+    0.01022,
+    0.01759
+   ],
+   "sig": true,
+   "weight_semantic": 0.2
+  },
+  {
+   "delta": 0.00957,
+   "ci95": [
+    0.00741,
+    0.01183
+   ],
+   "sig": true,
+   "weight_semantic": 0.1
+  }
+ ],
+ "sweep_peak": {
+  "weight_semantic": 0.4,
+  "delta": 0.0171
+ },
+ "tier2_share": {
+  "peak": 0.0171,
+  "at_library_default": 0.00129,
+  "delta": 0.01581,
+  "library_default": 1.0
+ },
+ "model_chose_weight_semantic": [
+  0.4,
+  0.5
+ ],
+ "grid": {
+  "solo": {
+   "fusion_mode": 0.0,
+   "semantic_top_k": 0.0,
+   "weight_semantic": 0.0,
+   "structured_top_k": 0.0,
+   "weight_structured": 0.0,
+   "keyword_top_k": 0.0,
+   "enable_entity_swap": 0.0,
+   "entity_swap_keyword_k": 0.0
+  },
+  "pairs": {
+   "fusion_mode+semantic_top_k": -0.0059,
+   "fusion_mode+weight_semantic": 0.0,
+   "fusion_mode+structured_top_k": -0.006,
+   "fusion_mode+weight_structured": 0.0,
+   "fusion_mode+keyword_top_k": 0.0,
+   "fusion_mode+enable_entity_swap": -0.00364,
+   "fusion_mode+entity_swap_keyword_k": 0.0,
+   "semantic_top_k+weight_semantic": 0.0,
+   "semantic_top_k+structured_top_k": 0.0,
+   "semantic_top_k+weight_structured": 0.0,
+   "semantic_top_k+keyword_top_k": 0.0,
+   "semantic_top_k+enable_entity_swap": 0.0,
+   "semantic_top_k+entity_swap_keyword_k": 0.0,
+   "weight_semantic+structured_top_k": 0.0,
+   "weight_semantic+weight_structured": 0.0,
+   "weight_semantic+keyword_top_k": 0.0,
+   "weight_semantic+enable_entity_swap": 0.0,
+   "weight_semantic+entity_swap_keyword_k": 0.0,
+   "structured_top_k+weight_structured": 0.0,
+   "structured_top_k+keyword_top_k": 0.0,
+   "structured_top_k+enable_entity_swap": 0.0,
+   "structured_top_k+entity_swap_keyword_k": 0.0,
+   "weight_structured+keyword_top_k": 0.0,
+   "weight_structured+enable_entity_swap": 0.0,
+   "weight_structured+entity_swap_keyword_k": 0.0,
+   "keyword_top_k+enable_entity_swap": 0.0,
+   "keyword_top_k+entity_swap_keyword_k": 0.0,
+   "enable_entity_swap+entity_swap_keyword_k": 0.0
+  },
+  "n_solo": 8,
+  "n_pairs": 28,
+  "n_solo_zero": 8,
+  "n_pairs_zero": 25,
+  "moving_pairs": {
+   "fusion_mode+semantic_top_k": -0.0059,
+   "fusion_mode+structured_top_k": -0.006,
+   "fusion_mode+enable_entity_swap": -0.00364
+  },
+  "best_pair": "fusion_mode+weight_semantic",
+  "best_pair_delta": 0.0,
+  "pair_fusion_semantic_at_100": -0.0059,
+  "pair_fusion_semantic_at_sweep_depth": 0.00129,
+  "sweep_depth": 200
+ }
+}

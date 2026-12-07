@@ -130,6 +130,15 @@ The first three are exactly the field set of a human-written card,
 CI[+0.0118, +0.0221] — **92%** of the loop's +0.0185. What the loop adds
 outside the card is +0.0014, below the floor (0.0023).
 
+The table above is **one of the five replicates** (`20261203_14:54`,
+round 5). Decomposing all five the same way, the card's share is
+**73% / 76% / 81% / 92%**, and the fifth (`20261203_14:23`) never moved
+`weight_semantic` at all, so only two of the card's three fields are set and
+those two give +0.0013. On the means it is card +0.0128 against loop +0.0189
+(68%). **92% is the maximum and 73% is the lower bound** — the card does its
+share only in a replicate where the slot it leaves empty got filled, which is
+also the point of the sweep below.
+
 **The three fields are irreducible.** Drop `fusion_mode`: +0.0000. Drop
 `semantic_top_k`: +0.0000. Drop `weight_semantic`: +0.0013. No pair reaches
 the floor, and **the step cap is 2** — so without the card the setting is
@@ -156,8 +165,12 @@ move together and leaves one slot inside it empty.** The first number answers
 **There are no further cards to write in ② space.** We ran every 2×2 over
 eight fields (8 singles + 28 pairs). All 8 singles and 25 of the pairs are
 exactly +0.0000 — because θ₀ is `keyword_only`, the other three views **never
-run at all**. Only pairs containing `fusion_mode` move, and the best is
-+0.0013, below the floor.
+run at all**. Only three pairs move, all of them containing `fusion_mode`, and **all
+three are negative**: at the depth 100 θ₀ gives every view, they are
+−0.0036 / −0.0059 / −0.0060. One of them, `fusion_mode+semantic_top_k`,
+turns positive at +0.0013 when the depth is raised to 200 — still below the
+floor (0.0023). **At no depth does a
+single pair reach it.**
 
 ---
 
@@ -582,6 +595,7 @@ report the same value is the evidence.
 ./scripts/arm.sh random_search.py  randalign-5x   <ds>   # controls (matched range is the default)
 ./scripts/arm.sh optuna_capped.py  tpecapalign-5x <ds>
 ./scripts/arm.sh optuna_search.py  tpealign-5x    <ds>
+python3 source_decomp.py                                 # §3 (LOO · card share · sweep · 2x2)
 python3 arm_table.py                                     # builds the §4 tables
 python3 fact_plateau.py                                  # §5.3
 python3 pool_headtohead.py                               # §10

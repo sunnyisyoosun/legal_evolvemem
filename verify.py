@@ -2167,6 +2167,234 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
             _need(f"[{lo:+.4f}, {hi:+.4f}]", f"§5.3 plateau {ds} CI95",
                   "a change without its interval cannot be read")
 
+    # §3 is the paper's headline claim -- one hand-written card carries 92%
+    # of the loop's gain -- and until 2026-12-07 it had NO generator: the
+    # LOO table, the card lift and the nine-point sweep lived only as prose
+    # in RESULTS.md §0, which both editions copied by hand. Every number
+    # this gate caught wrong so far (§9.1's "12 configurations" and "all
+    # negative", §9.2's depth 0.375) was in exactly such a block.
+    DECO = "measurements/source_decomp.json"
+    if not _os.path.isfile(DECO):
+        fail(f"{DECO} is missing: run `python3 source_decomp.py`. §3 then "
+             f"has no generator, which is the state its numbers were "
+             f"written in")
+    else:
+        sd = _json.load(open(DECO, encoding="utf-8"))
+
+        def _loo(t):
+            """{field: [cells]} for the §3 leave-one-out table."""
+            out = {}
+            for ln in t.split("\n"):
+                s = ln.strip()
+                if not s.startswith("|"):
+                    continue
+                raw = [c.strip() for c in s.strip("|").split("|")]
+                # The field cell is a backticked identifier. Matching a bare
+                # lowercase word instead swept in the English edition's
+                # `loop` and `random` rows from §4 and its `field` header,
+                # and then asked the §3 record about them.
+                m = _re.fullmatch(r"\**`([a-z_]+)`\**", raw[0])
+                if m and len(raw) >= 3:
+                    out[m.group(1)] = [_re.sub(r"[*`]", "", c).strip()
+                                       for c in raw[1:]]
+            return out
+
+        # The manuscript tabulates ONE replicate; the record holds five.
+        # Identify it by its changed-field set, not by position -- the order
+        # of replicates in select_cv.json is not a claim, and a table keyed
+        # to "the fifth row" would silently re-point if a run were added.
+        rep = None
+        for f, t in norm.items():
+            tab = _loo(t)
+            if not tab:
+                fail(f"{f} §3: no leave-one-out table found. It is the "
+                     f"decomposition the whole section argues from")
+                continue
+            # Two replicates can change the same six fields -- 14:43 and
+            # 14:54 do -- so the field set alone does not name one. Take any
+            # candidate whose cells all agree; only when none does is the
+            # table reporting something nobody measured, and then the
+            # message names the nearest candidate.
+            cand = [x for x in sd["replicates"]
+                    if set(x["changed_fields"]) == set(tab)]
+
+            def _agrees(x):
+                return all(
+                    [f"{x['fields'][k]['solo']:+.4f}",
+                     f"{x['fields'][k]['loo_loss']:+.4f}"] == v[:2]
+                    for k, v in tab.items())
+            r = next((x for x in cand if _agrees(x)), cand[0] if cand else None)
+            if r is None:
+                fail(f"{f} §3: the table's fields {sorted(tab)} are not the "
+                     f"changed set of any replicate in {DECO} "
+                     f"({[sorted(x['changed_fields']) for x in sd['replicates']]}). "
+                     f"A LOO table has to be one measured configuration")
+                continue
+            rep = rep or r
+            for fld, cells in tab.items():
+                e = r["fields"][fld]
+                want = [f"{e['solo']:+.4f}", f"{e['loo_loss']:+.4f}"]
+                for k, (w, gv) in enumerate(zip(want, cells[:2])):
+                    if w != gv:
+                        fail(f"{f} §3 '{fld}' column {k + 1}: the table "
+                             f"says {gv!r}, {DECO} says {w!r} (replicate "
+                             f"{r['run']})")
+
+        if rep is not None:
+            c = rep["card"]
+            _need(f"{c['delta']:+.4f}", "§3 card lift",
+                  "92% is this number over the loop's; neither can be "
+                  "retyped")
+            _need(f"[{c['ci95'][0]:+.4f}, {c['ci95'][1]:+.4f}]",
+                  "§3 card CI95", "a lift without its interval is not a "
+                  "result on a fold this size")
+            _need(f"{rep['loop']['delta']:+.4f}", "§3 loop lift",
+                  "the denominator of 92%")
+            _need(f"{rep['outside_card']:+.4f}", "§3 outside-card share",
+                  "the claim is that it is below the floor")
+            if rep["card_share"] is not None:
+                _need(f"{round(rep['card_share'] * 100)}%", "§3 card share",
+                      "the section's title is this percentage")
+            for fld, v in rep["card_minus"].items():
+                _need(f"{v:+.4f}", f"§3 card minus {fld}",
+                      "irreducibility is these three numbers: if any pair "
+                      "reached the floor the card would not be needed")
+
+        # Section-scoped completeness. `_need` only asks whether a measured
+        # value appears SOMEWHERE in the edition, so it cannot see a WRONG
+        # number written next to a right one: changing the card share 92% ->
+        # 93% and the deep pair +0.0013 -> +0.0014 both passed the first
+        # version of this block, because the original value still occurred
+        # elsewhere in §3. So the question is turned around -- every number
+        # §3 prints must be a number the record measured.
+        def _sec3(t):
+            out, on = [], False
+            for ln in t.split("\n"):
+                if ln.startswith("## "):
+                    on = ln.startswith("## 3.")
+                if on:
+                    out.append(ln)
+            return "\n".join(out)
+
+        def _floats(o):
+            if isinstance(o, bool):
+                return
+            if isinstance(o, (int, float)):
+                yield float(o)
+            elif isinstance(o, dict):
+                for v in o.values():
+                    yield from _floats(v)
+            elif isinstance(o, (list, tuple)):
+                for v in o:
+                    yield from _floats(v)
+
+        ok4 = {f"{v:+.4f}" for v in _floats(sd)} | {f"{v:.4f}"
+                                                    for v in _floats(sd)}
+        okpct = {f"{round(x['card_share'] * 100)}%"
+                 for x in sd["replicates"] if x["card_share"] is not None}
+        okpct.add(f"{round(sd['card_mean_delta'] / sd['loop_mean_delta'] * 100)}%"
+                  if sd["loop_mean_delta"] else "")
+        for f, t in norm.items():
+            s3 = _sec3(t)
+            for v in sorted(set(_re.findall(r"[-+]\d\.\d{4}", s3))):
+                if v not in ok4:
+                    fail(f"{f} §3 prints {v}, which {DECO} does not "
+                         f"measure. A number in §3 that no generator "
+                         f"produced is the state the whole section was "
+                         f"written in until 2026-12-07")
+            for v in sorted(set(_re.findall(r"\b\d{1,3}%", s3))):
+                if v not in okpct:
+                    fail(f"{f} §3 prints {v} as a share, but the measured "
+                         f"card shares are {sorted(okpct)}. The section's "
+                         f"title is one of these percentages")
+
+        # the nine-point sweep: ② 's own share, and the only place the
+        # manuscript prints a grid of nine deltas
+        sw = {f"{r['weight_semantic']:.2f}": f"{r['delta']:+.4f}"
+              for r in sd["sweep"]}
+        for f, t in norm.items():
+            got = {}
+            for ln in t.split("\n"):
+                s = ln.strip()
+                if _re.fullmatch(r"(\d\.\d0\s+[-+]\d\.\d{4}\*?\s*)+", s):
+                    got.update(dict(_re.findall(r"(\d\.\d0)\s+([-+]\d\.\d{4})",
+                                                s)))
+            if not got:
+                fail(f"{f} §3: the nine-point weight_semantic sweep is "
+                     f"missing. It is the measured share of ②")
+                continue
+            for w, want in sorted(sw.items()):
+                if w not in got:
+                    fail(f"{f} §3 sweep: no row for weight_semantic={w}. "
+                         f"The claim is that the curve is unimodal, and a "
+                         f"missing point is a point that cannot be checked")
+                elif got[w] != want:
+                    fail(f"{f} §3 sweep at {w}: the table says {got[w]!r}, "
+                         f"{DECO} says {want!r}")
+            pk = sd["sweep_peak"]
+            if sw.get(f"{pk['weight_semantic']:.2f}") != f"{pk['delta']:+.4f}":
+                fail(f"{DECO} is inconsistent with itself: peak "
+                     f"{pk} is not the sweep's maximum")
+
+        # the 2x2: "there is no further card to make in ②"
+        g = sd["grid"]
+        for k, v in sorted(g["moving_pairs"].items()):
+            _need(f"{v:+.4f}", f"§3 2x2 {k}",
+                  "the claim is that only `fusion_mode` pairs move; each "
+                  "one it names has to be the measured value, sign included")
+        # Depth is part of this claim. RESULTS.md's "best pair +0.0013" was
+        # the same pair at depth 200, while this grid gives every view
+        # theta_0's own 100 and gets -0.0059 there. Both must be printed:
+        # one number alone hides which depth was chosen.
+        # Position-aware, not document-wide. +0.0014 is also a measured
+        # value in this record (replicate 14:54's outside-card share), so
+        # writing it as the deep pair's value passes both `_need` and the
+        # completeness check: the number exists, attached to the wrong
+        # claim. The depth has to be next to its own value.
+        for k, dep in (("pair_fusion_semantic_at_100", 100),
+                       ("pair_fusion_semantic_at_sweep_depth",
+                        g.get("sweep_depth"))):
+            if k not in g or dep is None:
+                continue
+            want = f"{g[k]:+.4f}"
+            other = 200 if dep == 100 else 100
+            for f, t in norm.items():
+                flat = _re.sub(r"\s+", " ", _sec3(t))
+
+                def _at(pat):
+                    return [m.start() for m in
+                            _re.finditer(rf"(?<![\d.]){pat}(?![\d.])", flat)]
+                mine, theirs = _at(dep), _at(other)
+                vals = [m.start() for m in
+                        _re.finditer(_re.escape(want), flat)]
+                # Nearer to its OWN depth than to the other one. A window
+                # check passes when both depths sit in one sentence, which
+                # is exactly where the two can be swapped.
+                def _near(v, xs):
+                    return min((abs(v - x) for x in xs), default=10 ** 9)
+                if not any(_near(v, mine) < _near(v, theirs) for v in vals):
+                    fail(f"{f} §3: the `fusion_mode+semantic_top_k` pair is "
+                         f"{want} at depth {dep} ({DECO}), and no sentence "
+                         f"mentioning that depth carries that value. The "
+                         f"pair is negative at 100 and positive at 200, "
+                         f"below the floor at both -- a value next to the "
+                         f"wrong depth is the claim this gate exists for")
+        for f, t in norm.items():
+            # On one line in ko, split across two in en -- flatten, then
+            # ask for the counts near the +0.0000 they qualify.
+            flat = _re.sub(r"\s+", " ", t)
+            hit = [1 for m in _re.finditer(r"\+0\.0000", flat)
+                   if _re.search(rf"(?<![\d.]){g['n_solo_zero']}(?![\d.])",
+                                 flat[max(0, m.start() - 200):m.end() + 200])
+                   and _re.search(rf"(?<![\d.]){g['n_pairs_zero']}(?![\d.])",
+                                  flat[max(0, m.start() - 200):m.end() + 200])]
+            if not hit:
+                fail(f"{f} §3: no line states that {g['n_solo_zero']} solos "
+                     f"and {g['n_pairs_zero']} pairs are exactly +0.0000 "
+                     f"({DECO} grid). Those counts are the evidence that "
+                     f"theta_0's `keyword_only` keeps three views from "
+                     f"running at all")
+
     # ---- 2. the two editions carry the same claims -----------------------
     if len(doc) == 2:
         def _shape(t):
