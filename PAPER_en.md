@@ -68,6 +68,21 @@ The top two are **"rank ~30 relevant documents"**; the bottom two are **"find
 1–3 needles."** θ₀ is `weak_config` (a shallow, BM25-centred setting) and is
 the denominator of every Δ reported here.
 
+**Models used.** Four places use different models, and collapsing them into
+one name makes the work unreproducible.
+
+| Place | Model / implementation | Notes |
+|---|---|---|
+| **BM25 view** | `rank_bm25.BM25Okapi` formula (k1=1.5, b=0.75, ε=0.25) | Per-language tokenisers: zh `jieba`, ko `mecab`, en `spaCy`. The code **refuses to run** on a fallback tokeniser (§9.3) |
+| **semantic view** | `BAAI/bge-m3` (sentence-transformers, 1024-dim, L2-normalised) | No prefixes — bge-m3 uses neither `query:` nor `passage:` |
+| **② proposer** | `openai/gpt-oss-120b` (OpenRouter) | One call per round. The substitution experiment uses `anthropic/claude-haiku-5.5` (§4.5) |
+| **query-rewrite author** | `anthropic/claude-haiku-5.5` | Generated offline and cached. One call per query |
+
+The proposer's stamp is the name **requested**. In practice the same
+`gpt-oss-120b` was served by two providers, `AkashML` and `Google`, so the
+response's own `model` and `provider` are captured separately. The 12
+reranking models are all negative and are reported in §9.1.
+
 **Decision rule.** A setting counts as a gain only if it clears three gates:
 
 1. **bootstrap CI95 lower bound > 0** on the per-query paired difference;
