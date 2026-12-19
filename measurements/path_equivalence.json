@@ -1,0 +1,202 @@
+{
+ "_what": "Do the two re-scoring paths give the same NDCG@30? One base config {fusion_mode: rrf, semantic_top_k: 100}, train fold, all four datasets, compared per query.",
+ "_canonical": "FAST_RESCORE=1 from 2026-12-14. `canonical_fast` is the value this project uses. `off_path_slow` is recorded ONCE, here, as the evidence that closed a two-day open question -- it is not a result to read as a number. Every file in measurements/ now carries `_rescore_path`, so a mixed comparison cannot happen silently again.",
+ "_mechanism": "BM25 is NOT involved. theta_0 (keyword_only, semantic_top_k=0) scores 0.241328 on COLIEE on BOTH paths -- identical to 6 dp (probes/score_base.py --theta0). The embedding model and the vectors are the same too: bge-m3, the same .npy files built 2026-11-10. What differs is the TOP-K SEARCH over those vectors -- one batched GPU matmul (float16 accumulation, legal_retriever.semantic_prefetch) versus per-query CPU scoring. Documents whose similarity differs by less than the accumulation limit (~2.45e-04) come back in a different order, and RRF consumes RANKS, so those swaps usually die in fusion and truncation to 30.",
+ "_why_coliee": "Only COLIEE's swaps survive fusion, and only on 6.4% of its queries; the other three corpora differ on 1, 1 and 0 queries. WHY that corpus is not established. The shape is consistent with densely packed embeddings -- long, mutually similar English judgments putting more document pairs inside the accumulation limit -- but that was not measured.",
+ "_open": "RESOLVED 2026-12-14 -- see _open_resolved_2026_12_14. COLIEE has 9.3% duplicate documents, hence exactly tied semantic scores; torch.topk breaks ties by lowest index (200/200) and qrels labels the lowest-index copy (667/811).",
+ "_consequence": "No dataset's gap exceeds its own noise floor -- COLIEE's 0.001972 is 69% of 0.00286 and the rest are under 1%. So the paper states the canonical path and this bound, rather than a per-dataset tolerance.",
+ "_produced_by": {
+  "script": "probes/score_base.py",
+  "commands": [
+   "python3 probes/score_base.py --dataset all --out results/base_fast.json",
+   "python3 probes/score_base.py --dataset all --path slow --out results/base_slow.json",
+   "python3 probes/score_base.py --dataset COLIEE --theta0   # the BM25 control, 0.241328 on both paths"
+  ],
+  "note": "Six single-condition scripts (coliee_base, coliee_tok, coliee_semq, coliee_fastrescore, coliee_bm25_only, path_equivalence) were merged into probes/score_base.py on 2026-12-14 and deleted. Each condition is now a flag. All three recorded numbers were re-derived through the merged script before the originals were removed: 0.237801 (canonical base), 0.235829 (--path slow), 0.241328 (--theta0).",
+  "raw": [
+   "results/path_equivalence_fast.json",
+   "results/path_equivalence_slow.json"
+  ]
+ },
+ "_written": "2026-12-14",
+ "_base": {
+  "fusion_mode": "rrf",
+  "semantic_top_k": 100
+ },
+ "rows": {
+  "LeCaRD": {
+   "n": 79,
+   "split": "train",
+   "canonical_fast": 0.556956,
+   "off_path_slow": 0.556962,
+   "gap": -6e-06,
+   "floor": 0.01033,
+   "gap_over_floor": false,
+   "gap_as_fraction_of_floor": 0.001,
+   "queries_differing": [
+    1,
+    79
+   ],
+   "fast_higher_on": 0,
+   "fast_lower_on": 1,
+   "mean_abs_diff_where_differing": 0.0005,
+   "largest_diff": [
+    -0.0005,
+    -0.0005
+   ]
+  },
+  "LeCaRDv2": {
+   "n": 576,
+   "split": "train",
+   "canonical_fast": 0.38257,
+   "off_path_slow": 0.382569,
+   "gap": 1e-06,
+   "floor": 0.0023,
+   "gap_over_floor": false,
+   "gap_as_fraction_of_floor": 0.0,
+   "queries_differing": [
+    1,
+    576
+   ],
+   "fast_higher_on": 1,
+   "fast_lower_on": 0,
+   "mean_abs_diff_where_differing": 0.0002,
+   "largest_diff": [
+    0.0002,
+    0.0002
+   ]
+  },
+  "COLIEE": {
+   "n": 1148,
+   "split": "train",
+   "canonical_fast": 0.237801,
+   "off_path_slow": 0.235829,
+   "gap": 0.001972,
+   "floor": 0.00286,
+   "gap_over_floor": false,
+   "gap_as_fraction_of_floor": 0.69,
+   "queries_differing": [
+    73,
+    1148
+   ],
+   "fast_higher_on": 56,
+   "fast_lower_on": 17,
+   "mean_abs_diff_where_differing": 0.0375,
+   "largest_diff": [
+    0.2263,
+    -0.1252
+   ]
+  },
+  "LEGAR_stricter": {
+   "n": 4228,
+   "split": "train",
+   "canonical_fast": 0.06164,
+   "off_path_slow": 0.06164,
+   "gap": 0.0,
+   "floor": 0.0011,
+   "gap_over_floor": false,
+   "gap_as_fraction_of_floor": 0.0,
+   "queries_differing": [
+    0,
+    4228
+   ],
+   "fast_higher_on": 0,
+   "fast_lower_on": 0,
+   "mean_abs_diff_where_differing": 0.0,
+   "largest_diff": [
+    0.0,
+    0.0
+   ]
+  }
+ },
+ "_open_resolved_2026_12_14": {
+  "status": "RESOLVED 2026-12-14",
+  "was": "THE DIRECTION IS SKEWED AND UNEXPLAINED. On COLIEE's 73 differing queries the fast path is higher on 56 and lower on 17 (sign test, one-sided p < 0.0001). Symmetric tie-breaking noise would be about 50/50, so the GPU path is systematically kinder to COLIEE rather than merely noisier. Candidate: ties resolved by index order with relevant documents not uniformly spread over the corpus index. Not measured.",
+  "answer": "Both open questions have ONE cause: COLIEE's corpus contains duplicated judgments, so the semantic view produces EXACTLY tied scores, and the two paths break those ties differently. (3) why COLIEE: 505/5452 documents (9.3%) are exact text duplicates of another document, in 470 groups, against 3/9088 in LeCaRD, 24/55192 in LeCaRDv2 and 0/14525 in LEGAR. Exact ties appear inside the semantic top-100 on 60/60 COLIEE train queries probed and on 2-4/60 everywhere else. (2) the direction: torch.topk puts the LOWEST index first in 200/200 tied pairs, while np.argsort(-scores) -- introsort, not stable -- does so in only 92/200; and in COLIEE a tied duplicate group is NEVER relevant as a whole (0/811 query-group pairs) while the single relevant member is the lowest-index copy in 667/811 (82%) versus the highest in 90. So the fast path deterministically promotes the copy qrels happens to label, and the skew is 56:17 rather than 50:50.",
+  "why_the_duplicates_sit_that_way": "The second copy clusters at the END of the corpus: 392/470 groups have their highest index above 4000 of 5452, median min index 1820 vs median max 4672, while doc_id order is unrelated to index order (255/470 at chance). The corpus reads as a labelled pool followed by a later block that re-includes some of the same judgments; qrels attaches to the earlier copy.",
+  "not_the_cause": "NOT float precision, and NOT the device. numpy float32 agrees with the float64 reference ordering on 55/60 COLIEE queries, but BOTH torch float32 and torch float64 agree on only 1/60 -- identical disagreement at two precisions, so the difference is tie ORDER, not accumulation error. The returned SET differs on only 2/60: the same documents in a different order. Near-tie density is NOT the discriminator either: the median score gap at the depth boundary is 1.0e-4 on COLIEE and 1.4e-4 / 1.6e-4 / 1.4e-4 on the other three, i.e. the same scale.",
+  "consequence": "The fast path's +0.0020 on COLIEE is a label artifact of a duplicated corpus, not a retrieval improvement; neither path is 'true'. It does NOT contaminate any reported DELTA, because every live number -- theta_0, every arm, every lever -- is measured fast-vs-fast and the artifact sits in the shared base. It does mean COLIEE's absolute NDCG@30 is about 0.002 optimistic relative to a deduplicated corpus. theta_0 is keyword-only and identical on both paths (0.241328), as expected: BM25 never sees the tie.",
+  "produced_by": [
+   "probes/semantic_arith.py",
+   "probes/coliee_dupes.py",
+   "probes/coliee_tie_order.py"
+  ],
+  "result_files": [
+   "results/semantic_arith.json",
+   "results/corpus_duplicates.json",
+   "results/coliee_tie_order.json"
+  ],
+  "still_open": "Whether deduplicating COLIEE changes the admitted rules. Not measured: it would re-base every COLIEE number in the paper."
+ },
+ "_dedup_rebasing": {
+  "_what": "COLIEE scored against a corpus with one copy per distinct text. The dedup corpus is a SUBSET, so document vectors are the original rows sliced -- no re-encoding. qrels is REMAPPED to the surviving copy, not dropped: the copies are byte-identical, so relevance transfers. The surviving copy is the lowest-index one, the copy qrels labels 82% of the time -- the setting most favourable to the artifact.",
+  "_split": "train",
+  "_rescore_path": "fast",
+  "_docs_before": 5452,
+  "_docs_after": 4947,
+  "_doc_ids_remapped": 505,
+  "_queries_with_remapped_gold": 360,
+  "_gold_pairs_collapsed": 0,
+  "_gold_pairs_collapsed_note": "zero, so NDCG's denominator is unchanged and the two scores are on the same scale. This is the same fact as the 0/811 wholly-relevant groups, measured a second way.",
+  "_n_queries": 1148,
+  "_floor": 0.00286,
+  "_direction": "The draft predicted the original was ~0.002 OPTIMISTIC. Measured, it is ~0.007 PESSIMISTIC: removing an unlabelled twin frees a top-30 slot in EVERY view, which is why keyword-only theta_0 gains the most despite never seeing a semantic tie. Competitor removal (+0.0073) is 3.7x the tie effect (+0.0020) and independent of it.",
+  "rows": {
+   "theta0": {
+    "original": 0.241328,
+    "deduplicated": 0.249398,
+    "shift": 0.00807,
+    "ci95": [
+     0.006216,
+     0.010133
+    ],
+    "queries_differing": 431,
+    "dedup_higher_on": 381,
+    "dedup_lower_on": 50
+   },
+   "base_rrf_sem100": {
+    "original": 0.237801,
+    "deduplicated": 0.245099,
+    "shift": 0.007297,
+    "ci95": [
+     0.005403,
+     0.009226
+    ],
+    "queries_differing": 469,
+    "dedup_higher_on": 368,
+    "dedup_lower_on": 101
+   }
+  },
+  "_produced_by": "probes/coliee_dedup.py",
+  "_result_file": "results/coliee_dedup_train.json",
+  "_still_open": "none -- admission re-measured, see _dedup_admission"
+ },
+ "_dedup_admission": {
+  "_what": "every COLIEE item the paper reports as admitted, re-decided on the deduplicated corpus against the same base and the same recorded floor (0.00286). Verdict = CI95 lower bound > 0 AND delta > floor.",
+  "_floor": 0.00286,
+  "_floor_note": "the recorded floor is built from ORIGINAL-corpus CI95 half-widths, so it is re-checked rather than reused blindly: median half-width 0.00304 original vs 0.003288 deduplicated, the same place. The verdicts hold because the deltas hold, not because the bar moved.",
+  "_finding": "3/3 verdicts unchanged. Deduplication lifts base and after together, so a 0.007 shift in the absolute leaves the delta within 0.0013. Section 9.5's 2x2 also survives with the same signs.",
+  "items": {
+   "strip_normalize": {
+    "original": 0.007699,
+    "deduplicated": 0.006431,
+    "shift": -0.001268,
+    "verdict": "admitted -> admitted"
+   },
+   "entity_swap@w_sem_1.0": {
+    "original": 0.005616,
+    "deduplicated": 0.005528,
+    "shift": -8.8e-05,
+    "verdict": "admitted -> admitted"
+   },
+   "entity_swap@w_sem_0.3": {
+    "original": -0.000414,
+    "deduplicated": -0.000255,
+    "shift": 0.000159,
+    "verdict": "refused -> refused"
+   }
+  },
+  "_produced_by": "probes/coliee_dedup_rules.py",
+  "_result_file": "results/coliee_dedup_rules.json"
+ }
+}

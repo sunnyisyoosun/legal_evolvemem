@@ -93,6 +93,30 @@ _INERT = {
 }
 _FIELD_TYPE = {f.name: f.type for f in dataclasses.fields(RetrievalConfig)}
 
+
+def is_bool_field(field: str) -> bool:
+    """Is `field` declared bool? Asked of the STRING, which is what we have.
+
+    `RetrievalConfig` is defined under `from __future__ import annotations`,
+    so `dataclasses.fields(...).type` is the annotation's SOURCE TEXT --
+    `'bool'`, not `bool`. Two control arms tested it with `is bool`, which a
+    string can never satisfy, so every boolean field fell through to
+    `return None` and was dropped from the proposal:
+
+        random_search.sample_value   -- the random arm
+        optuna_suggest (both TPE arms)
+
+    The consequence is not cosmetic. `enable_entity_swap`,
+    `enable_query_rewrite`, `enable_chapter_filter` and the other eleven
+    booleans were UNREACHABLE for both controls while the LLM loop could
+    propose them freely, so the arms were searching a smaller space than the
+    one they are reported as controls for.
+
+    `_coerce` below already did this correctly (`"bool" in t`); this is that
+    test, named, so the three callers cannot disagree again.
+    """
+    return "bool" in str(_FIELD_TYPE.get(field, ""))
+
 # Fields that measurably move the ranking in THIS pipeline.
 #
 # The first learner runs spent six of eight proposals on kg_expansion,
@@ -143,6 +167,13 @@ EFFECTIVE_FIELDS = [
     # not be a constant in `apply_rerank`. `tau_rev` was that mistake once
     # already: an unmeasured number living in the code.
     "enable_rerank", "rerank_top_k", "rerank_alpha",
+    # The expansion lever. Third field in this list whose effect depends on
+    # a cache someone has to generate, and it gets the same two gates in the
+    # same order. It is the first one admitted on only ONE of the datasets
+    # measured (LeCaRDv2 m in {3,5,10}; COLIEE and LEGAR refused every
+    # cell), so the per-dataset drop is not a safeguard here but the only
+    # thing making the field registrable at all (JOURNAL 69).
+    "expand_top_terms",
 ]
 ALLOW_INERT = os.environ.get("RECIPE_ALLOW_INERT", "0") != "0"
 
@@ -208,6 +239,50 @@ RANGES = {
     "weight_semantic": (0.0, 10.0), "weight_keyword": (0.0, 10.0),
     "weight_structured": (0.0, 10.0), "mmr_diversity_weight": (0.0, 1.0),
 }
+
+def optuna_suggest(trial, field: str, tag: str = "",
+                   align_depth: bool = True):
+    """Draw `field` from the range this module declares, via an Optuna trial.
+
+    Here because the ranges are here: the TPE control arms were asking the
+    sampler for a field's bounds, and a copy of "what are this field's
+    bounds" that lives next to the sampler instead of next to `RANGES` is a
+    copy that can disagree with the prompt the LLM sees. `optuna_search.py`
+    and `optuna_capped.py` had it verbatim twice, differing only in whether
+    the parameter name carried a prefix.
+
+    No optuna import: `trial` is used for its `suggest_*` methods only, so
+    this module stays importable without the dependency.
+
+    `tag` prefixes the PARAMETER NAME, not the field. TPE keys its history
+    by that name, so the default "" is load-bearing -- it reproduces the
+    names `optuna_search.py` drew under before these two were merged, and a
+    renamed parameter would silently be a different search. `optuna_capped`
+    passes a tag because it draws the same field in several roles per trial
+    (a card slot and two free slots), which need separate histories.
+
+    `align_depth` was a module-level mutable flag in each arm, flipped by
+    `--wide-depth`; it is an argument now so the two arms cannot drift into
+    disagreeing about the default.
+    """
+    name = f"{tag}{field}"
+    if field in ENUMS:
+        return trial.suggest_categorical(name, list(ENUMS[field]))
+    # The four depth fields are narrowed to the loop's own `LOOP_DEPTH`.
+    # Until 2026-12-05 they were drawn from RANGES' (0, 2000), so the arm
+    # selected configurations the loop could not even propose.
+    # `--wide-depth` is the old behaviour.
+    if align_depth and field in DEPTH_FIELDS:
+        return trial.suggest_int(name, *LOOP_DEPTH)
+    if field in RANGES:
+        lo, hi = RANGES[field]
+        if isinstance(lo, int) and isinstance(hi, int):
+            return trial.suggest_int(name, lo, hi)
+        return trial.suggest_float(name, lo, hi)
+    if is_bool_field(field):
+        return trial.suggest_categorical(name, [False, True])
+    return None
+
 
 ALLOWED_FIELDS = (sorted(set(_FIELD_TYPE) - _INERT - {"per_category_overrides"})
                   if ALLOW_INERT else sorted(EFFECTIVE_FIELDS))
@@ -307,6 +382,31 @@ def bootstrap_ci(deltas: list[float], alpha: float = ALPHA,
     lo = means[max(0, int((alpha / 2) * b))]
     hi = means[min(b - 1, int((1 - alpha / 2) * b))]
     return (lo, hi)
+
+
+# per-query delta 를 기록에 싣는 반올림 정책. 한 곳에 둔다.
+#
+# 왜 싣나. 보정 수준은 쓰는 시점에 알 수 없고(테이블이 실행을 가로질러
+# 누적된다), 상관된 칸의 올바른 보정인 Westfall-Young 은 family 의 모든 칸을
+# **같은 리샘플로** 다시 계산해야 한다. `delta` 와 `ci95` 만으로는 불가능하다.
+# 그러므로 증거를 싣는 것은 편의가 아니라 정확한 보정의 전제다
+# (`adjudicate.py`).
+#
+# 비용. 652 칸의 per-query delta 는 약 20 만 개, JSON 텍스트로 ~2 MB 다.
+# `measurements/` 전체가 0.5 MB 이므로 네 배가 되지만, 색인 캐시가 GB 단위인
+# 저장소에서 2 MB 는 비용이 아니다. 그 대가로 보정 방식을 바꿀 때 **재측정이
+# 필요 없어진다** -- 지금은 alpha 하나 바꾸려면 216 칸을 다시 돌려야 한다.
+#
+# 6 자리. delta 는 NDCG 차이라 |x| < 1 이고, 6 자리면 t 통계량이 4 자리까지
+# 재현된다. 5 자리로 줄이면 분산이 작은 칸에서 t 가 흔들린다.
+EVIDENCE_DP = 6
+
+
+def evidence(deltas: list[float]) -> list[float]:
+    """기록에 실을 per-query delta. 순서는 `rows` 의 순서이고, 그것이
+    `evaluate.per_query` 가 점수를 돌려주는 순서다 -- 한 리샘플을 여러 칸에
+    같이 적용하려면 이 정렬이 유지돼야 한다."""
+    return [round(float(x), EVIDENCE_DP) for x in deltas]
 
 
 def measure_pair(index, rows, labels, base_cfg, change: dict,
@@ -778,6 +878,7 @@ FLOORS = os.path.join(MEASURE_DIR, "noise_floor.json")
 RULE_LIFTS = os.path.join(MEASURE_DIR, "rule_lifts.json")
 BUNDLE_LIFTS = os.path.join(MEASURE_DIR, "bundle_lifts.json")
 RERANK_LIFTS = os.path.join(MEASURE_DIR, "rerank_lifts.json")
+EXPAND_G2 = os.path.join(MEASURE_DIR, "expand_g2.json")
 
 
 def noise_floor(dataset: str, n: int | None = None) -> tuple[float, str]:
@@ -1164,6 +1265,118 @@ def rule_status(dataset: str) -> str:
         parts.append("unmeasured " + ", ".join(unknown)
                      + " (run `measure.py rules`)")
     return "rules: " + ("; ".join(parts) if parts else "none in the pool")
+
+
+# ── the expansion lever (registry `legal-element expansion`) ──────────────
+# Same two gates as the rewrite and reranking levers, in the same order and
+# for the same reasons: a cache that does not cover the fold makes the lever
+# inert on the queries it misses, and a setting the measurement refused must
+# not stay proposable. What is new here is that the lever was admitted on
+# ONE dataset of the three measured (JOURNAL 69), so these functions are
+# what keep it from being offered on the other two.
+
+
+def admitted_expansion(dataset: str) -> tuple[list[int], list[tuple[int, str]]]:
+    """Which m values earned their place on this dataset.
+
+    Returns (admitted m, [(m, why not), ...]). An m measured under a cache
+    this dataset no longer holds is refused, not admitted: the rule's TEXT
+    is the rule, so a digest change invalidates the verdict (the hole
+    `admitted_rules` documents, where COLIEE and LEGAR carried admitted rows
+    from a prompt that no longer existed).
+
+    An absent file is NOT a refusal -- nobody measured it. "Tried and
+    failed" and "never exercised" must not look alike (METHODOLOGY 13).
+    """
+    try:
+        with open(EXPAND_G2, encoding="utf-8") as f:
+            table = json.load(f)
+    except (OSError, ValueError):
+        return ([], [])
+    row = table.get(dataset) or {}
+    rows = row.get("rows") or {}
+    if not rows:
+        return ([], [])
+    # The cache that produced the measurement must be the cache in force.
+    import legal_retriever as _L
+    try:
+        with open(os.path.join(_L.EXPAND_CACHE, f"{dataset}.stamp"),
+                  encoding="utf-8") as f:
+            live = f.read().strip()
+    except OSError:
+        live = ""
+    was = row.get("cache_stamp") or ""
+    if was and live and was != live:
+        return ([], [(0, f"measured under cache {was}, in force is {live} "
+                         f"-- re-run `measure.py expand-g2`")])
+
+    # A cell is (base, m). An m is admitted only if EVERY base admitted it:
+    # the loop does not get to pick the fusion mode that flatters the lever,
+    # and the measurement found the two agree anyway, so requiring both
+    # costs nothing here and refuses a fusion-specific fluke later.
+    by_m: dict[int, list[bool]] = {}
+    for name, r in rows.items():
+        if r.get("is_control"):
+            continue
+        _b, _, mtxt = name.partition("|")
+        try:
+            m = int(mtxt.lstrip("m"))
+        except ValueError:
+            continue
+        by_m.setdefault(m, []).append(bool(r.get("admitted")))
+    ok, refused = [], []
+    for m in sorted(by_m):
+        votes = by_m[m]
+        if votes and all(votes):
+            ok.append(m)
+        else:
+            refused.append((m, f"admitted in {sum(votes)}/{len(votes)} "
+                               f"fusion modes"))
+    return (ok, refused)
+
+
+def expand_term_range(dataset: str) -> tuple[int, int] | None:
+    """The proposable interval for `expand_top_terms`, or None.
+
+    (0, max admitted), and the 0 is not a formality. theta_0 runs with the
+    lever OFF, and `verify` fails any range that cannot express theta_0's
+    own value -- correctly, because a range that cannot reach the baseline
+    lets a proposal only move away from it. So the lower end is the baseline
+    and the measurement sets the UPPER end.
+
+    The admitted m on LeCaRDv2 are 3, 5, 10 and the refused one is 20, so
+    the ceiling is what the measurement refused, not what it liked best. The
+    loop is handed the range and never the argmax: m5 is the peak on train
+    and reporting it would hand tier (2) a hand-tuned constant dressed as a
+    measurement (METHODOLOGY 10.1, same clause as `rerank_alpha_range`).
+
+    1 and 2 sit inside the interval unmeasured. That is the same gap
+    `rerank_alpha_range` leaves between 0.25 and 0.5 and it is deliberate:
+    an interval is a claim about its endpoints, and unmeasured is not
+    refused.
+    """
+    ok, _ = admitted_expansion(dataset)
+    return (0, max(ok)) if ok else None
+
+
+def expansion_status(dataset: str) -> str:
+    """One line for the run log: admitted, refused, unknown, stale."""
+    import legal_retriever as _L
+    ok, refused = admitted_expansion(dataset)
+    parts = []
+    from evaluate import labeled_qids as _lq
+    cov_n, cov_tot, cov = _L.expansion_coverage(dataset, _lq(dataset))
+    parts.append(f"cache covers {cov_n}/{cov_tot} = {cov:.1%}")
+    if ok:
+        parts.append("admitted m " + ", ".join(str(m) for m in ok))
+        rng = expand_term_range(dataset)
+        if rng:
+            parts.append(f"range [{rng[0]}, {rng[1]}]")
+    for m, why in refused:
+        parts.append(f"REFUSED m{m}: {why}" if m else f"STALE: {why}")
+    if not ok and not refused:
+        parts.append("unmeasured (run `measure.py expand-g2`)")
+    return "expansion: " + "; ".join(parts)
 
 
 def install(extend: bool = True, dataset: str | None = None) -> int:

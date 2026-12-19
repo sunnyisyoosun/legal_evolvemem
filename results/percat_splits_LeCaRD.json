@@ -1,0 +1,104 @@
+{
+ "dataset": "LeCaRD",
+ "overrides": {
+  "1": {
+   "semantic_top_k": 100,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.3
+  },
+  "5": {
+   "semantic_top_k": 200,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.5,
+   "enable_entity_swap": true
+  },
+  "4": {
+   "semantic_top_k": 200,
+   "structured_top_k": 100,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.4,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 200
+  },
+  "3": {
+   "fusion_mode": "weighted_sum",
+   "enable_entity_swap": true
+  }
+ },
+ "admission_bar": false,
+ "rejected_by_bar": {},
+ "selected_on": "train",
+ "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+ "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+ "folds": {
+  "train": {
+   "n": 79,
+   "covered": 50,
+   "floor": 0.01033,
+   "theta0": 0.6637,
+   "per_cat": 0.6723,
+   "delta": 0.00855,
+   "ci95": [
+    -0.00404,
+    0.02156
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 50,
+    "delta": 0.01351,
+    "ci95": [
+     -0.00578,
+     0.035
+    ],
+    "floor": 0.01298,
+    "significant": false
+   }
+  },
+  "val": {
+   "n": 8,
+   "covered": 3,
+   "floor": 0.03246,
+   "theta0": 0.506,
+   "per_cat": 0.5334,
+   "delta": 0.02747,
+   "ci95": [
+    -0.00856,
+    0.08211
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 3,
+    "delta": 0.07325,
+    "ci95": [
+     -0.03423,
+     0.20143
+    ],
+    "floor": 0.05301,
+    "significant": false
+   }
+  },
+  "test": {
+   "n": 20,
+   "covered": 13,
+   "floor": 0.02053,
+   "theta0": 0.6179,
+   "per_cat": 0.6481,
+   "delta": 0.03019,
+   "ci95": [
+    -0.00175,
+    0.06437
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 13,
+    "delta": 0.04644,
+    "ci95": [
+     -0.00344,
+     0.09488
+    ],
+    "floor": 0.02546,
+    "significant": false
+   }
+  }
+ }
+}

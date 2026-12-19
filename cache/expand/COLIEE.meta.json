@@ -1,0 +1,32 @@
+{
+ "kind": "query_expand",
+ "written": "2026-12-19 16:36:55",
+ "stamp": "legal_element_expand|en|6d848adb4c6e|anthropic/claude-haiku-5.5|chars12000",
+ "produced_by": {
+  "model": "anthropic/claude-haiku-5.5",
+  "temperature": 0.0,
+  "max_completion_tokens": 2000,
+  "workers": 16,
+  "retries_per_call": 4,
+  "failed_after_retries": 0,
+  "served_model": "anthropic/claude-haiku-5.5",
+  "served_provider": "Claude Platform on AWS",
+  "note": "temperature 0 does not make a hosted endpoint reproducible; see sigma_run"
+ },
+ "rule": {
+  "names": [
+   "strip_normalize"
+  ],
+  "lang": "en",
+  "prompt_sha256_12": "691021a8ae36",
+  "max_chars_of_query": 12000
+ },
+ "content": {
+  "entries": 1673,
+  "empty": 0,
+  "median_chars": 767,
+  "min_chars": 468,
+  "max_chars": 1161
+ },
+ "how_used": "legal_retriever.expand_query appends the value to the BM25 query text; the semantic view is pinned to the row text and never sees it"
+}

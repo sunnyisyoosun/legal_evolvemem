@@ -21,7 +21,12 @@
   "splits": "train+val",
   "dataset": "LeCaRDv2",
   "labels_seen": "LeCaRDv2 train+val qrels (R8: 그 fold 에서 판정할 수 없다)",
-  "backfilled_field": "trained_on.dataset 를 2026-12-03 에 보강했다. 이 필드가 없는 동안 R8 이 작동하지 않았다"
+  "backfilled_field": "trained_on.dataset 를 2026-12-03 에 보강했다. 이 필드가 없는 동안 R8 이 작동하지 않았다",
+  "seen_splits": [
+   "train",
+   "val"
+  ],
+  "seen_splits_backfilled": "2026-12-16: 같은 사이드카의 산문(splits / labels_seen)에서 읽어 구조화했다. 모델을 다시 학습하거나 캐시를 다시 쓴 것이 아니라, 이미 기록돼 있던 사실을 코드가 읽을 수 있는 자리로 옮긴 것이다."
  },
  "scoring": {
   "method": "expected grade  sum_k k * p(k)",

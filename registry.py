@@ -87,7 +87,9 @@ COMBINES = ("view", "in-place", "rerank")
 # Lifecycle. `vacant` rows carry no implementation: they are cells of the grid
 # that nothing fills, kept here because an empty cell is a finding (the
 # expansion row below), not an omission.
-STATUSES = ("active", "retired", "vacant")
+# `pending` = implemented in the pipeline, off by default, NOT proposable.
+# See PENDING below for why that is a state of its own.
+STATUSES = ("active", "retired", "vacant", "pending")
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,52 @@ class Lever:
 
 
 LEVERS: tuple[Lever, ...] = (
+    Lever(
+        name="legal-element expansion", input="expand", scorer="bm25",
+        # DECLARED `view` until 2026-12-17, and that declaration was wrong.
+        # Measured as a view -- the terms alone as their own BM25 candidate
+        # list, RRF-fused -- all 12 non-leaking arms across three datasets
+        # came out significantly NEGATIVE (JOURNAL 66/67): LeCaRDv2's LLM arm
+        # went +0.0113 -> -0.1292. The oracle arm ROSE under `view`
+        # (COLIEE +0.041 -> +0.376), which is not a ceiling but leakage
+        # amplification -- a terms-only list built from gold terms is a gold
+        # detector. In place it keeps the original query as the anchor and
+        # acts as a tf reweighting, and that is the version that works.
+        # Which makes this lever and `rewrite` the same shape,
+        # (?, bm25, in-place), differing only in the input coordinate -- the
+        # shortest true statement of what this lever is.
+        combine="in-place",
+        status="active",
+        fields=("expand_top_terms",),
+        # Left PENDING 2026-12-19 after G2. The field is proposable, and
+        # what keeps it from being offered where it does not work is the
+        # per-dataset drop in legal_evolve (coverage, then
+        # `admitted_expansion`), which is the same pair of gates the rewrite
+        # and reranking levers get.
+        note="Was the registry's EMPTY CELL and its largest finding: both "
+             "query-transforming levers DELETE, nothing adds, and BM25 can "
+             "only match terms present in the document, so deletion alone "
+             "cannot raise recall -- which is why rewrite measures +0.0009 "
+             "CI∋0 and why query decomposition (subsets of the query, so "
+             "input=strip) is a third instance of the same thing rather than "
+             "a counterexample. Filled 2026-12-17 by registry.EXPAND_RULES, "
+             "which expands from the query TEXT only: expanding from the "
+             "annotated `Crime` field would double-count the metadata lever "
+             "and raise the leakage question noted there. G0 found the gap "
+             "IS vocabulary (unreached gold covers 0.09 of query IDF mass vs "
+             "0.23 reached) and the oracle ceiling is real on all three "
+             "(+0.037/+0.041/+0.040 NDCG@30, every cell over 2x floor). PRF "
+             "recovers under 13% of it; the LLM arm recovers 30.4% on "
+             "LeCaRDv2 (+0.0113) and a measured ZERO on COLIEE (-0.0004) and "
+             "LEGAR (-0.00003). Three repairs were measured and all three "
+             "failed: separate view, IDF reordering of the terms, and "
+             "raising the added IDF mass ratio by tf boost -- COLIEE at "
+             "LeCaRDv2's working ratio of 0.376 got WORSE, so mass ratio is "
+             "not the explanatory variable. So it is a LeCaRDv2 lever until "
+             "something explains the other three, and m5 beat m20 in all 12 "
+             "cells (JOURNAL 64-67).",
+    ),
+
     Lever(
         name="keyword", input="original", scorer="bm25", combine="view",
         status="active",
@@ -254,28 +302,75 @@ RETIRED: tuple[Lever, ...] = (
     ),
 )
 
-VACANT: tuple[Lever, ...] = (
+VACANT: tuple[Lever, ...] = ()
+# EMPTY after 2026-12-17. The one cell this tuple ever held is now
+# implemented (below), and the registry's largest finding is kept as a note
+# on the lever rather than deleted with the tuple.
+
+
+# Cells that EXIST in the pipeline but are not in the action space. Neither
+# active (the loop cannot propose them) nor vacant (the code is there), and
+# the distinction is not cosmetic: a field in the vendor dataclass that no
+# tuple names is invisible to the drift check, which is exactly the state
+# `prior_ref_weight` sat in from JOURNAL 61 until today.
+#
+# Entry condition: G1 passed -- the field is off by default and provably
+# inert when off. Exit condition: G2/G4 measured it on all four datasets and
+# it earned a value or an interval. Until then the loop must not see it,
+# because every one of these is known to work on SOME datasets and not
+# others, and a global knob would hand the loop a value that is wrong on the
+# rest.
+PENDING: tuple[Lever, ...] = (
     Lever(
-        name="legal-element expansion", input="expand", scorer="bm25",
-        combine="view",
-        status="vacant",
-        note="EMPTY CELL, and the largest finding of the registry. Both "
-             "query-transforming levers DELETE; nothing adds. BM25 can only "
-             "match terms present in the document, so deletion alone cannot "
-             "raise recall -- which is why rewrite measures +0.0009 CI∋0. "
-             "'When Rules Learn' (Tao et al. 2026) rewrites by EXPANSION "
-             "(synonyms, terminology variants) and concatenates, which is why "
-             "concatenation works there. Filling this cell must use terms "
-             "taken from the query TEXT: expanding from the annotated "
-             "`Crime` field would both double-count the metadata lever and "
-             "raise the leakage question noted there.",
+        name="Eq. 1 structured prior", input="original",
+        # NOT a scorer of its own, and the attempt to give it one is what
+        # exposed the duplicate. It reads the query's and the document's
+        # `legal_refs` and scores their overlap -- that IS the metadata
+        # scorer. And it is applied after fusion and before rerank, which is
+        # the declared meaning of `rerank`: it reorders a ranking fusion has
+        # already produced. So it lands exactly on the `metadata` lever's
+        # coordinate, which is the duplicate G4 was already expected to
+        # resolve (JOURNAL 62) rather than a new discovery.
+        scorer="metadata", combine="rerank",
+        status="pending",
+        coord_waiver="Duplicates (original, metadata) with the `metadata` "
+                     "lever, knowingly. Both read `legal_refs`; they differ "
+                     "only in WHERE the overlap enters -- metadata as a "
+                     "fused view, this as an additive post-fusion term. G4 "
+                     "decides whether they are one lever with two combines "
+                     "or two levers, and that is a decision about what the "
+                     "lever should BE, which is the case this waiver exists "
+                     "for.",
+        note="Implemented since JOURNAL 61 and registered NOWHERE until "
+             "today, which is the hole this tuple closes. G0-G2 measured it: "
+             "admitted on LEGAR only, as an INTERVAL 0.25-0.5 rather than a "
+             "point (precedent rerank_alpha_range). The leakage arm G3 is "
+             "dead -- it was already absorbed into G0, which read the "
+             "`Crime`-derived refs separately and found the dataset with the "
+             "largest leak (LeCaRDv2, AUC 0.626 full vs 0.519 text-only) "
+             "admitted nothing while the one that admitted had none "
+             "(LEGAR +0.003). G4 -- registering it in the action space with "
+             "`prior_ref_shape` in measurement.ENUMS -- is open and "
+             "unstarted (JOURNAL 62).",
     ),
 )
 
+# field -> owning pending lever. Kept beside PENDING rather than inside the
+# Lever type because `fields` means "owned AND proposable" everywhere else
+# and overloading it would make the gate's accounting ambiguous.
+PENDING_FIELDS: dict[str, str] = {
+    "prior_ref_weight": "Eq. 1 structured prior",
+    "prior_ref_shape": "Eq. 1 structured prior",
+}
+
 
 def all_levers() -> tuple[Lever, ...]:
-    """활성 + 은퇴 + 공석. 좌표 불변식은 셋 전부에 걸린다."""
-    return LEVERS + RETIRED + VACANT
+    """활성 + 은퇴 + 공석 + 대기. 좌표 불변식은 넷 전부에 걸린다.
+
+    대기 칸도 포함한다 -- 구현된 레버가 좌표 검사 밖에 있으면 R2 가 막으려던
+    바로 그 일(같은 칸을 두 레버가 차지하는 것)이 조용히 일어난다.
+    """
+    return LEVERS + RETIRED + VACANT + PENDING
 
 def coordinate(lever: Lever) -> tuple[str, str]:
     """Identity is (input, scorer). `combine` is recorded, not identifying.
@@ -518,6 +613,120 @@ Output only the rewritten query.""",
 )
 
 RULES: tuple[Rule, ...] = (SEED_REWRITE,)
+
+
+# ── The expansion pool, SEPARATE FROM `RULES` ON PURPOSE ───────────────────
+#
+# `assemble_rewrite_prompt` returns the historical constant only while
+# `RULES` holds exactly one rule AND that rule is `legacy`. Appending the
+# expansion rule to `RULES` would flip it to the skeleton branch, change the
+# prompt digest, and make all four `cache/rewrite/*.json` unattributable --
+# `verify.py` asserts that identity and would fail. The caches on disk were
+# produced by a string that would no longer exist.
+#
+# The separation is not only mechanical. These two rules do not produce the
+# same KIND of output: SEED_REWRITE returns a rewritten query, this returns
+# a LIST OF TERMS. A pool is a set of instructions assembled into one
+# prompt; instructions whose outputs have different types cannot be
+# assembled into one prompt.
+#
+# And they occupy different registry cells, which is the whole point:
+# SEED_REWRITE is `(strip, bm25)` and carries a coord_waiver for colliding
+# with party-strip. This one is `(expand, bm25)` -- the VACANT cell -- and
+# it is what that waiver's own text says the resolution looks like:
+# "move its input coordinate to `expand` by deleting the deletion
+# instruction from the prompt."
+#
+# SO THE PROMPT MUST NOT DELETE ANYTHING. If it strips names or dates it is
+# back in party-strip's cell and R2 fires. The original query is kept whole
+# and terms are ADDED to it; that is also what G0(b)/G0(c) measured, so the
+# three arms stay on one axis.
+#
+# Measured before this rule existed (JOURNAL 64, 65): with terms taken from
+# the gold documents the ceiling is NDCG@30 +0.037~+0.041 over a
+# no-new-terms control on three datasets; with terms taken from the top of
+# the original run (PRF) only 13.2% of that is recovered on LeCaRDv2 and
+# nothing on COLIEE or LEGAR. The query text is the only source left
+# between those two, and this rule is it.
+LEGAL_ELEMENT_EXPAND = Rule(
+    name="legal_element_expand",
+    coordinate=("expand", "bm25"),
+    rationale=(
+        "Fills the VACANT cell. Both existing query transforms DELETE, and "
+        "BM25 cannot match a term the document does not contain, so "
+        "deletion cannot raise recall -- measured: party-strip neutral, "
+        "rewrite +0.0009 CI∋0, decomposition negative. JOURNAL 64 showed "
+        "the residual miss IS lexical and that RRF union recovers it when "
+        "the terms are supplied. This rule supplies them from the query "
+        "text, which is the only non-leaking source."),
+    text={
+        "zh": """下面是一份案件的事实描述。
+
+请列出用于检索相似判例的补充检索词，要求：
+1. 识别事实中在法律上有争议的问题和应当适用的法理
+2. 用裁判文书中的规范法律术语表述每一个争点，即使原文没有出现该表述
+3. 只写简短名词短语，最多20个，按重要性排序
+
+事实描述：
+{text}
+
+只输出 JSON 字符串数组，例如 ["术语1", "术语2"]，不要解释。""",
+        "ko": """다음은 사건의 사실관계입니다.
+
+유사 판례 검색에 보탤 검색어를 나열하세요:
+1. 사실관계에서 법적으로 다투어지는 쟁점과 적용될 법리를 식별합니다
+2. 각 쟁점을 판결문에 쓰이는 규범적 법률 용어로 적습니다, 원문에 그 표현이 없어도 됩니다
+3. 짧은 명사구만, 최대 20개, 중요한 순서대로
+
+사실관계:
+{text}
+
+JSON 문자열 배열만 출력하세요. 예: ["용어1", "용어2"]. 설명하지 마세요.""",
+        "en": """Below are the facts of a case.
+
+List additional search terms for retrieving similar cases:
+1. Identify the legally contested issues in the facts and the doctrines
+   that would apply
+2. State each issue in the normative legal terminology a judgment would
+   use, even where the facts do not contain that wording
+3. Short noun phrases only, at most 20, most important first
+
+Case facts:
+{text}
+
+Output only a JSON array of strings, e.g. ["term1", "term2"]. No
+explanation.""",
+    },
+)
+
+EXPAND_RULES: tuple[Rule, ...] = (LEGAL_ELEMENT_EXPAND,)
+
+
+def assemble_expand_prompt(lang: str,
+                           rules: tuple[Rule, ...] = EXPAND_RULES) -> str:
+    """The prompt the expansion LLM receives.
+
+    Single-rule pools render as that rule's text, so the first cache is
+    attributable to one named rule. A multi-rule pool renders as a skeleton,
+    the same shape `assemble_rewrite_prompt` uses -- and, as there, changing
+    the pool changes the digest and the old cache stops being a measurement
+    of the new pool.
+    """
+    if len(rules) == 1:
+        return rules[0].text[lang]
+    head = {
+        "zh": "你是法律检索助手。请按下列规则，从事实描述中提取补充检索词。",
+        "ko": "다음 사실관계에서 아래 규칙에 따라 보탤 검색어를 뽑으세요.",
+        "en": "Extract additional search terms from the case facts below, "
+              "following every rule.",
+    }[lang]
+    tail = {
+        "zh": "事实描述：\n{text}\n\n只输出 JSON 字符串数组。",
+        "ko": "사실관계:\n{text}\n\nJSON 문자열 배열만 출력하세요.",
+        "en": "Case facts:\n{text}\n\nOutput only a JSON array of strings.",
+    }[lang]
+    body = "\n".join(f"{i}. {r.text[lang]}" for i, r in enumerate(rules, 1))
+    return f"{head}\n\n{body}\n\n{tail}"
 
 
 def check_rule_texts(rules=None) -> None:

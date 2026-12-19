@@ -1,0 +1,162 @@
+{
+ "COLIEE": {
+  "provenance": {
+   "diagnosis_model": null,
+   "base_url": null,
+   "rewrite_stamp": "strip_normalize|en|691021a8ae36|anthropic/claude-haiku-5.5|chars12000",
+   "rewrite_writer": "anthropic/claude-haiku-5.5",
+   "rewrite_prompt_digest": "691021a8ae36"
+  },
+  "distribution": {
+   "replicates": 5,
+   "admitted": 2,
+   "train": {
+    "mean": 0.0038199999999999996,
+    "sigma": 0.005447201116169661,
+    "min": 0.0,
+    "max": 0.0117,
+    "n_significant": 2
+   },
+   "val": {
+    "mean": 0.0014,
+    "sigma": 0.0020199009876724155,
+    "min": 0.0,
+    "max": 0.0044,
+    "n_significant": 0
+   },
+   "test": {
+    "mean": 0.00796,
+    "sigma": 0.010914348354345302,
+    "min": 0.0,
+    "max": 0.0207,
+    "n_significant": 2
+   }
+  },
+  "theta0": {
+   "train": 0.2494,
+   "val": 0.2593,
+   "test": 0.266
+  },
+  "n": {
+   "train": 1148,
+   "val": 127,
+   "test": 398
+  },
+  "floor_scaled": {
+   "train": 0.00277,
+   "val": 0.00833,
+   "test": 0.0047
+  },
+  "replicates": [
+   {
+    "run": "20261215_12:26:07_s4",
+    "selected": null
+   },
+   {
+    "run": "20261215_12:26:08_s1",
+    "selected": "round_3",
+    "config": {
+     "semantic_top_k": 127,
+     "keyword_top_k": 147,
+     "structured_top_k": 175,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 194,
+     "fusion_mode": "rrf",
+     "weight_semantic": 6.714992567183638,
+     "weight_keyword": 9.748777945238826,
+     "weight_structured": 1.8947697325488324,
+     "mmr_diversity_weight": 0.3749753089794161
+    },
+    "train": {
+     "score": 0.2568,
+     "delta": 0.0074,
+     "ci95": [
+      0.0007,
+      0.0144
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.2637,
+     "delta": 0.0044,
+     "ci95": [
+      -0.0192,
+      0.0262
+     ],
+     "over_floor": false,
+     "sep": false
+    },
+    "test": {
+     "score": 0.285,
+     "delta": 0.0191,
+     "ci95": [
+      0.0071,
+      0.0314
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   },
+   {
+    "run": "20261215_12:26:15_s2",
+    "selected": null
+   },
+   {
+    "run": "20261215_12:26:16_s5",
+    "selected": null
+   },
+   {
+    "run": "20261215_12:26:17_s3",
+    "selected": "round_0",
+    "config": {
+     "semantic_top_k": 10,
+     "keyword_top_k": 180,
+     "structured_top_k": 88,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 112,
+     "fusion_mode": "rrf",
+     "weight_semantic": 2.0724287813818676,
+     "weight_keyword": 2.592524469074654,
+     "weight_structured": 2.9090473891294435,
+     "enable_query_rewrite": true,
+     "mmr_diversity_weight": 0.12558531046383625
+    },
+    "train": {
+     "score": 0.2611,
+     "delta": 0.0117,
+     "ci95": [
+      0.0025,
+      0.0205
+     ],
+     "over_floor": true,
+     "sep": true
+    },
+    "val": {
+     "score": 0.2618,
+     "delta": 0.0026,
+     "ci95": [
+      -0.0292,
+      0.0325
+     ],
+     "over_floor": false,
+     "sep": false
+    },
+    "test": {
+     "score": 0.2866,
+     "delta": 0.0207,
+     "ci95": [
+      0.0041,
+      0.0367
+     ],
+     "over_floor": true,
+     "sep": true
+    }
+   }
+  ]
+ },
+ "_select_rule": "cv",
+ "_rescore_path": "fast",
+ "_canonical_rescore_path": "fast",
+ "_rescore_note": "질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 train 120질의에서 평균이 소수 8자리까지 동일하고(0.45438933) 2.93배 빠르다. 진화 런은 이 경로를 쓰지 않는다"
+}

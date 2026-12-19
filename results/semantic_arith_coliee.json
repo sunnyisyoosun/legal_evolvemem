@@ -1,0 +1,25 @@
+{
+ "_question": "path_equivalence.json._open (2) direction skew, (3) why COLIEE",
+ "_conditions": {
+  "np32": "numpy float32 == slow path",
+  "np64": "numpy float64 == accuracy reference",
+  "gpu32": "torch float32 on cuda:2 == fast path"
+ },
+ "_depth": 100,
+ "_split": "train",
+ "_queries_per_dataset": 60,
+ "_produced_by": "probes/semantic_arith.py",
+ "rows": {
+  "COLIEE": {
+   "n_docs": 5452,
+   "queries_probed": 60,
+   "topk_identical_np32_vs_np64": 55,
+   "topk_identical_gpu32_vs_np64": 1,
+   "topk_set_differs_np32_vs_gpu32": 2,
+   "queries_with_exact_tie_inside_topk": 60,
+   "exact_tie_at_depth_boundary": 2,
+   "near_tie_at_depth_boundary_under_2.45e-4": 43,
+   "median_gap_at_depth_boundary": 0.000100285
+  }
+ }
+}

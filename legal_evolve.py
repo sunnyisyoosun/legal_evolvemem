@@ -180,8 +180,15 @@ class LegalEvolutionEngine(EvolutionEngine):
         """
         inner = self.diagnostics.suggest_config_update
 
-        def wrapper(report, current_config, benchmark="locomo",
-                    max_changes=None):
+        # The default was the vendor's `"locomo"`. In a real run it never
+        # applies -- `evolution.py` passes `self.adapter.name` -- but with
+        # that word as the fallback, an adapter that was ever None would
+        # silently switch the vendor to LoCoMo semantics: `benchmark_allows`
+        # would start admitting `locomo_*` proposals, and `_build_todo` would
+        # append the five `locomo_cat*` TODO lines to the prompt. Defaulting
+        # to our own adapter's name makes the fallback inert instead.
+        def wrapper(report, current_config,
+                    benchmark=LegalRetrievalAdapter.name, max_changes=None):
             unreachable = _record_clamps(report, current_config)
             name = getattr(report, "invoked_recipe", None)
             bundle = REG.bundle_by_name(name)
@@ -729,6 +736,50 @@ def _install_diagnosis_context(qa_pairs: list[dict], dataset: str) -> None:
                 }
         print(_RLF.rerank_status(dataset), flush=True)
 
+    # The expansion lever: the same two gates, in the same order, for the
+    # same reasons. The difference is which one usually fires. For rewrite
+    # and rerank the coverage gate is the rare case and the refusal gate the
+    # common one; here the lever was admitted on exactly ONE of the three
+    # datasets measured, so on two of four this drop is the measurement
+    # speaking, not a missing cache.
+    _ex_n, _ex_tot, _ex_cov = L.expansion_coverage(dataset,
+                                                  labeled_qids(dataset))
+    if _ex_cov < L.MIN_REWRITE_COVERAGE:
+        if "expand_top_terms" in fields:
+            fields.remove("expand_top_terms")
+            dropped.append(
+                f"expand_top_terms (expansion cache covers {_ex_n}/{_ex_tot}"
+                f" = {_ex_cov:.1%} of {dataset}, under "
+                f"{L.MIN_REWRITE_COVERAGE:.0%}; {L.EXPAND_CACHE})"
+                if _ex_n else
+                f"expand_top_terms (no expansion cache for {dataset} in "
+                f"{L.EXPAND_CACHE})")
+    else:
+        _ex_ok, _ex_ref = _RLF.admitted_expansion(dataset)
+        if not _ex_ok and "expand_top_terms" in fields:
+            fields.remove("expand_top_terms")
+            dropped.append(
+                "expand_top_terms (every measured m was refused on this "
+                "dataset: "
+                + "; ".join(f"m{m} -- {w}" for m, w in _ex_ref) + ")"
+                if _ex_ref else
+                "expand_top_terms (the cache covers the fold but nothing is "
+                "measured -- run `measure.py expand-g2`)")
+        elif _ex_ok:
+            # The admitted INTERVAL, not the peak. m5 is the argmax on
+            # LeCaRDv2 train and pinning it would hand tier (2) a
+            # hand-tuned constant dressed as a measurement -- the same
+            # clause that keeps `rerank_alpha` a range. The lower end is 0
+            # because that is theta_0: the lever off. The upper end is what
+            # the measurement REFUSED (m20), not what it liked best.
+            _ex_rng = _RLF.expand_term_range(dataset)
+            if _ex_rng:
+                DIAG.MemoryDiagnostics.INT_RANGES = {
+                    **DIAG.MemoryDiagnostics.INT_RANGES,
+                    "expand_top_terms": _ex_rng,
+                }
+    print(_RLF.expansion_status(dataset), flush=True)
+
     print(_RLF.rule_status(dataset), flush=True)
     DIAG.set_action_fields(fields)
     print(f"action space: {len(fields)} measured-effective "
@@ -1057,10 +1108,19 @@ def refusal_report() -> str:
 
 
 def _slug(text: str) -> str:
-    """A label as a directory name: spaces to dashes, nothing surprising."""
+    """A label as a directory name: spaces to dashes, nothing surprising.
+
+    Case is KEPT. It used to be lowercased, which is invisible for the arm
+    labels (`final-5x`, `dedup-5x` -- already lowercase) but renames a label
+    whose exact text is a key: the per-class runs pass an Axis-A class name
+    (`A2_공공안전`) as the label, and `a2_공공안전` no longer matches the
+    class in the queries file. A directory that silently differs from the
+    key it stands for is the same defect as a reader that silently finds
+    nothing.
+    """
     keep = [c if (c.isalnum() or c in "-_.") else "-"
             for c in text.strip().replace(" ", "-")]
-    return "".join(keep).strip("-").lower() or "run"
+    return "".join(keep).strip("-") or "run"
 
 
 def _run_dir(a) -> str:
@@ -1090,9 +1150,23 @@ def _run_dir(a) -> str:
         os.makedirs(path, exist_ok=True)
         return path
     if a.resume:
+        # Pre-2026-11-30 runs wrote their rounds STRAIGHT INTO base, so
+        # base/round_0 .. base/round_N are per-round folders, not run folders.
+        # Taking the newest subdirectory picked base/round_4 and started a
+        # fresh 7-round run inside it (LEGAR A_성범죄, 2026-12-14): the run was
+        # fine, but it sat at a path no reader resolves, which is the same
+        # "silent restart from round 0" this branch exists to prevent.
+        # A run folder is one that holds round_*.json; a round folder does not.
+        if glob.glob(f"{base}/round_*.json"):
+            print(f"!! --resume: {base} is the old layout -- its rounds are "
+                  f"in {base} itself, not in a run folder. Point --run-dir at "
+                  f"it, or drop --resume to start a new run folder beside it.",
+                  flush=True)
+            sys.exit(2)
         existing = sorted(d for d in glob.glob(f"{base}/*")
                           if os.path.isdir(d) and os.path.basename(d)
-                          not in ("cache", "latest"))
+                          not in ("cache", "latest")
+                          and glob.glob(f"{d}/round_*.json"))
         if not existing:
             print(f"!! --resume: no run folder under {base}. Drop --resume "
                   f"to start one.", flush=True)

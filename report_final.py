@@ -21,10 +21,14 @@ import argparse, glob, json, os, statistics as st, sys
 
 os.environ.setdefault("ALLOW_TEST", "1")      # scoring, once, at the end
 
-# Re-scoring only, and measured to change nothing: query-token memoisation
-# plus the GPU semantic path. On 120 LeCaRDv2 train queries the mean is
-# identical to eight decimals (0.45438933 both ways) and the pass is 2.93x
-# faster (35.1s -> 12.0s). The token cache is the larger half, because
+# The CANONICAL re-scoring path (2026-12-14): query-token memoisation plus
+# the GPU semantic path. On 120 LeCaRDv2 train queries the mean is identical
+# to eight decimals (0.45438933 both ways) and the pass is 2.93x faster
+# (35.1s -> 12.0s). The old claim that it "changes nothing" is FALSE in
+# general: on COLIEE the two paths differ on 73/1148 train queries, fast
+# 0.237801 vs slow 0.235829 -- see measurements/path_equivalence.json. Fast
+# is the canonical path, so this is not a correction to apply but a number
+# to quote; any score produced with FAST_RESCORE=0 is off-path. The token cache is the larger half, because
 # `keyword_search` runs twice per query (the keyword view and the
 # entity-swap view) and re-tokenises the same strings every round.
 #
@@ -38,17 +42,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dataclasses import replace                                  # noqa: E402
 import evaluate as E                                             # noqa: E402
 import measurement as M                                          # noqa: E402
+import legal_retriever as L                                     # noqa: E402
 from evolvemem.multi_retriever import RetrievalConfig             # noqa: E402
 
-FIELDS = set(RetrievalConfig.__dataclass_fields__)
-
-
-def as_config(d: dict) -> RetrievalConfig:
-    """Dict to config, unknown keys dropped -- the same four lines runs.py uses."""
-    return RetrievalConfig(**{k: v for k, v in (d or {}).items() if k in FIELDS})
+FIELDS = E.FIELDS
+# Re-exported, not redefined: `compare_rules` imports `as_config` from here.
+as_config = E.as_config
 
 
 def round_configs(run_dir: str) -> list[tuple[str, RetrievalConfig]]:
+    """(round name, config) for every round file, newest-last by NAME.
+
+    Not `runs.round_configs`, which shares this name only -- see
+    `evaluate.as_config`. This one reads `config_scored` first: that is the
+    config whose numbers the round reported, and it is what the final table
+    must re-score.
+    """
     out = []
     for f in sorted(glob.glob(f"{run_dir}/round_*.json")):
         try:
@@ -180,17 +189,24 @@ def main() -> None:
     a = ap.parse_args()
 
     # The provenance has to say which scoring path produced the table.
-    fast = os.environ.get("FAST_RESCORE") == "1"
+    # It used to read the env var directly -- `os.environ.get("FAST_RESCORE")
+    # == "1"` -- but legal_retriever DEFAULTS the flag to "1", so an unset
+    # environment ran the fast path and got stamped "cpu". Ask the retriever
+    # which path it is actually on, and use its own vocabulary
+    # ("fast"/"slow"), so the stamp cannot contradict the number.
+    fast = L.rescore_path() == "fast"
     print(f"재채점 경로: {'FAST (토큰 캐시 + GPU semantic)' if fast else 'CPU 기본'}"
           + (f", device {os.environ.get('SEMANTIC_DEVICE')}" if fast else ""),
           flush=True)
     report = {"_select_rule": a.select_rule,
-              "_rescore_path": ("fast" if fast else "cpu"),
+              "_rescore_path": L.rescore_path(),
+              "_canonical_rescore_path": L.CANONICAL_RESCORE_PATH,
               "_rescore_note": ("질의 토큰 메모이즈 + GPU semantic. LeCaRDv2 "
                                 "train 120질의에서 평균이 소수 8자리까지 "
                                 "동일하고(0.45438933) 2.93배 빠르다. 진화 "
                                 "런은 이 경로를 쓰지 않는다" if fast
-                                else "numpy semantic, 캐시 없음")}
+                                else "numpy semantic, 캐시 없음. "
+                                "정규 경로가 아니다")}
     for ds in a.datasets:
         runs = sorted(glob.glob(f"{a.dir}/{ds}/{a.label}/*/"))
         if not runs:

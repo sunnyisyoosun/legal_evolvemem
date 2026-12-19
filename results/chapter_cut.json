@@ -1,0 +1,38 @@
+{
+ "LeCaRD": {
+  "n": 79,
+  "queries_whose_class_has_no_docs": 0,
+  "corpus_cut_median": 0.8089,
+  "gold_surviving_mean": 0.5752,
+  "gold_surviving_median": 0.6552,
+  "queries_with_ALL_gold_removed": 5,
+  "pct_queries_all_gold_removed": 6.3
+ },
+ "LeCaRDv2": {
+  "n": 576,
+  "queries_whose_class_has_no_docs": 0,
+  "corpus_cut_median": 0.8042,
+  "gold_surviving_mean": 0.7126,
+  "gold_surviving_median": 0.8,
+  "queries_with_ALL_gold_removed": 13,
+  "pct_queries_all_gold_removed": 2.3
+ },
+ "COLIEE": {
+  "n": 1148,
+  "queries_whose_class_has_no_docs": 0,
+  "corpus_cut_median": 0.3366,
+  "gold_surviving_mean": 0.6581,
+  "gold_surviving_median": 1.0,
+  "queries_with_ALL_gold_removed": 294,
+  "pct_queries_all_gold_removed": 25.6
+ },
+ "LEGAR_stricter": {
+  "n": 4228,
+  "queries_whose_class_has_no_docs": 0,
+  "corpus_cut_median": 0.8342,
+  "gold_surviving_mean": 0.8788,
+  "gold_surviving_median": 1.0,
+  "queries_with_ALL_gold_removed": 384,
+  "pct_queries_all_gold_removed": 9.1
+ }
+}

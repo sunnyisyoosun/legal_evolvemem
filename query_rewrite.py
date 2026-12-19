@@ -36,8 +36,24 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache", "rewri
 # cache so the two cannot drift unnoticed.
 PROMPTS = {lang: REG.assemble_rewrite_prompt(lang) for lang in ("zh", "ko", "en")}
 
+# The expansion pool (registry.EXPAND_RULES) rides the same generator: the
+# retry/backoff/sidecar machinery here is pool-agnostic because it only ever
+# stores a string per query id. What differs is the prompt, the cache
+# directory and which pool the stamp names -- and those three must move
+# TOGETHER, which is why they are one table rather than three flags.
+CACHE_EXPAND = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "cache", "expand")
+EXPAND_PROMPTS = {lang: REG.assemble_expand_prompt(lang)
+                  for lang in ("zh", "ko", "en")}
+POOLS = {
+    "rewrite": {"prompts": PROMPTS, "cache": CACHE, "rules": REG.RULES},
+    "expand": {"prompts": EXPAND_PROMPTS, "cache": CACHE_EXPAND,
+               "rules": REG.EXPAND_RULES},
+}
 
-def cache_stamp(lang: str, model: str = "", max_chars: int | None = None) -> str:
+
+def cache_stamp(lang: str, model: str = "", max_chars: int | None = None,
+                pool: str = "rewrite") -> str:
     """Identity of what produced a cache, for the sidecar.
 
     `rules|lang|prompt-hash|model`. The model is the field this episode
@@ -52,8 +68,10 @@ def cache_stamp(lang: str, model: str = "", max_chars: int | None = None) -> str
     and the only wrong move is not knowing.
     """
     import hashlib
-    names = ",".join(r.name for r in REG.RULES)
-    digest = hashlib.sha256(PROMPTS[lang].encode("utf-8")).hexdigest()[:12]
+    P = POOLS[pool]
+    names = ",".join(r.name for r in P["rules"])
+    digest = hashlib.sha256(
+        P["prompts"][lang].encode("utf-8")).hexdigest()[:12]
     tail = f"|{model}" if model else ""
     # max_chars is part of what produced the cache: the same prompt over a
     # different slice of the query is a different input. It goes after the
@@ -116,7 +134,8 @@ DEFAULT_MAX_CHARS = 2500
 
 def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                 max_chars: int | None = None, cache_path: str | None = None,
-                model: str = "", workers: int = 1, retries: int = 4) -> dict:
+                model: str = "", workers: int = 1, retries: int = 4,
+                pool: str = "rewrite") -> dict:
     """Generate one rewrite per query, concurrently.
 
     The loop used to be strictly sequential, and every one of those ~3.9
@@ -158,10 +177,15 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
     lock = threading.Lock()
     done = [0]
     failed = []
+    # Bound here, not read inside `one()`: the ThreadPoolExecutor below is
+    # also named `pool`, and reading POOLS[pool] from the closure picked up
+    # the executor instead of the pool name.
+    _prompts = POOLS[pool]["prompts"]
 
     def one(r):
         msg = [{"role": "user",
-                "content": PROMPTS[lang].format(text=r["text"][:max_chars])}]
+                "content": _prompts[lang].format(
+                    text=r["text"][:max_chars])}]
         for attempt in range(retries):
             try:
                 out = (llm(msg, MAX_COMPLETION, 0.0) or "").strip()
@@ -177,8 +201,11 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                 time.sleep((2 ** attempt) + _rnd.random())
         return r["query_id"], "", err or "empty response"
 
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futs = [pool.submit(one, r) for r in todo]
+    # NOT named `pool`: that is this function's pool-NAME argument, and
+    # `with ... as pool` rebinds it for the rest of the scope, so the stamp
+    # written afterwards received an executor.
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
+        futs = [executor.submit(one, r) for r in todo]
         for fut in as_completed(futs):
             qid, out, err = fut.result()
             with lock:
@@ -210,7 +237,7 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
         # measurement to a rule the stamp does not name.
         with open(os.path.splitext(cache_path)[0] + ".stamp", "w",
                   encoding="utf-8") as f:
-            f.write(cache_stamp(lang, model, max_chars) + "\n")
+            f.write(cache_stamp(lang, model, max_chars, pool) + "\n")
         # The one-line stamp carries identity only. The rest of the
         # condition -- temperature, how long the values are, how many are
         # empty -- goes beside it, because those decide what the cache can
@@ -222,8 +249,8 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
         vals = [str(v) for v in cache.values()]
         full = [v for v in vals if v.strip()]
         _L.write_cache_meta(
-            cache_path, "query_rewrite",
-            stamp=cache_stamp(lang, model, max_chars),
+            cache_path, f"query_{pool}",
+            stamp=cache_stamp(lang, model, max_chars, pool),
             produced_by={"model": model or "(unrecorded)",
                          "temperature": 0.0,
                          "max_completion_tokens": MAX_COMPLETION,
@@ -293,6 +320,11 @@ def main():
                          "live slot. A different WRITER is a different "
                          "measurement, so the old cache has to survive for "
                          "the two to be compared at all.")
+    ap.add_argument("--pool", default="rewrite", choices=sorted(POOLS),
+                    help="which rule pool writes the cache. `expand` is the "
+                         "VACANT (expand, bm25) cell: it ADDS terms and "
+                         "deletes nothing, so it must never share a cache "
+                         "directory or a stamp with `rewrite`")
     ap.add_argument("--no-eval", action="store_true",
                     help="write the cache and stop; skip the retrieval demo")
     ap.add_argument("--workers", type=int, default=1,
@@ -359,10 +391,10 @@ def main():
     rw = rewrite_all(make_llm_call(a.base_url, a.model, api_key=a.api_key,
                                repair_json=False),
                      a.dataset, rows, lang,
-                     cache_path=(f"{CACHE}/{a.dataset}"
+                     cache_path=(f"{POOLS[a.pool]['cache']}/{a.dataset}"
                                  + (f"__{a.out_tag}" if a.out_tag else "")
                                  + ".json"), model=a.model,
-                     workers=a.workers)
+                     workers=a.workers, pool=a.pool)
     print(f"  rewrite {time.time()-t0:.0f}s", flush=True)
     shown = next((r for r in rows if rw.get(r["query_id"])), None)
     if shown:

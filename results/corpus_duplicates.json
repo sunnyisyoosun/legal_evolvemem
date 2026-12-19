@@ -1,0 +1,45 @@
+{
+ "_produced_by": "probes/coliee_dupes.py",
+ "rows": {
+  "LeCaRD": {
+   "n_docs": 9088,
+   "distinct_vectors": 9085,
+   "docs_in_a_duplicate_vector_group": 3,
+   "largest_vector_group": 2,
+   "distinct_texts": 9085,
+   "docs_in_a_duplicate_text_group": 3,
+   "largest_text_group": 2,
+   "all_zero_vectors": 0
+  },
+  "LeCaRDv2": {
+   "n_docs": 55192,
+   "distinct_vectors": 55173,
+   "docs_in_a_duplicate_vector_group": 19,
+   "largest_vector_group": 2,
+   "distinct_texts": 55168,
+   "docs_in_a_duplicate_text_group": 24,
+   "largest_text_group": 3,
+   "all_zero_vectors": 0
+  },
+  "COLIEE": {
+   "n_docs": 5452,
+   "distinct_vectors": 4969,
+   "docs_in_a_duplicate_vector_group": 483,
+   "largest_vector_group": 3,
+   "distinct_texts": 4947,
+   "docs_in_a_duplicate_text_group": 505,
+   "largest_text_group": 3,
+   "all_zero_vectors": 0
+  },
+  "LEGAR_stricter": {
+   "n_docs": 14525,
+   "distinct_vectors": 14525,
+   "docs_in_a_duplicate_vector_group": 0,
+   "largest_vector_group": 1,
+   "distinct_texts": 14525,
+   "docs_in_a_duplicate_text_group": 0,
+   "largest_text_group": 1,
+   "all_zero_vectors": 0
+  }
+ }
+}

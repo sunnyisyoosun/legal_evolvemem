@@ -62,3 +62,6 @@ config.py
 # round_*.json, summary.json, best_config*.json, evolution_final.json.
 evolution_*/**/raw_results.jsonl
 evolution_*/**/cache/
+
+# Claude Code 개인 설정 (PR 머지 권한 등) -- 공유하지 않는다
+.claude/settings.local.json

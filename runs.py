@@ -34,6 +34,7 @@ from legal_meta import LANG_OF
 from evolvemem.multi_retriever import RetrievalConfig
 from evaluate import CASE_DIR, EVAL_K, QRELS, evaluate, in_split, load_fold, load_index, weak_config
 import argparse, glob, json, os, sys
+import datetime as _dt
 import argparse, json, os
 from dataclasses import asdict
 
@@ -162,7 +163,7 @@ def _cli_trace():
 # runs.py select — Re-score every evolution round's config on the validation fold.
 # ======================================================================
 
-FIELDS = set(RetrievalConfig.__dataclass_fields__)
+from evaluate import FIELDS, as_config            # noqa: E402  (see as_config)
 
 
 def resolve_run_dir(base: str, dataset: str) -> str:
@@ -189,10 +190,6 @@ def resolve_run_dir(base: str, dataset: str) -> str:
     found += sorted(d for d in glob.glob(f"{inner}/*/*")
                     if glob.glob(f"{d}/round_*.json"))
     return found[-1] if found else inner   # inner: lets the caller report it
-
-
-def as_config(d: dict) -> RetrievalConfig:
-    return RetrievalConfig(**{k: v for k, v in d.items() if k in FIELDS})
 
 
 def round_configs(run_dir: str) -> list[tuple[int, dict]]:
@@ -445,6 +442,46 @@ def _cli_select_on_val():
 PERCAT = "evolution_percat"
 
 
+def percat_dirs(root: str, dataset: str) -> list[tuple[str, str]]:
+    """[(class name, the folder holding round_*.json)] for one dataset.
+
+    The tree is DATASET first, class second: `{root}/{dataset}/{class}/
+    {run_id}`. It used to be class first (`{root}/{class}/{dataset}/...`),
+    which put two datasets' runs inside one class folder whenever they share
+    a class name -- LeCaRD and LeCaRDv2 share seven of them, so `A5_재산`
+    held both and no `ls` of the tree answered "what did LeCaRD do".
+
+    Old-layout folders are not read silently. A reader that finds the old
+    shape says so and stops: a quiet fallback to "no runs" is exactly how
+    LEGAR's missing per-class run got reported as a measured zero (JOURNAL
+    61). Migration is a `mv` -- `{root}/{class}/{dataset}` becomes
+    `{root}/{dataset}/{class}`.
+    """
+    root = root.rstrip("/")
+    new = f"{root}/{dataset}"
+    if not os.path.isdir(new):
+        if glob.glob(f"{root}/*/{dataset}"):
+            raise SystemExit(
+                f"!! {root} is the CLASS-FIRST layout ({root}/<class>/"
+                f"{dataset}/...). This reader wants DATASET-FIRST "
+                f"({root}/{dataset}/<class>/...). Move it: for d in "
+                f"{root}/*/{dataset}; do cl=$(basename $(dirname $d)); "
+                f"mkdir -p {root}/{dataset}; mv $d {root}/{dataset}/$cl; done")
+        return []
+    out = []
+    for cl in sorted(os.listdir(new)):
+        d = f"{new}/{cl}"
+        if not os.path.isdir(d) or cl in ("cache", "latest"):
+            continue
+        if glob.glob(f"{d}/round_*.json"):
+            out.append((cl, d))             # rounds straight in the class dir
+            continue
+        runs = sorted(r for r in glob.glob(f"{d}/*")
+                      if glob.glob(f"{r}/round_*.json"))
+        out.append((cl, runs[-1] if runs else d))   # d: caller reports it
+    return out
+
+
 # `as_config` is defined once, above: select_on_val filtered by the dataclass
 # field list and assemble_percat by hasattr, which is the same filter written
 # twice.
@@ -461,12 +498,63 @@ def class_to_category(dataset: str) -> dict[str, int]:
     return out
 
 
-def pick(run_dir: str) -> dict | None:
+def pick(run_dir: str) -> tuple[dict, str] | tuple[None, None]:
+    """(config, which file) -- the NAME is half the answer, not decoration.
+
+    The two files are selected on DIFFERENT FOLDS: `best_config_val.json` is
+    the val-selected winner and carries the winner's curse, while
+    `best_config.json` is train-selected and is an oracle on its own fold.
+    This function used to return the config alone, so `percat` assembled one
+    `per_category_overrides` map out of whichever file each class happened to
+    have and said nothing about it. On LeCaRDv2 that meant three classes
+    val-selected (A2, A4, A8) and three train-selected by fallback (A3, A5,
+    A6) in a single configuration -- after which no fold can be named as the
+    one the assembly transfers FROM, which is the whole point of keeping
+    train, val and test apart (report_final's docstring).
+
+    Returning the name lets the caller record it and warn when the map is
+    mixed. The fallback itself is kept: a class that never produced a
+    val-selected config is a real case, and refusing to assemble would be
+    worse than assembling and saying so.
+    """
     for name in ("best_config_val.json", "best_config.json"):
         p = os.path.join(run_dir, name)
         if os.path.exists(p):
-            return json.load(open(p, encoding="utf-8"))
-    return None
+            return json.load(open(p, encoding="utf-8")), name
+    return None, None
+
+
+SELECTED_ON = {"best_config_val.json": "val", "best_config.json": "train"}
+
+
+def era_base(run_dir: str) -> tuple[dict | None, str]:
+    """The theta_0 THIS run started from, from its own round_0.
+
+    `percat` diffed each class's winner against the CURRENT theta_0, so a
+    field the run never touched showed up as a deliberate per-class
+    override whenever weak_config had moved since. It had: every LeCaRDv2
+    class run carries `entity_swap_keyword_k: 10`, the engine default of its
+    day, and weak_config now pins 100 -- so all six classes were credited
+    with a depth "decision" nobody made, and three of them received that as
+    their ONLY override. Those three measure a delta of exactly 0.0, because
+    their fusion_mode is keyword_only and the swap view cannot act at any
+    depth. "Never exercised" was being recorded as a setting (METHODOLOGY 13).
+
+    `round_0.json`'s `config_scored` is what round 0 actually scored, which
+    is that run's theta_0 -- not `config`, which is already the proposal FOR
+    round 1 (see round_configs).
+    """
+    p = os.path.join(run_dir, "round_0.json")
+    if not os.path.exists(p):
+        return None, "no round_0.json -- falling back to the current theta_0"
+    try:
+        r = json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return None, f"round_0.json unreadable ({e}) -- current theta_0"
+    cfg = r.get("config_scored")
+    if not isinstance(cfg, dict):
+        return None, "round_0.json has no config_scored -- current theta_0"
+    return cfg, "round_0.config_scored"
 
 
 def _cli_assemble_percat():
@@ -483,44 +571,117 @@ def _cli_assemble_percat():
     base_cfg = weak_config()
     base_name = "theta_0"
     if a.base:
-        d = pick(f"{a.base}/{a.dataset}")
+        d, which = pick(f"{a.base}/{a.dataset}")
         if d is None:
             raise SystemExit(f"base config not found under {a.base}/{a.dataset}")
-        base_cfg, base_name = as_config(d), a.base
+        base_cfg, base_name = as_config(d), f"{a.base} ({which})"
     base = asdict(base_cfg)
 
     cat_of = class_to_category(a.dataset)
     overrides: dict[str, dict] = {}
+    prov: dict[str, dict] = {}
     skipped: list[str] = []
-    for cl in sorted(os.listdir(PERCAT)) if os.path.isdir(PERCAT) else []:
-        run_dir = resolve_run_dir(f"{PERCAT}/{cl}", a.dataset)
+    for cl, run_dir in percat_dirs(PERCAT, a.dataset):
         if not os.path.isdir(run_dir):
             continue
-        cfg = pick(run_dir)
+        cfg, which = pick(run_dir)
         if cfg is None:
             skipped.append(f"{cl} (no selected config -- kept theta_0)")
             continue
         if cl not in cat_of:
             skipped.append(f"{cl} (no category id)")
             continue
+        # The diff is against BASE, because that is what the map has to do:
+        # make this class's effective config equal the config its run
+        # selected. Diffing against the run's own theta_0 instead -- tried
+        # first -- answers a different question ("what did the run decide")
+        # and silently breaks reproduction: A8_탐오뇌물 selected the swap view
+        # at depth 10, that depth equalled its era's theta_0, so it dropped
+        # out of the override and the class ran at base's 100 -- a setting
+        # its run never scored.
+        #
+        # The era's theta_0 is still read, but to LABEL each field rather
+        # than to filter it: `decision` if the run moved the field off its
+        # own starting value, `carried_over` if the run never touched it and
+        # it only differs because weak_config has moved since. A reader can
+        # count the decisions without the map losing the ability to
+        # reproduce the configuration.
+        own, how = era_base(run_dir)
         diff = {k: v for k, v in cfg.items()
-                if k in base and base[k] != v and k != "per_category_overrides"
+                if k in base and base[k] != v
+                and k != "per_category_overrides"
                 and not isinstance(v, (dict, list))}
         if not diff:
             skipped.append(f"{cl} (selected config equals the base)")
             continue
+        kind = {k: ("decision" if own is None or own.get(k, base[k]) != v
+                    else "carried_over")
+                for k, v in diff.items()}
+        n_dec = sum(1 for v in kind.values() if v == "decision")
         overrides[str(cat_of[cl])] = diff
-        print(f"  {cl:20s} -> category {cat_of[cl]}: {diff}")
+        prov[str(cat_of[cl])] = {
+            "class": cl, "config_file": which,
+            "selected_on": SELECTED_ON.get(which, "?"),
+            "era_theta0": how, "fields": kind,
+            "n_decisions": n_dec, "n_carried_over": len(kind) - n_dec}
+        carried = [k for k, v in kind.items() if v == "carried_over"]
+        print(f"  {cl:20s} -> category {cat_of[cl]}  [{which}, "
+              f"selected on {SELECTED_ON.get(which, '?')}; "
+              f"{n_dec} decision(s)"
+              + (f", carried over from its era theta_0: {carried}"
+                 if carried else "") + f"]: {diff}")
     for s in skipped:
         print(f"  {s}")
+    folds = {v["selected_on"] for v in prov.values()}
+    if len(folds) > 1:
+        print(f"  WARNING: this map MIXES selection folds {sorted(folds)}. "
+              f"No single fold is the one it transfers from; a test number "
+              f"scored on it is not a clean transfer measurement.")
 
     assembled = RetrievalConfig(**{k: v for k, v in base.items()
                                    if k != "per_category_overrides"})
     assembled.per_category_overrides = overrides
     out = a.out or f"{PERCAT}/{a.dataset}_assembled.json"
-    json.dump(asdict(assembled), open(out, "w", encoding="utf-8"),
-              indent=2, ensure_ascii=False)
-    print(f"\nbase = {base_name};  {len(overrides)} class override(s)  ->  {out}")
+    # Provenance goes IN the file, not only on the screen.
+    #
+    # Without it the file cannot say what produced it, and that is not a
+    # hypothetical: the version this replaced had to be judged stale from an
+    # indirect clue -- it carried `entity_swap_keyword_k: 10`, a theta_0
+    # default of its day -- because nothing recorded its date or its inputs.
+    # The caches solved this already (`cache_stamp()` writes
+    # `rules|lang|prompt-hash|model` beside them, and every rule_lifts row
+    # carries its stamp and coverage); an assembled configuration is just as
+    # much a derived artifact and needs the same.
+    #
+    # `_`-prefixed, so a reader is unaffected: `as_config()` keeps only
+    # RetrievalConfig's own fields and drops everything else.
+    doc = asdict(assembled)
+    folds = sorted({v["selected_on"] for v in prov.values()})
+    doc["_provenance"] = {
+        "written": _dt.date.today().isoformat(),
+        "written_by": f"runs.py percat --dataset {a.dataset}",
+        "dataset": a.dataset,
+        "base": base_name,
+        "n_overrides": len(overrides),
+        "per_class": prov,
+        "selection_folds": folds,
+        "mixed_selection_folds": len(folds) > 1,
+        "skipped": skipped,
+        "n_decisions": sum(v["n_decisions"] for v in prov.values()),
+        "n_carried_over": sum(v["n_carried_over"] for v in prov.values()),
+        "note": ("Every override is diffed against `base`, so applying the "
+                 "map reproduces each class's selected config exactly. "
+                 "`per_class[cat].fields` then labels each field against that "
+                 "run's OWN theta_0 (`era_theta0`): `decision` means the run "
+                 "moved it, `carried_over` means the run never touched it and "
+                 "it differs only because weak_config has moved since. Count "
+                 "decisions, not overrides, when asking how much per-class "
+                 "tuning actually happened."),
+    }
+    json.dump(doc, open(out, "w", encoding="utf-8"), indent=2,
+              ensure_ascii=False)
+    print(f"\nbase = {base_name};  {len(overrides)} class override(s)"
+          f"  [selected on {', '.join(folds) or 'n/a'}]  ->  {out}")
 
     if a.evaluate:
         cases = json.load(open(f"{CASE_DIR}/{a.dataset}_cases.json", encoding="utf-8"))

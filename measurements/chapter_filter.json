@@ -1,0 +1,434 @@
+{
+ "_what": "`enable_chapter_filter` restricts a query to documents of its own Axis-A class. It is IN the action space (one of measurement.EFFECTIVE_FIELDS' 15 fields), so every arm may propose it. This measures what it costs, globally, on each dataset.",
+ "_base": {
+  "fusion_mode": "weighted_sum",
+  "semantic_top_k": 100,
+  "keyword_top_k": 100,
+  "weight_keyword": 1.0,
+  "weight_semantic": 0.3,
+  "structured_top_k": 0,
+  "enable_entity_swap": true,
+  "entity_swap_keyword_k": 100
+ },
+ "_base_note": "the hand grid's `best+filter` base (measure.py grid_classes()), which is the only place the filter was ever the global best -- on LEGAR",
+ "_split": "train",
+ "_rescore_path": "fast",
+ "_delta_is": "off MINUS hard mask, paired per query",
+ "_soft_variant": "CHAPTER_SOFT demotes out-of-chapter documents (score x factor, view re-sorted) instead of deleting them. It was implemented to test whether the chapter is a usable PRIOR when it is not a usable GATE. It is not: on all four datasets off > soft_0.8 > soft_0.5 > hard, so softening only interpolates between the gate and no gate. CHAPTER_SOFT=0 is the default and reproduces every recorded number (gate 29/29).",
+ "_finding": "Harmful on three datasets at 15-22x their floors, and indistinguishable from nothing on the fourth (LEGAR CI includes zero). The field has no setting at which it pays.",
+ "_trap": "This makes it a TRAP in the action space, and the arms do not step on it equally. Of the configs each arm ended up selecting: the loop never kept it on (0/14), capped TPE never did (0/37), random almost never (1/36) -- but UNCAPPED TPE kept it on 7 times out of 26. On LeCaRDv2 and COLIEE that single field costs -0.045 and -0.062. This is a mechanism for PAPER 4.1's 'uncapped TPE faces a harder problem': the wider range includes a hole, and the LLM-guided loop is the arm that does not fall into it. Reported rather than removed -- taking the field out would re-base every arm and require the 120-run control re-run a second time, and the asymmetry is itself the result.",
+ "rows": {
+  "LeCaRD": {
+   "n": 79,
+   "hard_mask": 0.470741,
+   "soft_0.5": 0.582771,
+   "soft_0.8": 0.601548,
+   "off": 0.6333,
+   "delta": 0.162559,
+   "ci95": [
+    0.110352,
+    0.219729
+   ],
+   "floor": 0.01033,
+   "over_floor": true,
+   "queries_off_higher": 59,
+   "queries_off_lower": 14,
+   "corpus_cut_median": 0.8089,
+   "gold_surviving_mean": 0.5752,
+   "gold_surviving_median": 0.6552,
+   "queries_with_ALL_gold_removed": 5,
+   "pct_queries_all_gold_removed": 6.3,
+   "queries_whose_class_has_no_docs": 0
+  },
+  "LeCaRDv2": {
+   "n": 576,
+   "hard_mask": 0.349548,
+   "soft_0.5": 0.372106,
+   "soft_0.8": 0.380981,
+   "off": 0.394364,
+   "delta": 0.044816,
+   "ci95": [
+    0.034552,
+    0.055266
+   ],
+   "floor": 0.0023,
+   "over_floor": true,
+   "queries_off_higher": 337,
+   "queries_off_lower": 214,
+   "corpus_cut_median": 0.8042,
+   "gold_surviving_mean": 0.7126,
+   "gold_surviving_median": 0.8,
+   "queries_with_ALL_gold_removed": 13,
+   "pct_queries_all_gold_removed": 2.3,
+   "queries_whose_class_has_no_docs": 0
+  },
+  "COLIEE": {
+   "n": 1148,
+   "hard_mask": 0.185737,
+   "soft_0.5": null,
+   "soft_0.8": null,
+   "off": 0.247718,
+   "delta": 0.061981,
+   "ci95": [
+    0.050593,
+    0.074043
+   ],
+   "floor": 0.00277,
+   "over_floor": true,
+   "queries_off_higher": 303,
+   "queries_off_lower": 123,
+   "corpus_cut_median": 0.3418,
+   "gold_surviving_mean": 0.6581,
+   "gold_surviving_median": 1.0,
+   "queries_with_ALL_gold_removed": 294,
+   "pct_queries_all_gold_removed": 25.6,
+   "queries_whose_class_has_no_docs": 0,
+   "_corpus": "de-duplicated corpus (4947 docs), re-measured 2026-12-15 (PAPER 9.6)",
+   "_soft_not_remeasured": "soft_0.5/soft_0.8 were refuted on the original corpus and were not re-run; the hard-vs-off comparison is what section 5 and 9.7 rest on"
+  },
+  "LEGAR_stricter": {
+   "n": 4228,
+   "hard_mask": 0.058093,
+   "soft_0.5": 0.058136,
+   "soft_0.8": 0.058226,
+   "off": 0.057778,
+   "delta": -0.000316,
+   "ci95": [
+    -0.002156,
+    0.001623
+   ],
+   "floor": 0.0011,
+   "over_floor": false,
+   "queries_off_higher": 169,
+   "queries_off_lower": 248,
+   "corpus_cut_median": 0.8342,
+   "gold_surviving_mean": 0.8788,
+   "gold_surviving_median": 1.0,
+   "queries_with_ALL_gold_removed": 384,
+   "pct_queries_all_gold_removed": 9.1,
+   "queries_whose_class_has_no_docs": 0
+  },
+  "COLIEE_orig_corpus": {
+   "n": 1148,
+   "hard_mask": 0.180683,
+   "soft_0.5": 0.218614,
+   "soft_0.8": 0.225919,
+   "off": 0.242697,
+   "delta": 0.062014,
+   "ci95": [
+    0.050668,
+    0.073966
+   ],
+   "floor": 0.00286,
+   "over_floor": true,
+   "queries_off_higher": 302,
+   "queries_off_lower": 115,
+   "corpus_cut_median": 0.3366,
+   "gold_surviving_mean": 0.6581,
+   "gold_surviving_median": 1.0,
+   "queries_with_ALL_gold_removed": 294,
+   "pct_queries_all_gold_removed": 25.6,
+   "queries_whose_class_has_no_docs": 0,
+   "_corpus": "ORIGINAL duplicated corpus (5452 docs), measured 2026-12-14; SUPERSEDED by the COLIEE row"
+  }
+ },
+ "selected_configs_by_arm": {
+  "final": {
+   "selected_with_filter_on": 0,
+   "selected_with_filter_off": 14
+  },
+  "promptfix": {
+   "selected_with_filter_on": 0,
+   "selected_with_filter_off": 5
+  },
+  "randalign": {
+   "selected_with_filter_on": 0,
+   "selected_with_filter_off": 14
+  },
+  "random": {
+   "selected_with_filter_on": 1,
+   "selected_with_filter_off": 21
+  },
+  "tpe": {
+   "selected_with_filter_on": 3,
+   "selected_with_filter_off": 10
+  },
+  "tpealign": {
+   "selected_with_filter_on": 4,
+   "selected_with_filter_off": 9
+  },
+  "tpecap": {
+   "selected_with_filter_on": 0,
+   "selected_with_filter_off": 22
+  },
+  "tpecapalign": {
+   "selected_with_filter_on": 0,
+   "selected_with_filter_off": 15
+  }
+ },
+ "_produced_by": "scripts/chapter_soft.sh (probes/score_base.py with CHAPTER_SOFT and --set enable_chapter_filter)",
+ "_result_files": "results/chapter_{hard,soft05,soft08,off}_<dataset>.json",
+ "_why_legar_is_inert": "The harm is MONOTONE in how much gold the filter deletes, and the ranking is exact: gold surviving 0.575 -> -0.1626 (LeCaRD), 0.658 -> -0.0620 (COLIEE), 0.713 -> -0.0448 (LeCaRDv2), 0.879 -> -0.0003 (LEGAR). LEGAR is the one dataset whose DOCUMENT labels agree with its QUERY labels well enough to keep the gold -- 87.9% on average, median 1.0 -- which is why it is the only place the filter was ever the grid's global best. Note what that buys: even there the filter removes 83.4% of the corpus and the score does not move, so the distractors it deletes were not the ones costing anything. The filter cannot win: where it cuts gold it loses badly, and where it spares gold it gains nothing. 9.1% of LEGAR queries still lose ALL of their gold to it (25.6% on COLIEE), and no dataset has a query whose class has no documents, so the unrestricted fallback never fires.",
+ "_cut_produced_by": "inline taxonomy+qrels count -> results/chapter_cut.json",
+ "_multi_label_repair": {
+  "_what": "legal_taxonomy.doc_chapters(): a document belongs to EVERY chapter it cites, not only the first 分则 article. `doc_chapter` copied the query-side 'principal charge is the first article cited' rule onto documents, which have no principal charge; 22% of LeCaRD and 29% of LeCaRDv2 documents cite two or more chapters. CHAPTER_MULTI=1; off by default, so recorded numbers are unchanged.",
+  "_scope": "article-based corpora only. COLIEE and LEGAR infer the class from text with first-match regexes, so a set would mean rewriting those rules as well.",
+  "_finding": "The label WAS defective and fixing it recovers a significant share of the loss -- 31% on LeCaRD (+0.0504, CI95 [+0.0328,+0.0688]) and 40% on LeCaRDv2 (+0.0177, [+0.0129,+0.0224]) -- and the filter still loses decisively: off beats correctly-labelled hard by +0.1121 and +0.0271, 11x and 12x their floors. Gold survival rises 0.575->0.651 and 0.713->0.799, and queries losing ALL gold fall from 6.3% to 2.5% and 2.3% to 1.6%. So the harm is not an artifact of sloppy labels: a chapter filter with correct multi-chapter membership is still worse than no filter at all.",
+  "rows": {
+   "LeCaRD": {
+    "hard_single_label": 0.470741,
+    "hard_multi_label": 0.521178,
+    "off": 0.6333,
+    "recovered_by_multi_label": 0.050437,
+    "recovered_ci95": [
+     0.0328,
+     0.068785
+    ],
+    "delta": 0.112122,
+    "ci95": [
+     0.069815,
+     0.160067
+    ],
+    "floor": 0.01033,
+    "still_lost_in_floors": 10.9,
+    "share_of_loss_recovered": 0.31,
+    "corpus_cut_median": 0.7934,
+    "gold_surviving_mean": 0.6506,
+    "queries_with_ALL_gold_removed": 2,
+    "pct_queries_all_gold_removed": 2.5
+   },
+   "LeCaRDv2": {
+    "hard_single_label": 0.349548,
+    "hard_multi_label": 0.367295,
+    "off": 0.394364,
+    "recovered_by_multi_label": 0.017747,
+    "recovered_ci95": [
+     0.012928,
+     0.022447
+    ],
+    "delta": 0.02707,
+    "ci95": [
+     0.018674,
+     0.035869
+    ],
+    "floor": 0.0023,
+    "still_lost_in_floors": 11.8,
+    "share_of_loss_recovered": 0.396,
+    "corpus_cut_median": 0.6989,
+    "gold_surviving_mean": 0.7989,
+    "queries_with_ALL_gold_removed": 9,
+    "pct_queries_all_gold_removed": 1.6
+   }
+  }
+ },
+ "_transfer": {
+  "_what": "the same fixed comparison on val and test. A filter-on/off comparison selects nothing on train, so there is no overfitting path -- but 'no selection bias' is not 'the same size on another fold', and 9.7 rests on LEGAR's null.",
+  "_conditions": "hard mask vs off only; the soft variants are already refuted",
+  "_finding": "Both claims survive. LeCaRDv2 and COLIEE are harmful on all three folds with every CI clearing zero. LEGAR's null replicates on all three, the sign itself alternating (-0.00032 / -0.00113 / +0.00070). LeCaRD is harmful on train and test; its val fold is 8 queries with a floor of 0.03246 and a CI of +/-0.15, which can say nothing either way and is not a counterexample.",
+  "rows": {
+   "LeCaRD": {
+    "train": {
+     "n": 79,
+     "hard": 0.470741,
+     "off": 0.6333,
+     "delta": 0.162559,
+     "ci95": [
+      0.110352,
+      0.219729
+     ],
+     "floor": 0.01033,
+     "verdict": "harmful"
+    },
+    "val": {
+     "n": 8,
+     "hard": 0.554487,
+     "off": 0.530908,
+     "delta": -0.02358,
+     "ci95": [
+      -0.176364,
+      0.124229
+     ],
+     "floor": 0.03246,
+     "verdict": "indistinguishable"
+    },
+    "test": {
+     "n": 20,
+     "hard": 0.481466,
+     "off": 0.601721,
+     "delta": 0.120255,
+     "ci95": [
+      0.028694,
+      0.232667
+     ],
+     "floor": 0.02053,
+     "verdict": "harmful"
+    }
+   },
+   "LeCaRDv2": {
+    "train": {
+     "n": 576,
+     "hard": 0.349548,
+     "off": 0.394364,
+     "delta": 0.044816,
+     "ci95": [
+      0.034552,
+      0.055266
+     ],
+     "floor": 0.0023,
+     "verdict": "harmful"
+    },
+    "val": {
+     "n": 64,
+     "hard": 0.330938,
+     "off": 0.40498,
+     "delta": 0.074042,
+     "ci95": [
+      0.042905,
+      0.112046
+     ],
+     "floor": 0.0069,
+     "verdict": "harmful"
+    },
+    "test": {
+     "n": 160,
+     "hard": 0.341558,
+     "off": 0.378792,
+     "delta": 0.037234,
+     "ci95": [
+      0.020972,
+      0.055812
+     ],
+     "floor": 0.00436,
+     "verdict": "harmful"
+    }
+   },
+   "COLIEE": {
+    "train": {
+     "n": 1148,
+     "hard": 0.185737,
+     "off": 0.247718,
+     "delta": 0.061981,
+     "ci95": [
+      0.050593,
+      0.074043
+     ],
+     "floor": 0.00277,
+     "verdict": "harmful",
+     "corpus_cut_median": 0.3418,
+     "gold_surviving_mean": 0.6581,
+     "pct_queries_all_gold_removed": 25.6
+    },
+    "val": {
+     "n": 127,
+     "hard": 0.182228,
+     "off": 0.258134,
+     "delta": 0.075906,
+     "ci95": [
+      0.042743,
+      0.110952
+     ],
+     "floor": 0.00833,
+     "verdict": "harmful",
+     "corpus_cut_median": 0.3418,
+     "gold_surviving_mean": 0.6333,
+     "pct_queries_all_gold_removed": 27.6
+    },
+    "test": {
+     "n": 398,
+     "hard": 0.186957,
+     "off": 0.268412,
+     "delta": 0.081455,
+     "ci95": [
+      0.058646,
+      0.105975
+     ],
+     "floor": 0.0047,
+     "verdict": "harmful",
+     "corpus_cut_median": 0.8561,
+     "gold_surviving_mean": 0.631,
+     "pct_queries_all_gold_removed": 27.1
+    },
+    "_corpus": "de-duplicated corpus, re-measured 2026-12-15"
+   },
+   "LEGAR_stricter": {
+    "train": {
+     "n": 4228,
+     "hard": 0.058093,
+     "off": 0.057778,
+     "delta": -0.000316,
+     "ci95": [
+      -0.002156,
+      0.001623
+     ],
+     "floor": 0.0011,
+     "verdict": "indistinguishable"
+    },
+    "val": {
+     "n": 414,
+     "hard": 0.063847,
+     "off": 0.062721,
+     "delta": -0.001126,
+     "ci95": [
+      -0.006517,
+      0.003655
+     ],
+     "floor": 0.00352,
+     "verdict": "indistinguishable"
+    },
+    "test": {
+     "n": 1161,
+     "hard": 0.060283,
+     "off": 0.060981,
+     "delta": 0.000697,
+     "ci95": [
+      -0.002662,
+      0.00389
+     ],
+     "floor": 0.0021,
+     "verdict": "indistinguishable"
+    }
+   },
+   "COLIEE_orig_corpus": {
+    "train": {
+     "n": 1148,
+     "hard": 0.180683,
+     "off": 0.242697,
+     "delta": 0.062014,
+     "ci95": [
+      0.050668,
+      0.073966
+     ],
+     "floor": 0.00286,
+     "verdict": "harmful"
+    },
+    "val": {
+     "n": 127,
+     "hard": 0.178463,
+     "off": 0.253178,
+     "delta": 0.074715,
+     "ci95": [
+      0.041915,
+      0.109123
+     ],
+     "floor": 0.0086,
+     "verdict": "harmful"
+    },
+    "test": {
+     "n": 398,
+     "hard": 0.167951,
+     "off": 0.246051,
+     "delta": 0.0781,
+     "ci95": [
+      0.0571,
+      0.099969
+     ],
+     "floor": 0.00486,
+     "verdict": "harmful"
+    },
+    "_corpus": "ORIGINAL duplicated corpus; SUPERSEDED"
+   }
+  },
+  "_produced_by": "scripts/chapter_soft.sh with SPLIT=val|test CONDS='hard off'"
+ },
+ "_coliee_rebase_2026_12_15": "COLIEE was re-measured on the de-duplicated corpus (4947 docs) after PAPER 9.6's re-basing; the original-corpus cells are kept beside them as COLIEE_orig_corpus. The finding is UNCHANGED on all three folds: off minus hard is +0.06198 (train), +0.07591 (val), +0.08146 (test), every CI clear of zero at 13-22x the fold floor, against +0.06201 / +0.07472 / +0.07810 on the original. So the harm was never a duplicate-label artifact -- which also means class 4's -0.18823 in section 9.8 is the lever, not the corpus. Produced by scripts/coliee_cells.sh."
+}

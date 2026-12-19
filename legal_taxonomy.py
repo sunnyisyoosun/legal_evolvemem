@@ -223,6 +223,85 @@ def legal_class(query_row: dict, dataset: str,
     return en_area(query_row.get("text") or "")
 
 
+# ── Axis A at a COARSER granularity ──────────────────────────────────────
+# Why this exists: per-category overrides did not transfer on Axis A's 8
+# classes (val +0.0101 significant -> test +0.0015 not), and that result has
+# two readings which the 8-class run cannot separate. Either the IDEA is wrong
+# -- one retrieval setting per legal area buys nothing -- or the FOLD is too
+# small: LeCaRDv2's median class has 53 train queries and three of its eight
+# classes fall under `--min-n`, so most of the "override" was fitted on noise
+# or not fitted at all. Coarsening to three groups holds the idea fixed and
+# multiplies the per-group n by about 2.7, which is the only way to tell the
+# two readings apart.
+#
+# The groups are legal, not statistical: they are not the three biggest
+# classes with the rest swept into "other", which would confound granularity
+# with class identity. Each dataset's own label space is grouped by the
+# distinction its own law draws first.
+COARSE_CLASSES: dict[str, dict[str, str]] = {
+    # Chinese penal code: offences against property/economic order, against
+    # the person and public safety, and against social order / official duty.
+    "LeCaRD": {
+        "A5_재산": "C_재산경제", "A3_시장질서": "C_재산경제",
+        "A4_인신권리": "C_인신공안", "A2_공공안전": "C_인신공안",
+        "A6_사회관리질서": "C_질서공무", "A8_탐오뇌물": "C_질서공무",
+        "A9_독직": "C_질서공무", "A_기타": "C_질서공무",
+    },
+    # COLIEE is Canadian case law, so the split is by forum rather than by
+    # penal chapter: immigration/refugee (its single largest area by far),
+    # the private-law/economic areas, and public law plus the remainder.
+    "COLIEE": {
+        "A_난민이민": "C_이민",
+        "A_지식재산": "C_민사경제", "A_조세": "C_민사경제",
+        "A_노동연금": "C_민사경제",
+        "A_행정기타": "C_공법기타", "A_형사": "C_공법기타",
+        "A_기타": "C_공법기타",
+    },
+    # Korean criminal judgments: crimes against the person, property/economic
+    # crimes, and the regulatory offences.
+    "LEGAR_stricter": {
+        "A_성범죄": "C_대인범죄", "A_상해및폭행": "C_대인범죄",
+        "A_살인": "C_대인범죄",
+        "A_사기": "C_재산경제", "A_금융및보험": "C_재산경제",
+        "A_교통사고및운전": "C_규제범죄", "A_마약": "C_규제범죄",
+        "A_명예훼손및모욕": "C_규제범죄",
+    },
+}
+COARSE_CLASSES["LeCaRDv2"] = COARSE_CLASSES["LeCaRD"]
+
+
+def coarse_class(label: str, dataset: str) -> str:
+    """Axis A's label folded into 3 groups. Unknown labels keep their own
+    name rather than joining a catch-all: a label this map has not seen is a
+    taxonomy change, and silently bucketing it would hide that."""
+    return COARSE_CLASSES.get(dataset, {}).get(label, label)
+
+
+def doc_chapters(doc: dict, dataset: str) -> set[str]:
+    """EVERY taxonomy class a document belongs to, not just one.
+
+    `doc_chapter` below returns `zh_chapter(specific[0])` -- the FIRST 分则
+    article cited. That rule is justified for a QUERY ("the principal charge
+    is the first article cited, not the lowest-numbered one"), but a document
+    has no principal charge, and the heuristic was copied across without one.
+    22% of LeCaRD documents and 29% of LeCaRDv2 documents cite two or more
+    chapters, so the single label discards a real membership: measured on
+    LeCaRDv2 train, gold survival under the chapter filter is 0.7126 with one
+    label per document and 0.7989 with all of them.
+
+    Article-based corpora only. COLIEE and LEGAR infer their class from text
+    with first-match regexes, so a set would mean changing those rules too;
+    they fall back to the single label here and say so by returning a
+    one-element set.
+    """
+    if dataset.startswith("LeCaRD"):
+        arts = [int(a.split(":")[1]) for a in doc.get("articles", [])
+                if a.startswith("art:")]
+        chs = {zh_chapter(a) for a in arts if a >= 102}
+        return chs or {"A_기타"}
+    return {doc_chapter(doc, dataset)}
+
+
 def doc_chapter(doc: dict, dataset: str) -> str:
     """The taxonomy class of a document, mirroring legal_class() for queries."""
     if dataset.startswith("LeCaRD"):

@@ -34,22 +34,11 @@ CARD = ("fusion_mode", "semantic_top_k", "weight_semantic")
 
 
 def suggest(trial, field: str, tag: str = ""):
-    name = f"{tag}{field}"
-    if field in RL.ENUMS:
-        return trial.suggest_categorical(name, list(RL.ENUMS[field]))
-    # 깊이 네 필드는 루프와 같은 `measurement.LOOP_DEPTH` 로 좁힌다.
-    # 12-05 까지 `RANGES` 의 (0, 2000) 에서 그대로 뽑았고, 그래서 루프가
-    # 제안할 수조차 없는 설정이 선택됐다. `--wide-depth` 가 옛 동작이다.
-    if ALIGN_DEPTH[0] and field in RL.DEPTH_FIELDS:
-        return trial.suggest_int(name, *RL.LOOP_DEPTH)
-    if field in RL.RANGES:
-        lo, hi = RL.RANGES[field]
-        if isinstance(lo, int) and isinstance(hi, int):
-            return trial.suggest_int(name, lo, hi)
-        return trial.suggest_float(name, lo, hi)
-    if RL._FIELD_TYPE.get(field) is bool:
-        return trial.suggest_categorical(name, [False, True])
-    return None
+    """`measurement.optuna_suggest`. The tag is this arm's own need: it draws
+    the same field in several roles per trial (a card slot, two free slots),
+    and TPE keys its history by parameter name, so the roles must not share
+    one."""
+    return RL.optuna_suggest(trial, field, tag, align_depth=ALIGN_DEPTH[0])
 
 
 def main() -> None:

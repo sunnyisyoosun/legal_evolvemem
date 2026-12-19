@@ -1,0 +1,1265 @@
+{
+ "_what": "The per-class loop runs in evolution_percat/ re-decided with this project's own acceptance bar, and reported on the queries the overrides actually act on. Base is theta_0 + per_category_overrides; the assembly is rebuilt from each class's own best_config.json on disk (NOT evolution_percat/*_assembled.json, whose base predates the per-class runs).",
+ "_scope_2026_12_15": "ALL 29 Axis-A classes across ALL FOUR datasets. The earlier version of this measurement covered 11 classes of 29: LeCaRD had NO per-class run at all, and LEGAR had 1 of 8 whose process was killed at round 4 so it never wrote best_config.json -- runs.py percat's pick() skips such a folder, so LEGAR was tallied at ZERO overrides. That zero was a missing file, not a measurement. The missing 18 runs were filled by scripts/percat_fill.sh and all four datasets were re-decided.",
+ "_rescore_path": "fast",
+ "_bar": "per class, on that class's own TRAIN queries: paired delta vs theta_0, CI95 lower bound > 0, and delta > the class-n-corrected floor. Selection was previously a bare argmax over per-class runs.",
+ "_dead_overrides": "Inert overrides appear in EVERY dataset, not just LeCaRDv2. LeCaRDv2 classes 1/2/3 (A5_재산 96, A3_시장질서 111, A6_사회관리질서 202) and, on the ORIGINAL COLIEE corpus, COLIEE classes 1/3/6 (171, 581, 151; on the de-duplicated corpus only class 2, 39 queries, stays inert) set only `entity_swap_keyword_k`, a parameter of a view theta_0 leaves OFF (`enable_entity_swap: False`): delta is EXACTLY 0.00000 with CI [0,0]. They still count 409/576 train queries on LeCaRDv2 and 903/1148 on COLIEE as covered, which is what drags the all-query mean to the floor. Same action-space trap as section 9.7, on the per-category axis.",
+ "_finding_per_dataset": {
+  "LeCaRD": "0 of 4 classes with a diff clear the bar. Train per class is 6-22, so class floors are 0.0196-0.0375, above every observed delta. Without the bar test is +0.03019 CI[-0.0018,+0.0644] -- the largest of the four, but n=20 and the CI spans zero. A DATA-SIZE limit, not a verdict on the idea.",
+  "LeCaRDv2": "3 of 8 kept (4 A2_공공안전 n=50, 6 A4_인신권리 n=58, 7 A_기타 n=12). The bar concentrates rather than lifts: all-query test +0.00425 -> +0.00455 (now just above the 0.00436 floor and significant), while the acted-upon slice goes from 160 queries at +0.004 to 37 at +0.01967 CI[+0.0062,+0.0352], 2.2x its 0.00907 floor. Without the bar coverage is 100%, so the slice IS the all-query mean -- the slice only becomes a distinct quantity once the inert overrides are gone.",
+  "COLIEE": "0 of 7 kept on BOTH corpora. On the de-duplicated corpus (the reported one) applying every override regardless gives train -0.01897, val -0.04097 (both significantly negative) and test -0.00451; see _coliee_rebase_2026_12_15. The earlier original-corpus number, test +0.00038 CI[-0.0048,+0.0055], was a zero produced mainly by inert overrides, not by harmlessness.",
+  "LEGAR_stricter": "4 of 8 kept (1 A_상해및폭행 n=672, 3 A_명예훼손및모욕 n=175, 4 A_성범죄 n=1900, 7 A_교통사고및운전 n=469). THE BAR COSTS PERFORMANCE HERE: unfiltered gives train +0.01179, val +0.01208, test +0.00615 CI[+0.0003,+0.0121] -- above the floor on ALL THREE folds, the only such case in the study. With the bar test falls to +0.00530 with a CI touching zero. The four removed classes (2,5,6,8; n=38-576; train delta +0.0019..+0.0243) are individually underpowered but collectively contributing. The acted-upon slice with the bar is n=877 +0.00702 CI[+0.0001,+0.0139], 2.9x the 0.00242 floor."
+ },
+ "_val_caveat": "val is the weakest fold everywhere (LeCaRD n=8, LeCaRDv2 64, COLIEE 127, LEGAR 414). Only LEGAR's val clears its floor, and only without the bar.",
+ "_defects_fixed": {
+  "legal_evolve --resume run-folder pick": "It chose the newest SUBDIRECTORY as the run folder to continue. In the pre-2026-11-30 layout the rounds sit directly under that folder, so round_0/..round_4/ were candidates; the LEGAR A_성범죄 resume picked round_4/ and ran a fresh 7 rounds inside it. The run was sound (round 6 best, 7/7 diagnosis calls OK) but sat at a path no reader resolves -- the same silent restart the branch exists to prevent. A run folder is now one that holds round_*.json, and the old layout makes --resume exit instead of guessing.",
+  "percat_splits.py layout blindness": "It read {class}/{dataset}/best_config.json only, so every new-layout run was skipped SILENTLY -- indistinguishable from 'that class has no override'. It now resolves both layouts via runs.resolve_run_dir and prints the name of any unfinished run.",
+  "percat_fill.sh edited while running": "Editing the script in flight made sh re-read it at a shifted byte offset and execute the LeCaRD block a second time, duplicating six LeCaRD runs and corrupting the first LeCaRD audit, which read those directories mid-write. The duplicate set is preserved in evolution_percat_dupe_20261214/ with its own README; the LeCaRD cells were re-run on the single first set. Note the two sets' best_config differ in 6/6 classes at the same seed -- the diagnosis LLM is nondeterministic."
+ },
+ "_produced_by": "probes/percat_splits.py --dataset <DS> [--root evolution_percat_dedup] [--admit]; runs filled by scripts/percat_fill.sh and scripts/percat_dedup.sh",
+ "cells": {
+  "percat_splits_COLIEE.json": {
+   "dataset": "COLIEE",
+   "overrides": {
+    "4": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 30
+    },
+    "3": {
+     "entity_swap_keyword_k": 10
+    },
+    "5": {
+     "semantic_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4
+    },
+    "7": {
+     "semantic_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4
+    },
+    "6": {
+     "entity_swap_keyword_k": 10
+    },
+    "1": {
+     "entity_swap_keyword_k": 10
+    },
+    "2": {
+     "semantic_top_k": 100,
+     "fusion_mode": "weighted_sum",
+     "weight_semantic": 0.3,
+     "entity_swap_keyword_k": 10
+    }
+   },
+   "admission_bar": false,
+   "rejected_by_bar": {},
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 1148,
+     "covered": 1148,
+     "floor": 0.00286,
+     "theta0": 0.2413,
+     "per_cat": 0.2418,
+     "delta": 0.0005,
+     "ci95": [
+      -0.00242,
+      0.00339
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 1148,
+      "delta": 0.0005,
+      "ci95": [
+       -0.00242,
+       0.00339
+      ],
+      "floor": 0.00286,
+      "significant": false
+     }
+    },
+    "val": {
+     "n": 127,
+     "covered": 127,
+     "floor": 0.0086,
+     "theta0": 0.2499,
+     "per_cat": 0.2499,
+     "delta": 2e-05,
+     "ci95": [
+      -0.01154,
+      0.01045
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 127,
+      "delta": 2e-05,
+      "ci95": [
+       -0.01154,
+       0.01045
+      ],
+      "floor": 0.0086,
+      "significant": false
+     }
+    },
+    "test": {
+     "n": 398,
+     "covered": 398,
+     "floor": 0.00486,
+     "theta0": 0.2531,
+     "per_cat": 0.2535,
+     "delta": 0.00038,
+     "ci95": [
+      -0.00478,
+      0.00547
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 398,
+      "delta": 0.00038,
+      "ci95": [
+       -0.00478,
+       0.00547
+      ],
+      "floor": 0.00486,
+      "significant": false
+     }
+    }
+   },
+   "corpus": "ORIGINAL duplicated corpus (5452 docs) -- SUPERSEDED by the *_dedup cells; kept as the before/after pair",
+   "_not_reproducible_now": "Re-auditing this tree TODAY does not return these numbers: the corpus under it was replaced by the de-duplicated one, so the run's configs now get scored against 4947 documents instead of the 5452 they were chosen on (the no-bar test cell comes back as -0.00038 instead of +0.00038). The original corpus is archived at corpus/COLIEE_orig_* but load_fold's `suffix` does not swap the qrels with it, and 505 doc_ids were remapped, so reproduction is not wired. evolution_percat/COLIEE/CORPUS.txt records the corpus this tree was run on and probes/percat_splits.py announces the mismatch."
+  },
+  "percat_splits_COLIEE_admit.json": {
+   "dataset": "COLIEE",
+   "overrides": {},
+   "admission_bar": true,
+   "rejected_by_bar": {
+    "4": {
+     "n": 153,
+     "floor": 0.00783,
+     "delta": 0.00257,
+     "ci95": [
+      -0.01392,
+      0.0199
+     ]
+    },
+    "3": {
+     "n": 581,
+     "floor": 0.00402,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "5": {
+     "n": 25,
+     "floor": 0.01938,
+     "delta": 0.00557,
+     "ci95": [
+      -0.02947,
+      0.03186
+     ]
+    },
+    "7": {
+     "n": 28,
+     "floor": 0.01831,
+     "delta": 0.01046,
+     "ci95": [
+      -0.0439,
+      0.06013
+     ]
+    },
+    "6": {
+     "n": 151,
+     "floor": 0.00789,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "1": {
+     "n": 171,
+     "floor": 0.00741,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "2": {
+     "n": 39,
+     "floor": 0.01552,
+     "delta": -0.0065,
+     "ci95": [
+      -0.03462,
+      0.02177
+     ]
+    }
+   },
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 1148,
+     "covered": 0,
+     "floor": 0.00286,
+     "theta0": 0.2413,
+     "per_cat": 0.2413,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    },
+    "val": {
+     "n": 127,
+     "covered": 0,
+     "floor": 0.0086,
+     "theta0": 0.2499,
+     "per_cat": 0.2499,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    },
+    "test": {
+     "n": 398,
+     "covered": 0,
+     "floor": 0.00486,
+     "theta0": 0.2531,
+     "per_cat": 0.2531,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    }
+   },
+   "corpus": "ORIGINAL duplicated corpus (5452 docs) -- SUPERSEDED by the *_dedup cells; kept as the before/after pair",
+   "_not_reproducible_now": "Re-auditing this tree TODAY does not return these numbers: the corpus under it was replaced by the de-duplicated one, so the run's configs now get scored against 4947 documents instead of the 5452 they were chosen on (the no-bar test cell comes back as -0.00038 instead of +0.00038). The original corpus is archived at corpus/COLIEE_orig_* but load_fold's `suffix` does not swap the qrels with it, and 505 doc_ids were remapped, so reproduction is not wired. evolution_percat/COLIEE/CORPUS.txt records the corpus this tree was run on and probes/percat_splits.py announces the mismatch."
+  },
+  "percat_splits_LEGAR_stricter.json": {
+   "dataset": "LEGAR_stricter",
+   "overrides": {
+    "7": {
+     "semantic_top_k": 100,
+     "keyword_top_k": 200,
+     "structured_top_k": 50,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "8": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "enable_entity_swap": true
+    },
+    "6": {
+     "semantic_top_k": 200,
+     "fusion_mode": "rrf",
+     "enable_entity_swap": true
+    },
+    "3": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "fusion_mode": "weighted_sum",
+     "weight_semantic": 0.6,
+     "weight_structured": 1.0,
+     "enable_entity_swap": true
+    },
+    "2": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "fusion_mode": "weighted_sum",
+     "weight_semantic": 2.0,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "5": {
+     "semantic_top_k": 200,
+     "structured_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_structured": 1.0
+    },
+    "1": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "4": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "fusion_mode": "rrf",
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    }
+   },
+   "admission_bar": false,
+   "rejected_by_bar": {},
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 4228,
+     "covered": 4228,
+     "floor": 0.0011,
+     "theta0": 0.0516,
+     "per_cat": 0.0634,
+     "delta": 0.01179,
+     "ci95": [
+      0.00894,
+      0.01446
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 4228,
+      "delta": 0.01179,
+      "ci95": [
+       0.00894,
+       0.01446
+      ],
+      "floor": 0.0011,
+      "significant": true
+     }
+    },
+    "val": {
+     "n": 414,
+     "covered": 414,
+     "floor": 0.00352,
+     "theta0": 0.0575,
+     "per_cat": 0.0696,
+     "delta": 0.01208,
+     "ci95": [
+      0.00232,
+      0.02212
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 414,
+      "delta": 0.01208,
+      "ci95": [
+       0.00232,
+       0.02212
+      ],
+      "floor": 0.00352,
+      "significant": true
+     }
+    },
+    "test": {
+     "n": 1161,
+     "covered": 1161,
+     "floor": 0.0021,
+     "theta0": 0.0598,
+     "per_cat": 0.0659,
+     "delta": 0.00615,
+     "ci95": [
+      0.00031,
+      0.01214
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 1161,
+      "delta": 0.00615,
+      "ci95": [
+       0.00031,
+       0.01214
+      ],
+      "floor": 0.0021,
+      "significant": true
+     }
+    }
+   }
+  },
+  "percat_splits_LEGAR_stricter_admit.json": {
+   "dataset": "LEGAR_stricter",
+   "overrides": {
+    "7": {
+     "semantic_top_k": 100,
+     "keyword_top_k": 200,
+     "structured_top_k": 50,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "3": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "fusion_mode": "weighted_sum",
+     "weight_semantic": 0.6,
+     "weight_structured": 1.0,
+     "enable_entity_swap": true
+    },
+    "1": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "4": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 200,
+     "fusion_mode": "rrf",
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    }
+   },
+   "admission_bar": true,
+   "rejected_by_bar": {
+    "8": {
+     "n": 38,
+     "floor": 0.0116,
+     "delta": 0.02427,
+     "ci95": [
+      -0.01153,
+      0.06804
+     ]
+    },
+    "6": {
+     "n": 282,
+     "floor": 0.00426,
+     "delta": 0.00189,
+     "ci95": [
+      -0.00742,
+      0.01143
+     ]
+    },
+    "2": {
+     "n": 576,
+     "floor": 0.00298,
+     "delta": 0.0028,
+     "ci95": [
+      -0.00254,
+      0.00849
+     ]
+    },
+    "5": {
+     "n": 116,
+     "floor": 0.00664,
+     "delta": 0.01756,
+     "ci95": [
+      -0.00885,
+      0.04662
+     ]
+    }
+   },
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 4228,
+     "covered": 3216,
+     "floor": 0.0011,
+     "theta0": 0.0516,
+     "per_cat": 0.0621,
+     "delta": 0.01058,
+     "ci95": [
+      0.00814,
+      0.01289
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 3216,
+      "delta": 0.01391,
+      "ci95": [
+       0.01067,
+       0.01715
+      ],
+      "floor": 0.00126,
+      "significant": true
+     }
+    },
+    "val": {
+     "n": 414,
+     "covered": 314,
+     "floor": 0.00352,
+     "theta0": 0.0575,
+     "per_cat": 0.0658,
+     "delta": 0.00824,
+     "ci95": [
+      -0.00096,
+      0.01759
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 314,
+      "delta": 0.01087,
+      "ci95": [
+       0.00021,
+       0.02352
+      ],
+      "floor": 0.00404,
+      "significant": true
+     }
+    },
+    "test": {
+     "n": 1161,
+     "covered": 877,
+     "floor": 0.0021,
+     "theta0": 0.0598,
+     "per_cat": 0.0651,
+     "delta": 0.0053,
+     "ci95": [
+      -0.00018,
+      0.01059
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 877,
+      "delta": 0.00702,
+      "ci95": [
+       0.00012,
+       0.01389
+      ],
+      "floor": 0.00242,
+      "significant": true
+     }
+    }
+   }
+  },
+  "percat_splits_LeCaRD.json": {
+   "dataset": "LeCaRD",
+   "overrides": {
+    "1": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3
+    },
+    "5": {
+     "semantic_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true
+    },
+    "4": {
+     "semantic_top_k": 200,
+     "structured_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "3": {
+     "fusion_mode": "weighted_sum",
+     "enable_entity_swap": true
+    }
+   },
+   "admission_bar": false,
+   "rejected_by_bar": {},
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 79,
+     "covered": 50,
+     "floor": 0.01033,
+     "theta0": 0.6637,
+     "per_cat": 0.6723,
+     "delta": 0.00855,
+     "ci95": [
+      -0.00404,
+      0.02156
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 50,
+      "delta": 0.01351,
+      "ci95": [
+       -0.00578,
+       0.035
+      ],
+      "floor": 0.01298,
+      "significant": false
+     }
+    },
+    "val": {
+     "n": 8,
+     "covered": 3,
+     "floor": 0.03246,
+     "theta0": 0.506,
+     "per_cat": 0.5334,
+     "delta": 0.02747,
+     "ci95": [
+      -0.00856,
+      0.08211
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 3,
+      "delta": 0.07325,
+      "ci95": [
+       -0.03423,
+       0.20143
+      ],
+      "floor": 0.05301,
+      "significant": false
+     }
+    },
+    "test": {
+     "n": 20,
+     "covered": 13,
+     "floor": 0.02053,
+     "theta0": 0.6179,
+     "per_cat": 0.6481,
+     "delta": 0.03019,
+     "ci95": [
+      -0.00175,
+      0.06437
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 13,
+      "delta": 0.04644,
+      "ci95": [
+       -0.00344,
+       0.09488
+      ],
+      "floor": 0.02546,
+      "significant": false
+     }
+    }
+   }
+  },
+  "percat_splits_LeCaRD_admit.json": {
+   "dataset": "LeCaRD",
+   "overrides": {},
+   "admission_bar": true,
+   "rejected_by_bar": {
+    "1": {
+     "n": 6,
+     "floor": 0.03748,
+     "delta": 0.0015,
+     "ci95": [
+      -0.04873,
+      0.06713
+     ]
+    },
+    "5": {
+     "n": 11,
+     "floor": 0.02768,
+     "delta": 0.02231,
+     "ci95": [
+      -0.01171,
+      0.05907
+     ]
+    },
+    "4": {
+     "n": 11,
+     "floor": 0.02768,
+     "delta": 0.02352,
+     "ci95": [
+      -0.02931,
+      0.08401
+     ]
+    },
+    "3": {
+     "n": 22,
+     "floor": 0.01958,
+     "delta": 0.00739,
+     "ci95": [
+      -0.01925,
+      0.03445
+     ]
+    }
+   },
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 79,
+     "covered": 0,
+     "floor": 0.01033,
+     "theta0": 0.6637,
+     "per_cat": 0.6637,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    },
+    "val": {
+     "n": 8,
+     "covered": 0,
+     "floor": 0.03246,
+     "theta0": 0.506,
+     "per_cat": 0.506,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    },
+    "test": {
+     "n": 20,
+     "covered": 0,
+     "floor": 0.02053,
+     "theta0": 0.6179,
+     "per_cat": 0.6179,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    }
+   }
+  },
+  "percat_splits_LeCaRDv2.json": {
+   "dataset": "LeCaRDv2",
+   "overrides": {
+    "4": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 30
+    },
+    "2": {
+     "entity_swap_keyword_k": 10
+    },
+    "6": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 30
+    },
+    "1": {
+     "entity_swap_keyword_k": 10
+    },
+    "3": {
+     "entity_swap_keyword_k": 10
+    },
+    "8": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 20
+    },
+    "5": {
+     "semantic_top_k": 200,
+     "fusion_mode": "weighted_sum"
+    },
+    "7": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    }
+   },
+   "admission_bar": false,
+   "rejected_by_bar": {},
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 576,
+     "covered": 576,
+     "floor": 0.0023,
+     "theta0": 0.3885,
+     "per_cat": 0.3946,
+     "delta": 0.00614,
+     "ci95": [
+      0.00386,
+      0.00866
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 576,
+      "delta": 0.00614,
+      "ci95": [
+       0.00386,
+       0.00866
+      ],
+      "floor": 0.0023,
+      "significant": true
+     }
+    },
+    "val": {
+     "n": 64,
+     "covered": 64,
+     "floor": 0.0069,
+     "theta0": 0.4009,
+     "per_cat": 0.4062,
+     "delta": 0.00525,
+     "ci95": [
+      0.00075,
+      0.00983
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 64,
+      "delta": 0.00525,
+      "ci95": [
+       0.00075,
+       0.00983
+      ],
+      "floor": 0.0069,
+      "significant": false
+     }
+    },
+    "test": {
+     "n": 160,
+     "covered": 160,
+     "floor": 0.00436,
+     "theta0": 0.3772,
+     "per_cat": 0.3815,
+     "delta": 0.00425,
+     "ci95": [
+      0.00085,
+      0.00837
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 160,
+      "delta": 0.00425,
+      "ci95": [
+       0.00085,
+       0.00837
+      ],
+      "floor": 0.00436,
+      "significant": false
+     }
+    }
+   }
+  },
+  "percat_splits_LeCaRDv2_admit.json": {
+   "dataset": "LeCaRDv2",
+   "overrides": {
+    "4": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 30
+    },
+    "6": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 30
+    },
+    "7": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    }
+   },
+   "admission_bar": true,
+   "rejected_by_bar": {
+    "2": {
+     "n": 111,
+     "floor": 0.00524,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "1": {
+     "n": 96,
+     "floor": 0.00563,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "3": {
+     "n": 202,
+     "floor": 0.00388,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "8": {
+     "n": 41,
+     "floor": 0.00862,
+     "delta": 0.01185,
+     "ci95": [
+      -0.00027,
+      0.02395
+     ]
+    },
+    "5": {
+     "n": 6,
+     "floor": 0.02254,
+     "delta": 0.04142,
+     "ci95": [
+      -0.00539,
+      0.08841
+     ]
+    }
+   },
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 576,
+     "covered": 120,
+     "floor": 0.0023,
+     "theta0": 0.3885,
+     "per_cat": 0.3933,
+     "delta": 0.00487,
+     "ci95": [
+      0.00293,
+      0.00707
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 120,
+      "delta": 0.02335,
+      "ci95": [
+       0.01377,
+       0.03321
+      ],
+      "floor": 0.00504,
+      "significant": true
+     }
+    },
+    "val": {
+     "n": 64,
+     "covered": 11,
+     "floor": 0.0069,
+     "theta0": 0.4009,
+     "per_cat": 0.4032,
+     "delta": 0.00226,
+     "ci95": [
+      -0.00145,
+      0.00609
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 11,
+      "delta": 0.01316,
+      "ci95": [
+       -0.00724,
+       0.03474
+      ],
+      "floor": 0.01664,
+      "significant": false
+     }
+    },
+    "test": {
+     "n": 160,
+     "covered": 37,
+     "floor": 0.00436,
+     "theta0": 0.3772,
+     "per_cat": 0.3818,
+     "delta": 0.00455,
+     "ci95": [
+      0.00129,
+      0.00842
+     ],
+     "significant": true,
+     "acted_upon": {
+      "n": 37,
+      "delta": 0.01967,
+      "ci95": [
+       0.00616,
+       0.03522
+      ],
+      "floor": 0.00907,
+      "significant": true
+     }
+    }
+   }
+  },
+  "percat_splits_COLIEE_dedup.json": {
+   "dataset": "COLIEE",
+   "overrides": {
+    "4": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "structured_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.5,
+     "enable_entity_swap": true,
+     "enable_chapter_filter": true
+    },
+    "3": {
+     "semantic_top_k": 200,
+     "structured_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4
+    },
+    "5": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true
+    },
+    "7": {
+     "semantic_top_k": 100,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4
+    },
+    "6": {
+     "semantic_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4,
+     "enable_entity_swap": true
+    },
+    "1": {
+     "semantic_top_k": 200,
+     "keyword_top_k": 200,
+     "fusion_mode": "rrf",
+     "weight_semantic": 0.4,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 200
+    },
+    "2": {
+     "structured_top_k": 100,
+     "enable_entity_swap": true
+    }
+   },
+   "admission_bar": false,
+   "rejected_by_bar": {},
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 1148,
+     "covered": 1148,
+     "floor": 0.00277,
+     "theta0": 0.2494,
+     "per_cat": 0.2304,
+     "delta": -0.01897,
+     "ci95": [
+      -0.02855,
+      -0.00938
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 1148,
+      "delta": -0.01897,
+      "ci95": [
+       -0.02855,
+       -0.00938
+      ],
+      "floor": 0.00277,
+      "significant": false
+     }
+    },
+    "val": {
+     "n": 127,
+     "covered": 127,
+     "floor": 0.00833,
+     "theta0": 0.2593,
+     "per_cat": 0.2183,
+     "delta": -0.04097,
+     "ci95": [
+      -0.07264,
+      -0.01276
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 127,
+      "delta": -0.04097,
+      "ci95": [
+       -0.07264,
+       -0.01276
+      ],
+      "floor": 0.00833,
+      "significant": false
+     }
+    },
+    "test": {
+     "n": 398,
+     "covered": 398,
+     "floor": 0.0047,
+     "theta0": 0.266,
+     "per_cat": 0.2614,
+     "delta": -0.00451,
+     "ci95": [
+      -0.02111,
+      0.01186
+     ],
+     "significant": false,
+     "acted_upon": {
+      "n": 398,
+      "delta": -0.00451,
+      "ci95": [
+       -0.02111,
+       0.01186
+      ],
+      "floor": 0.0047,
+      "significant": false
+     }
+    }
+   },
+   "corpus": "de-duplicated (4947 docs, section 9.6) -- these runs live in evolution_percat_dedup/"
+  },
+  "percat_splits_COLIEE_dedup_admit.json": {
+   "dataset": "COLIEE",
+   "overrides": {},
+   "admission_bar": true,
+   "rejected_by_bar": {
+    "4": {
+     "n": 153,
+     "floor": 0.00759,
+     "delta": -0.18823,
+     "ci95": [
+      -0.23708,
+      -0.14095
+     ]
+    },
+    "3": {
+     "n": 581,
+     "floor": 0.00389,
+     "delta": 0.00791,
+     "ci95": [
+      -0.00131,
+      0.01692
+     ]
+    },
+    "5": {
+     "n": 25,
+     "floor": 0.01877,
+     "delta": 0.00868,
+     "ci95": [
+      -0.00011,
+      0.0195
+     ]
+    },
+    "7": {
+     "n": 28,
+     "floor": 0.01774,
+     "delta": 0.01527,
+     "ci95": [
+      -0.04086,
+      0.06642
+     ]
+    },
+    "6": {
+     "n": 151,
+     "floor": 0.00764,
+     "delta": 0.01238,
+     "ci95": [
+      -0.00575,
+      0.02887
+     ]
+    },
+    "1": {
+     "n": 171,
+     "floor": 0.00718,
+     "delta": -0.00053,
+     "ci95": [
+      -0.01836,
+      0.01507
+     ]
+    },
+    "2": {
+     "n": 39,
+     "floor": 0.01503,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "selected_on": "train",
+   "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+   "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+   "folds": {
+    "train": {
+     "n": 1148,
+     "covered": 0,
+     "floor": 0.00277,
+     "theta0": 0.2494,
+     "per_cat": 0.2494,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    },
+    "val": {
+     "n": 127,
+     "covered": 0,
+     "floor": 0.00833,
+     "theta0": 0.2593,
+     "per_cat": 0.2593,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    },
+    "test": {
+     "n": 398,
+     "covered": 0,
+     "floor": 0.0047,
+     "theta0": 0.266,
+     "per_cat": 0.266,
+     "delta": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "significant": false
+    }
+   },
+   "corpus": "de-duplicated (4947 docs, section 9.6) -- these runs live in evolution_percat_dedup/"
+  }
+ },
+ "_result_files": [
+  "percat_splits_COLIEE.json",
+  "percat_splits_COLIEE_admit.json",
+  "percat_splits_LEGAR_stricter.json",
+  "percat_splits_LEGAR_stricter_admit.json",
+  "percat_splits_LeCaRD.json",
+  "percat_splits_LeCaRD_admit.json",
+  "percat_splits_LeCaRDv2.json",
+  "percat_splits_LeCaRDv2_admit.json",
+  "percat_splits_COLIEE_dedup.json",
+  "percat_splits_COLIEE_dedup_admit.json"
+ ],
+ "_coliee_rebase_2026_12_15": "COLIEE's 7 per-class runs were redone on the de-duplicated corpus (scripts/percat_dedup.sh -> evolution_percat_dedup/). Verdict unchanged at 0 of 7 kept, but the no-bar sign FLIPPED: original test +0.00038 [-0.0048,+0.0055] (a 'measured zero') -> dedup train -0.01897 [-0.0286,-0.0094], val -0.04097 [-0.0726,-0.0128] (both significantly NEGATIVE), test -0.00451 [-0.0211,+0.0119]. Two causes: (a) class 4 A_지식재산 n=153 alone gives -0.18823 [-0.2371,-0.1410], the only class that picked enable_chapter_filter:true, a lever already measured negative in section 5; (b) the inert-override share collapsed from 903/1148 (79%, classes 1/3/6) to 39/1148 (3%, class 2 only), so the original zero was mostly overrides that never fired. Here the bar EARNS its keep -- the opposite of LEGAR.",
+ "_layout_2026_12_15": "The per-class tree is now DATASET-FIRST: evolution_percat/{dataset}/{class}/{run_id}. It was class-first, which put two datasets' runs in one folder for the seven class names the datasets share (A_기타; A2_공공안전, A3_시장질서, A4_인신권리, A5_재산, A6_사회관리질서, A8_탐오뇌물). runs.percat_dirs resolves it for all three readers and REFUSES the old layout out loud. VERIFIED LOSSLESS: re-auditing after the move reproduced every comparable cell to 5 decimals and the same covered-query counts -- LeCaRD 6/6, LeCaRDv2 6/6, LEGAR_stricter 6/6, COLIEE_dedup 6/6."
+}

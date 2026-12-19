@@ -1,0 +1,87 @@
+{
+ "dataset": "LeCaRD",
+ "overrides": {},
+ "admission_bar": true,
+ "rejected_by_bar": {
+  "1": {
+   "n": 6,
+   "floor": 0.03748,
+   "delta": 0.0015,
+   "ci95": [
+    -0.04873,
+    0.06713
+   ]
+  },
+  "5": {
+   "n": 11,
+   "floor": 0.02768,
+   "delta": 0.02231,
+   "ci95": [
+    -0.01171,
+    0.05907
+   ]
+  },
+  "4": {
+   "n": 11,
+   "floor": 0.02768,
+   "delta": 0.02352,
+   "ci95": [
+    -0.02931,
+    0.08401
+   ]
+  },
+  "3": {
+   "n": 22,
+   "floor": 0.01958,
+   "delta": 0.00739,
+   "ci95": [
+    -0.01925,
+    0.03445
+   ]
+  }
+ },
+ "selected_on": "train",
+ "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+ "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+ "folds": {
+  "train": {
+   "n": 79,
+   "covered": 0,
+   "floor": 0.01033,
+   "theta0": 0.6637,
+   "per_cat": 0.6637,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "significant": false
+  },
+  "val": {
+   "n": 8,
+   "covered": 0,
+   "floor": 0.03246,
+   "theta0": 0.506,
+   "per_cat": 0.506,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "significant": false
+  },
+  "test": {
+   "n": 20,
+   "covered": 0,
+   "floor": 0.02053,
+   "theta0": 0.6179,
+   "per_cat": 0.6179,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "significant": false
+  }
+ }
+}

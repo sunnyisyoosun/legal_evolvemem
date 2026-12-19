@@ -20,7 +20,12 @@
   "why": "침입자 진단: 모델이 상위 30 에 올린 라벨 없는 22개는 죄명 일치율 0.7373 로 대조군(0.7111)과 같고 정답(0.9213)과 멀다. 판정 누락이 아니라 배워야 할 음성이다",
   "splits": "train+val",
   "dataset": "LeCaRDv2",
-  "labels_seen": "LeCaRDv2 train+val qrels. R8: 라벨에서 배우는 레버는 배운 fold 에서 판정할 수 없다 -- 이 캐시로 LeCaRDv2 에서 측정한 행은 진단이고 수용 대상이 아니다"
+  "labels_seen": "LeCaRDv2 train+val qrels. R8: 라벨에서 배우는 레버는 배운 fold 에서 판정할 수 없다 -- 이 캐시로 LeCaRDv2 에서 측정한 행은 진단이고 수용 대상이 아니다",
+  "seen_splits": [
+   "train",
+   "val"
+  ],
+  "seen_splits_backfilled": "2026-12-16: 같은 사이드카의 산문(splits / labels_seen)에서 읽어 구조화했다. 모델을 다시 학습하거나 캐시를 다시 쓴 것이 아니라, 이미 기록돼 있던 사실을 코드가 읽을 수 있는 자리로 옮긴 것이다."
  },
  "scoring": {
   "method": "expected grade  sum_k k * p(k)",

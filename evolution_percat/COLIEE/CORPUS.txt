@@ -1,0 +1,11 @@
+5452 documents (the ORIGINAL duplicated COLIEE corpus, archived at corpus/COLIEE_orig_cases.json on 2026-12-15)
+
+이 트리의 클래스별 런은 전부 중복 제거 전 코퍼스에서 돌았다. 지금 디스크의
+corpus/COLIEE_cases.json 은 중복 제거본(4947 문서)이므로, 이 트리를 지금
+다시 심사하면 "원본에서 고른 config 를 새 코퍼스에서 채점한" 값이 나온다 --
+원본 셀도 아니고 보고 수치도 아니다. probes/percat_splits.py 가 이 파일을
+읽어 그 불일치를 출력에 찍는다.
+
+보고되는 COLIEE per-category 수치는 evolution_percat_dedup/COLIEE/ 쪽이다
+(PAPER 9.8, measurements/percat_admission.json 의 *_dedup 셀).
+원본 셀은 같은 파일에 corpus: ORIGINAL ... SUPERSEDED 로 남아 있다.

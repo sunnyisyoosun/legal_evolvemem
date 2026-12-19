@@ -1,0 +1,14 @@
+{
+ "LeCaRD": {
+  "corpus_cut_median": 0.7934,
+  "gold_surviving_mean": 0.6506,
+  "queries_with_ALL_gold_removed": 2,
+  "pct_queries_all_gold_removed": 2.5
+ },
+ "LeCaRDv2": {
+  "corpus_cut_median": 0.6989,
+  "gold_surviving_mean": 0.7989,
+  "queries_with_ALL_gold_removed": 9,
+  "pct_queries_all_gold_removed": 1.6
+ }
+}

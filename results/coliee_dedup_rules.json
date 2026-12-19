@@ -1,0 +1,122 @@
+{
+ "_produced_by": "probes/coliee_dedup_rules.py",
+ "_question": "PAPER 11.8: does deduplicating COLIEE preserve the admitted rules?",
+ "_rescore_path": "fast",
+ "_split": "train",
+ "_docs_before": 5452,
+ "_docs_after": 4947,
+ "_doc_ids_remapped": 505,
+ "_queries_with_remapped_gold": 360,
+ "_gold_pairs_collapsed": 0,
+ "_n_queries": 1148,
+ "_base_fused": {
+  "fusion_mode": "rrf",
+  "semantic_top_k": 100,
+  "structured_top_k": 100,
+  "enable_entity_swap": true,
+  "entity_swap_keyword_k": 100,
+  "weight_semantic": 0.3,
+  "weight_structured": 0.1
+ },
+ "_recorded_floor": 0.00286,
+ "_recorded_floor_source": "median CI95 half-width over 11 config pairs on COLIEE train (n=1148, measure.py (floor))",
+ "items": {
+  "strip_normalize": {
+   "original": {
+    "base": 0.24735,
+    "delta": 0.007699,
+    "ci95": [
+     0.004765,
+     0.010845
+    ],
+    "ci_positive": true,
+    "over_recorded_floor": true,
+    "admitted_vs_recorded_floor": true,
+    "ci95_halfwidth": 0.00304
+   },
+   "deduplicated": {
+    "base": 0.256733,
+    "delta": 0.006431,
+    "ci95": [
+     0.003235,
+     0.00981
+    ],
+    "ci_positive": true,
+    "over_recorded_floor": true,
+    "admitted_vs_recorded_floor": true,
+    "ci95_halfwidth": 0.003288
+   },
+   "delta_shift": -0.001268,
+   "verdict_changed": false,
+   "recorded_in_measurements": {
+    "delta": 0.00794,
+    "ci95": [
+     0.00501,
+     0.01114
+    ],
+    "base": 0.247
+   }
+  },
+  "entity_swap@w_sem_1.0": {
+   "original": {
+    "base": 0.237801,
+    "delta": 0.005616,
+    "ci95": [
+     0.00186,
+     0.009238
+    ],
+    "ci_positive": true,
+    "over_recorded_floor": true,
+    "admitted_vs_recorded_floor": true,
+    "ci95_halfwidth": 0.003689
+   },
+   "deduplicated": {
+    "base": 0.245099,
+    "delta": 0.005528,
+    "ci95": [
+     0.00174,
+     0.009095
+    ],
+    "ci_positive": true,
+    "over_recorded_floor": true,
+    "admitted_vs_recorded_floor": true,
+    "ci95_halfwidth": 0.003677
+   },
+   "delta_shift": -8.8e-05,
+   "verdict_changed": false
+  },
+  "entity_swap@w_sem_0.3": {
+   "original": {
+    "base": 0.245662,
+    "delta": -0.000414,
+    "ci95": [
+     -0.002267,
+     0.001461
+    ],
+    "ci_positive": false,
+    "over_recorded_floor": false,
+    "admitted_vs_recorded_floor": false,
+    "ci95_halfwidth": 0.001864
+   },
+   "deduplicated": {
+    "base": 0.25508,
+    "delta": -0.000255,
+    "ci95": [
+     -0.002006,
+     0.001411
+    ],
+    "ci_positive": false,
+    "over_recorded_floor": false,
+    "admitted_vs_recorded_floor": false,
+    "ci95_halfwidth": 0.001709
+   },
+   "delta_shift": 0.000159,
+   "verdict_changed": false
+  }
+ },
+ "_ci95_halfwidth_median": {
+  "original": 0.00304,
+  "deduplicated": 0.003288
+ },
+ "_floor_note": "recorded floor 0.00286 was built from original-corpus CI half-widths; median half-width here is 0.003040 original vs 0.003288 deduplicated. If those two agree, the floor does not move and the verdicts above stand as written."
+}

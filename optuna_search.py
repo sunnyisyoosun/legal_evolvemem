@@ -35,21 +35,10 @@ ALIGN_DEPTH = [True]
 
 
 def suggest(trial, field: str):
-    if field in RL.ENUMS:
-        return trial.suggest_categorical(field, list(RL.ENUMS[field]))
-    # 깊이 네 필드는 루프와 같은 `measurement.LOOP_DEPTH` 로 좁힌다.
-    # 12-05 까지 `RANGES` 의 (0, 2000) 에서 그대로 뽑았고, 그래서 루프가
-    # 제안할 수조차 없는 설정이 선택됐다. `--wide-depth` 가 옛 동작이다.
-    if ALIGN_DEPTH[0] and field in RL.DEPTH_FIELDS:
-        return trial.suggest_int(field, *RL.LOOP_DEPTH)
-    if field in RL.RANGES:
-        lo, hi = RL.RANGES[field]
-        if isinstance(lo, int) and isinstance(hi, int):
-            return trial.suggest_int(field, lo, hi)
-        return trial.suggest_float(field, lo, hi)
-    if RL._FIELD_TYPE.get(field) is bool:
-        return trial.suggest_categorical(field, [False, True])
-    return None
+    """`measurement.optuna_suggest` with no name prefix -- this arm draws each
+    field once per trial, so the bare field name is the parameter name, which
+    is what this arm's recorded trials were drawn under."""
+    return RL.optuna_suggest(trial, field, align_depth=ALIGN_DEPTH[0])
 
 
 def main() -> None:

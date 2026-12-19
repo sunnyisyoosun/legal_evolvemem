@@ -1,0 +1,149 @@
+{
+ "dataset": "LeCaRDv2",
+ "overrides": {
+  "4": {
+   "semantic_top_k": 100,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.3,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 30
+  },
+  "6": {
+   "semantic_top_k": 100,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.3,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 30
+  },
+  "7": {
+   "semantic_top_k": 200,
+   "keyword_top_k": 200,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.5,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 200
+  }
+ },
+ "admission_bar": true,
+ "rejected_by_bar": {
+  "2": {
+   "n": 111,
+   "floor": 0.00524,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ]
+  },
+  "1": {
+   "n": 96,
+   "floor": 0.00563,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ]
+  },
+  "3": {
+   "n": 202,
+   "floor": 0.00388,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ]
+  },
+  "8": {
+   "n": 41,
+   "floor": 0.00862,
+   "delta": 0.01185,
+   "ci95": [
+    -0.00027,
+    0.02395
+   ]
+  },
+  "5": {
+   "n": 6,
+   "floor": 0.02254,
+   "delta": 0.04142,
+   "ci95": [
+    -0.00539,
+    0.08841
+   ]
+  }
+ },
+ "selected_on": "train",
+ "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+ "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+ "folds": {
+  "train": {
+   "n": 576,
+   "covered": 120,
+   "floor": 0.0023,
+   "theta0": 0.3885,
+   "per_cat": 0.3933,
+   "delta": 0.00487,
+   "ci95": [
+    0.00293,
+    0.00707
+   ],
+   "significant": true,
+   "acted_upon": {
+    "n": 120,
+    "delta": 0.02335,
+    "ci95": [
+     0.01377,
+     0.03321
+    ],
+    "floor": 0.00504,
+    "significant": true
+   }
+  },
+  "val": {
+   "n": 64,
+   "covered": 11,
+   "floor": 0.0069,
+   "theta0": 0.4009,
+   "per_cat": 0.4032,
+   "delta": 0.00226,
+   "ci95": [
+    -0.00145,
+    0.00609
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 11,
+    "delta": 0.01316,
+    "ci95": [
+     -0.00724,
+     0.03474
+    ],
+    "floor": 0.01664,
+    "significant": false
+   }
+  },
+  "test": {
+   "n": 160,
+   "covered": 37,
+   "floor": 0.00436,
+   "theta0": 0.3772,
+   "per_cat": 0.3818,
+   "delta": 0.00455,
+   "ci95": [
+    0.00129,
+    0.00842
+   ],
+   "significant": true,
+   "acted_upon": {
+    "n": 37,
+    "delta": 0.01967,
+    "ci95": [
+     0.00616,
+     0.03522
+    ],
+    "floor": 0.00907,
+    "significant": true
+   }
+  }
+ }
+}

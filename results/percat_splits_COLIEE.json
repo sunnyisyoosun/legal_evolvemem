@@ -1,0 +1,113 @@
+{
+ "dataset": "COLIEE",
+ "overrides": {
+  "4": {
+   "semantic_top_k": 100,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.3,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 30
+  },
+  "3": {
+   "entity_swap_keyword_k": 10
+  },
+  "5": {
+   "semantic_top_k": 200,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.4
+  },
+  "7": {
+   "semantic_top_k": 200,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.4
+  },
+  "6": {
+   "entity_swap_keyword_k": 10
+  },
+  "1": {
+   "entity_swap_keyword_k": 10
+  },
+  "2": {
+   "semantic_top_k": 100,
+   "fusion_mode": "weighted_sum",
+   "weight_semantic": 0.3,
+   "entity_swap_keyword_k": 10
+  }
+ },
+ "admission_bar": false,
+ "rejected_by_bar": {},
+ "selected_on": "train",
+ "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+ "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+ "folds": {
+  "train": {
+   "n": 1148,
+   "covered": 1148,
+   "floor": 0.00277,
+   "theta0": 0.2494,
+   "per_cat": 0.2502,
+   "delta": 0.0008,
+   "ci95": [
+    -0.00204,
+    0.00365
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 1148,
+    "delta": 0.0008,
+    "ci95": [
+     -0.00204,
+     0.00365
+    ],
+    "floor": 0.00277,
+    "significant": false
+   }
+  },
+  "val": {
+   "n": 127,
+   "covered": 127,
+   "floor": 0.00833,
+   "theta0": 0.2593,
+   "per_cat": 0.258,
+   "delta": -0.00124,
+   "ci95": [
+    -0.01293,
+    0.00869
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 127,
+    "delta": -0.00124,
+    "ci95": [
+     -0.01293,
+     0.00869
+    ],
+    "floor": 0.00833,
+    "significant": false
+   }
+  },
+  "test": {
+   "n": 398,
+   "covered": 398,
+   "floor": 0.0047,
+   "theta0": 0.266,
+   "per_cat": 0.2656,
+   "delta": -0.00038,
+   "ci95": [
+    -0.00532,
+    0.00455
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 398,
+    "delta": -0.00038,
+    "ci95": [
+     -0.00532,
+     0.00455
+    ],
+    "floor": 0.0047,
+    "significant": false
+   }
+  }
+ }
+}

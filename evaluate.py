@@ -73,6 +73,33 @@ def weak_config() -> RetrievalConfig:
     )
 
 
+FIELDS = set(RetrievalConfig.__dataclass_fields__)
+
+
+def as_config(d: dict) -> RetrievalConfig:
+    """Dict to config, unknown keys dropped.
+
+    Lived in `runs.py` and `report_final.py` as the same expression twice,
+    and report_final's docstring already said so ("the same four lines
+    runs.py uses"). Here for the reason `per_query` and `load_fold` are: a
+    run file is read by more than one reader, and two copies of "which keys
+    are configuration" is two chances to disagree about it.
+
+    `d or {}` is report_final's version, kept as the wider one -- a round
+    file with a null config reads as theta_0's empty dict rather than
+    raising.
+
+    NOT merged with it: `round_configs`, which both files also define. Those
+    two only share a name. report_final's prefers `config_scored` over
+    `config` (the config a round actually SCORED, which is the one its
+    numbers belong to), tolerates an unreadable file, and sorts by filename;
+    runs.py's reads `config` alone, raises, and sorts numerically. Folding
+    them together would change which config the final table reports.
+    """
+    return RetrievalConfig(**{k: v for k, v in (d or {}).items()
+                              if k in FIELDS})
+
+
 def per_query(index, rows, labels, config: RetrievalConfig,
               top_n: int = 30, pool=None, metric: str = PRIMARY) -> list[float]:
     """Per-query scores for one config, in `rows` order.

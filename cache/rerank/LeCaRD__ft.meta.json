@@ -18,7 +18,11 @@
   "labels_seen": "LeCaRDv2 train qrels (R8: 그 fold 에서 판정할 수 없다)",
   "depth": 200,
   "pool": "우리 파이프라인(rrf 4-view, FUSED) 상위 N",
-  "splits": "train,val"
+  "splits": "train,val",
+  "seen_splits": [
+   "train"
+  ],
+  "seen_splits_backfilled": "2026-12-16: 같은 사이드카의 산문(splits / labels_seen)에서 읽어 구조화했다. 모델을 다시 학습하거나 캐시를 다시 쓴 것이 아니라, 이미 기록돼 있던 사실을 코드가 읽을 수 있는 자리로 옮긴 것이다."
  },
  "scoring": {
   "method": "단일 로짓",

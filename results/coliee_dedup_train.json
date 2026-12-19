@@ -1,0 +1,43 @@
+{
+ "_produced_by": "probes/coliee_dedup.py",
+ "_question": "PAPER 9.6 / 11.8: does deduplicating COLIEE change the numbers, and by how much?",
+ "_rescore_path": "fast",
+ "_split": "train",
+ "_docs_before": 5452,
+ "_docs_after": 4947,
+ "_doc_ids_remapped": 505,
+ "_queries_with_remapped_gold": 360,
+ "_gold_pairs_collapsed": 0,
+ "_n_queries": 1148,
+ "rows": {
+  "theta0": {
+   "fields": "theta_0",
+   "original": 0.241328,
+   "deduplicated": 0.249398,
+   "delta": 0.00807,
+   "ci95": [
+    0.006216,
+    0.010133
+   ],
+   "queries_differing": 431,
+   "dedup_higher_on": 381,
+   "dedup_lower_on": 50
+  },
+  "base": {
+   "fields": {
+    "fusion_mode": "rrf",
+    "semantic_top_k": 100
+   },
+   "original": 0.237801,
+   "deduplicated": 0.245099,
+   "delta": 0.007297,
+   "ci95": [
+    0.005403,
+    0.009226
+   ],
+   "queries_differing": 469,
+   "dedup_higher_on": 368,
+   "dedup_lower_on": 101
+  }
+ }
+}

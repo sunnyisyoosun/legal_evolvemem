@@ -87,6 +87,21 @@ ALLOW_TOKENIZER_FALLBACK = False
 
 
 def _engine_of(tok) -> str:
+    # Unwrap the FAST_RESCORE memo first. `get_tokenizer` sets
+    # `cached.__wrapped__ = tok` with the comment "`_engine_of` inspects the
+    # original" -- and this function never looked at it, so for the whole
+    # fast path (the DEFAULT: FAST_RESCORE=1) the probe ran on the wrapper.
+    # `cached` carries the real tokenizer as a DEFAULT ARGUMENT, not a free
+    # variable, so `co_freevars` is empty, `__closure__` is None, and the
+    # probe returned "unknown" for every dataset. Consequence measured
+    # 2026-12-14: every `cache/<ds>_<digest>.engine.json` on disk says
+    # "unknown", so the comparison in `_tokenised_corpus` was
+    # "unknown" == "unknown" and the cache-rejection guard -- the whole point
+    # of the sidecar -- could not fire. A regex-fallback run adopted a
+    # spaCy-built COLIEE token cache with no warning, and only the QUERY
+    # tokens changed; the contaminated score (0.2368) sat between the two
+    # real ones (spaCy 0.2378, regex 0.2451).
+    tok = getattr(tok, "__wrapped__", tok)
     if "jieba" in tok.__code__.co_freevars:
         return "jieba"
     for c in tok.__closure__ or ():
@@ -94,6 +109,14 @@ def _engine_of(tok) -> str:
         if t is not set:
             return f"{t.__module__}.{t.__name__}"
     return "unknown"
+
+
+def _human_chars(n: int) -> str:
+    """`131Mchars` -- a size a person can read in a file name."""
+    for unit, step in (("G", 1_000_000_000), ("M", 1_000_000), ("k", 1_000)):
+        if n >= step:
+            return f"{n // step}{unit}chars"
+    return f"{n}chars"
 
 
 def _write_engine_side(side: str, engine: str) -> None:
@@ -145,7 +168,67 @@ def _set_jieba_cache() -> None:
 # matched in only 15/200, so a run on this path can see different
 # evidence and propose differently. Same scores, possibly different
 # trajectory -- which is why the path is recorded rather than hidden.
+#
+# 2026-12-14: THE COUNTEREXAMPLE ARRIVED, exactly where the paragraph above
+# said to look -- "a measurement that was made on one config and one dataset,
+# not a theorem". On COLIEE, at {fusion_mode: rrf, semantic_top_k: 100}, the
+# two paths do NOT agree: fast 0.237800, slow 0.235829, a gap of +0.001971
+# against a train floor of 0.00286. LeCaRD at the same base agrees to
+# 0.000006. The equality was verified on the two CHINESE corpora; COLIEE is
+# English, 5,452 judgments, and was never checked. This is also the entire
+# answer to the open question "why does COLIEE's recorded base 0.2358 not
+# reproduce": it reproduces exactly, on the path it was measured on.
+#
+# FAST_RESCORE=1 IS THE CANONICAL PATH from 2026-12-14. Not because it is
+# the more accurate of the two -- neither is "true"; they differ in float
+# accumulation order and the reordering happens among documents whose scores
+# sit inside that limit -- but because every live number in `measurements/`
+# and every run in `evolution_final/` was produced on it, and a benchmark
+# whose numbers come from two paths is not comparable with itself. A
+# measurement taken off this path must say so in its own file: that is what
+# `rescore_path()` below is for.
+
+# ── the chapter filter: hard mask, or soft demotion ──────────────────────
+# `enable_chapter_filter` restricts a query to documents of its own taxonomy
+# class by REMOVING everything else (`_emit` drops what is not in `_mask`).
+# The per-category experiment of 2026-12-14 localised what that costs: on
+# LEGAR's `A_금융및보험` the filtered config is WORSE than the unfiltered one
+# by a train delta of 0.1668, because financial/insurance judgments cite
+# across chapters, so the filter deletes the gold outright. That class is 38
+# train queries, and turning the filter off for it alone is capped at
+# effect x coverage (+0.0706 on 16 test queries = +0.0010 overall). A class
+# where the gold is out-of-chapter is not an exception to be special-cased;
+# it is evidence that a HARD mask is the wrong instrument.
+#
+# CHAPTER_SOFT > 0 demotes out-of-chapter documents instead of deleting
+# them: their score is multiplied by this factor and the view re-sorted, so
+# the chapter remains a strong prior while an out-of-chapter gold can still
+# surface. 0.0 keeps the hard mask -- the behaviour every recorded number
+# was measured on -- so this is off unless asked for.
+#
+# The POOL mask is never softened. A candidate pool is the benchmark's own
+# protocol (LeCaRD's re-ranking task), not a prior of ours; demoting instead
+# of excluding there would answer a different task.
+CHAPTER_SOFT = float(os.environ.get("CHAPTER_SOFT", "0") or 0)
+# Whether a document may belong to more than one chapter. Separate from
+# CHAPTER_SOFT because they repair different halves: SOFT changes what the
+# filter DOES with a non-member, MULTI changes who counts as a member.
+CHAPTER_MULTI = os.environ.get("CHAPTER_MULTI", "0") == "1"
+
 FAST_RESCORE = os.environ.get("FAST_RESCORE", "1") == "1"
+
+
+CANONICAL_RESCORE_PATH = "fast"
+
+
+def rescore_path() -> str:
+    """"fast" or "slow" -- the re-scoring path this process is on.
+
+    Recorded in every measurement file. The two paths disagree on COLIEE by
+    +0.0020, so a number without this field cannot be compared with one that
+    has it.
+    """
+    return "fast" if FAST_RESCORE else "slow"
 def _pick_device() -> str:
     """The emptiest GPU, or CPU if there is none.
 
@@ -399,19 +482,29 @@ class LegalIndex(MultiViewIndex):
         self.metadata_use_parties = metadata_use_parties
         self._mask: set[int] | None = None
         self._pool_mask: set[int] | None = None
+        self._chapter_mask: set[int] | None = None   # soft mode only
 
         # Documents grouped by the penal-code chapter they belong to, for the
         # taxonomy filter. Built once; a query restricts to its own chapter.
-        from legal_taxonomy import doc_chapter
+        from legal_taxonomy import doc_chapter, doc_chapters
         self.doc_chapter = [doc_chapter(m, dataset) for m in cases]
         self.chapter_docs: dict[str, set[int]] = {}
-        for i, ch in enumerate(self.doc_chapter):
-            self.chapter_docs.setdefault(ch, set()).add(i)
+        # CHAPTER_MULTI: a document belongs to EVERY chapter it cites, not
+        # only the first (see legal_taxonomy.doc_chapters). Off by default,
+        # so `chapter_docs` is what every recorded number was measured with.
+        if CHAPTER_MULTI:
+            for i, m in enumerate(cases):
+                for ch in doc_chapters(m, dataset):
+                    self.chapter_docs.setdefault(ch, set()).add(i)
+        else:
+            for i, ch in enumerate(self.doc_chapter):
+                self.chapter_docs.setdefault(ch, set()).add(i)
 
         # Rebuild BM25 over properly tokenised content. Tokenising is by far
         # the slowest step (spaCy over the full COLIEE corpus takes ~14 min),
         # so the token lists are cached against a digest of the inputs.
         self.bm25_corpus = self._tokenised_corpus(use_cache)
+        self._vocab: set | None = None
         self.bm25 = MBR.FastBM25Okapi(self.bm25_corpus, self.doc_ids,
                                       **bm25_params(dataset))
         # Passing the parameters is not enough on its own: the guarantee is
@@ -428,7 +521,33 @@ class LegalIndex(MultiViewIndex):
         h.update(str(len(self.contents)).encode())
         for c in self.contents:
             h.update(str(len(c)).encode())
-        path = os.path.join(self.CACHE_DIR, f"{self.dataset}_{h.hexdigest()[:12]}.pkl")
+        # The file name carries the digest AND what the digest is of, because
+        # `cache/COLIEE_864600d84ce1.pkl` tells a human nothing: COLIEE has
+        # two corpus builds (`_cases.json` and `_cases_Fact.json`) and the
+        # only way to tell which cache belonged to which was to score both.
+        # Documents and total characters are exactly what the digest hashes,
+        # so the readable part cannot drift from the identity part.
+        digest = h.hexdigest()[:12]
+        chars = sum(len(c) for c in self.contents)
+        path = os.path.join(
+            self.CACHE_DIR,
+            f"{self.dataset}__{len(self.contents)}docs"
+            f"_{_human_chars(chars)}__{digest}.pkl")
+        # One-time migration of the digest-only names. A rename, never a
+        # rebuild: the digest is unchanged, so the bytes are still valid and
+        # re-tokenising would cost ~14 minutes per corpus for nothing.
+        _old = os.path.join(self.CACHE_DIR, f"{self.dataset}_{digest}.pkl")
+        if os.path.exists(_old) and not os.path.exists(path):
+            try:
+                os.replace(_old, path)
+                if os.path.exists(_old[:-4] + ".engine.json"):
+                    os.replace(_old[:-4] + ".engine.json",
+                               path[:-4] + ".engine.json")
+                print(f"  [tokenizer] cache renamed: "
+                      f"{os.path.basename(_old)} -> {os.path.basename(path)}",
+                      flush=True)
+            except OSError:
+                path = _old          # keep working on the old name
         # The engine behind the tokenizer is recorded beside the cache rather
         # than mixed into the digest. Mixing it in would make a mismatch look
         # exactly like a cold cache -- the same silent-degradation shape that
@@ -443,6 +562,15 @@ class LegalIndex(MultiViewIndex):
                     was = json.load(open(side, encoding="utf-8")).get("engine")
                 except (OSError, ValueError):
                     was = None
+            # "unknown" is not a recorded engine: it is what the broken
+            # probe above wrote for every cache built while FAST_RESCORE was
+            # on. Treating it as a real value would reject every existing
+            # cache the moment the probe started working -- a 14-minute
+            # re-tokenisation per corpus for a mismatch nobody has evidence
+            # of. It is adopted and overwritten, exactly like a missing
+            # sidecar.
+            if was == "unknown":
+                was = None
             if was is not None and was != engine:
                 print(f"  [tokenizer] CACHE REJECTED: {os.path.basename(path)} "
                       f"was built with {was}, this run uses {engine}. "
@@ -465,6 +593,17 @@ class LegalIndex(MultiViewIndex):
         self._pool_mask = None if doc_ids is None else {
             self.docid2idx[d] for d in map(str, doc_ids) if d in self.docid2idx}
         self._mask = self._pool_mask
+        self._chapter_mask = None
+        if CHAPTER_SOFT > 0 and self._pool_mask is not None:
+            # `keyword_search` has a separate branch for a non-empty `_mask`
+            # that returns WITHOUT going through `_emit`, so a demotion would
+            # apply to the semantic view and silently not to the keyword one.
+            # Refuse rather than score two views under different rules.
+            raise RuntimeError(
+                "CHAPTER_SOFT and a candidate pool together are not "
+                "implemented: the keyword view bypasses _emit when a pool "
+                "mask is set. Measure the soft filter without --use-pool, or "
+                "route the pooled keyword branch through _emit first.")
 
     def set_chapter(self, chapter: str | None) -> None:
         """Further restrict to one taxonomy class.
@@ -473,16 +612,47 @@ class LegalIndex(MultiViewIndex):
         documents, so a query the taxonomy cannot place is still answered.
         """
         docs = self.chapter_docs.get(chapter) if chapter else None
+        self._chapter_mask = None
         if not docs:
             self._mask = self._pool_mask
             return
-        self._mask = docs if self._pool_mask is None else (docs & self._pool_mask)
-        if not self._mask:
+        sel = docs if self._pool_mask is None else (docs & self._pool_mask)
+        if not sel:
             self._mask = self._pool_mask
+            return
+        if CHAPTER_SOFT > 0:
+            # Soft mode: the chapter is a PRIOR, not a gate. `_mask` goes back
+            # to the pool (hard, always) and the chapter selection is carried
+            # separately for `_emit` to demote against.
+            self._mask = self._pool_mask
+            self._chapter_mask = sel
+        else:
+            self._mask = sel
+
+    def _fetch_depth(self, top_k: int) -> int:
+        """How deep the semantic view fetches before masking or demoting.
+
+        Over-fetch before masking, or a pool of 100 is usually missed. The
+        expression was written out at three call sites; it has to count the
+        SOFT chapter mask too -- in soft mode `_mask` goes back to the pool
+        (often None), so reading `_mask` alone would fetch only `top_k`,
+        giving the soft filter a shallower candidate list than the hard one
+        and confounding the comparison it exists for.
+        """
+        restricted = self._mask is not None or self._chapter_mask is not None
+        return max(top_k * 20, 2000) if restricted else top_k
 
     def _emit(self, pairs, top_k):
         if self._mask is not None:
             pairs = [(i, s) for i, s in pairs if i in self._mask]
+        if self._chapter_mask is not None:
+            # Demote, then re-sort: the caller slices the head, so a penalty
+            # that does not reorder would change nothing. Scores are positive
+            # in every view that reaches here (the semantic floor is 0.05 and
+            # BM25 emits only > 0), so multiplying is monotone.
+            cm = self._chapter_mask
+            pairs = sorted(((i, s if i in cm else s * CHAPTER_SOFT)
+                            for i, s in pairs), key=lambda t: -t[1])
         return pairs[:top_k]
 
     # -- views --
@@ -509,6 +679,28 @@ class LegalIndex(MultiViewIndex):
     def semantic_search(self, query: str, top_k: int = 20):
         if self.embeddings is None:
             return []
+        # A request for zero documents is not a view going dark, and
+        # `_SEM_MISS` must not report it as either health or darkness.
+        #
+        # The party-strip view calls this unconditionally -- vendored
+        # `multi_retriever` asks for `cfg.entity_swap_semantic_k` whenever the
+        # stripped query is longer than 10 characters -- and
+        # `resolve_config` pins that field to 0 while SEMANTIC_USES_ROW_TEXT
+        # is True. So the call arrives with top_k=0, cannot return anything,
+        # and used to increment `hit` because the counter sits above the
+        # top_k slice. Measured on LeCaRD train: 155 hits for 79 queries,
+        # i.e. one real search and one empty one each.
+        #
+        # That made the instrument read BACKWARDS across the pin. With the
+        # constant True the dead call counted as a hit (the view looks
+        # healthy); with it False the same dead call counted as a miss (the
+        # view looks dark). Both conditions contribute exactly nothing --
+        # the two NDCG vectors are identical to every decimal -- so neither
+        # label was true. `_SEM_MISS` exists to name a view that went dark
+        # rather than swallow it; a call that asked for nothing never had a
+        # view to lose, and counting it either way hides the real thing.
+        if top_k <= 0:
+            return []
         query = self.semantic_query(query)
         if self.embedder is None and query not in self._qvec:
             # Named, not swallowed. See _SEM_MISS.
@@ -520,8 +712,7 @@ class LegalIndex(MultiViewIndex):
         hit = _SEMTOPK.get((id(self.embeddings), query))
         if hit is not None:
             idx_c, val_c, depth_c = hit
-            depth0 = (top_k if self._mask is None
-                      else max(top_k * 20, 2000))
+            depth0 = self._fetch_depth(top_k)
             if depth0 <= depth_c:
                 # Slice FIRST, filter second -- the order the direct call
                 # uses. Filtering before slicing would let a document ranked
@@ -535,8 +726,7 @@ class LegalIndex(MultiViewIndex):
         if FAST_RESCORE:
             try:
                 import semantic_gpu as _SG
-                depth0 = (top_k if self._mask is None
-                          else max(top_k * 20, 2000))
+                depth0 = self._fetch_depth(top_k)
                 ids, sc = _SG.topk_torch(self.embeddings, qe, depth0,
                                          device=SEMANTIC_DEVICE)
                 return self._emit([(int(i), float(v))
@@ -547,10 +737,25 @@ class LegalIndex(MultiViewIndex):
                       f"using numpy", flush=True)
         scores = self.embeddings @ qe
         # Over-fetch before masking, or a pool of 100 is usually missed.
-        depth = top_k if self._mask is None else max(top_k * 20, 2000)
+        depth = self._fetch_depth(top_k)
         order = np.argsort(-scores)[:depth]
         return self._emit([(int(i), float(scores[i])) for i in order
                            if scores[i] > 0.05], top_k)
+
+    def bm25_vocab(self) -> set:
+        """Every token BM25 actually scores, built once.
+
+        Not `self.bm25.idf`: that is the scorer's own table and the expansion
+        filter must agree with the TOKENISED CORPUS, which is what decides
+        whether a term can be matched at all. Built from the same list the
+        offline arms in measure.py read, so the two cannot drift.
+        """
+        if self._vocab is None:
+            v: set = set()
+            for toks in self.bm25_corpus:
+                v.update(toks)
+            self._vocab = v
+        return self._vocab
 
     def keyword_search(self, keywords: list[str], top_k: int = 8):
         if not keywords:
@@ -686,6 +891,27 @@ def write_cache_meta(cache_path: str, kind: str, **fields) -> str:
                 f"trained_on.dataset (None for a model that never saw our "
                 f"qrels). R8 is read from that field; omitting it makes the "
                 f"contamination gate pass on a contaminated cache.")
+        # WHICH labels, not just whose. `trained_on.dataset` alone makes the
+        # check dataset-wide, and that is wrong in both directions. `ft` saw
+        # LeCaRDv2 *train* only, so LeCaRDv2 test is clean for it -- the
+        # dataset-wide veto threw that estimate away. `hardneg_ep3` saw
+        # train+val, so val is dirty for it -- nothing would have caught that,
+        # because only `--split train` has been run. Both facts WERE in the
+        # sidecars, as prose (`"splits": "train+val"`), which no code reads.
+        #
+        # So a cache that saw our labels must say which rows: `seen_splits`
+        # (fold names) or `seen_query_ids`. Absent on the caches written
+        # before this guard, and `cache_seen` answers "unknown" for those --
+        # which `measure.py` reads as dataset-wide, the old behaviour. New
+        # writers do not get that fallback.
+        if t.get("dataset") is not None and not (
+                t.get("seen_splits") or t.get("seen_query_ids")):
+            raise ValueError(
+                f"{cache_path}: this model saw {t['dataset']!r} labels, so "
+                f"the cache must declare WHICH rows -- trained_on."
+                f"seen_splits (e.g. [\"train\"]) or trained_on."
+                f"seen_query_ids. A dataset-wide flag blocks the folds the "
+                f"model never saw and misses the folds it did.")
     meta = {"kind": kind,
             "written": _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             **fields}
@@ -824,6 +1050,61 @@ def cache_trained_on(dataset: str, variant: str = "") -> str | None:
         return None
 
 
+def cache_seen(dataset: str, variant: str = "") -> dict:
+    """이 캐시의 모델이 **어느 행의** 라벨을 봤는가.
+
+    반환 {"dataset": str|None, "splits": list|None, "query_ids": set|None}.
+    `splits` 와 `query_ids` 가 둘 다 None 이면 "선언되지 않음" 이고, 호출자는
+    그것을 데이터셋 전체로 읽어야 한다(이 가드 이전에 쓰인 캐시의 보수적
+    기본값). `dataset` 이 None 이면 우리 qrels 를 본 적이 없다.
+    """
+    suffix = f"__{variant}" if variant else ""
+    try:
+        with open(f"{RERANK_DIR}/{dataset}{suffix}.meta.json",
+                  encoding="utf-8") as f:
+            t = json.load(f).get("trained_on") or {}
+    except (OSError, ValueError):
+        return {"dataset": None, "splits": None, "query_ids": None}
+    if not isinstance(t, dict):
+        return {"dataset": None, "splits": None, "query_ids": None}
+    qids = t.get("seen_query_ids")
+    sp = t.get("seen_splits")
+    return {"dataset": t.get("dataset"),
+            "splits": list(sp) if isinstance(sp, (list, tuple)) else None,
+            "query_ids": {str(x) for x in qids} if isinstance(qids, (list, tuple, set)) else None}
+
+
+def contaminated_rows(dataset: str, variant: str, split: str,
+                      query_ids) -> tuple[bool, str]:
+    """(오염인가, 이유). R8 을 **채점할 행 기준** 으로 판정한다.
+
+    순서가 중요하다. 다른 데이터셋을 학습했으면 깨끗하다 -- 오염은 "채점할
+    질의의 라벨을 봤는가" 이지 "같은 코퍼스인가" 가 아니다. 같은 데이터셋이면
+    선언을 본다: query_ids 가 있으면 교집합, splits 가 있으면 fold 이름,
+    둘 다 없으면 데이터셋 전체로 본다.
+    """
+    seen = cache_seen(dataset, variant)
+    if seen["dataset"] is None:
+        return (False, "모델이 우리 qrels 를 본 적이 없다")
+    if seen["dataset"] != dataset:
+        return (False, f"{seen['dataset']} 를 학습했고 {dataset} 를 채점한다")
+    if seen["query_ids"] is not None:
+        overlap = seen["query_ids"] & {str(q) for q in query_ids}
+        if overlap:
+            return (True, f"채점할 {len(query_ids)} 행 중 {len(overlap)} 행의 "
+                          f"라벨을 봤다")
+        return (False, f"{dataset} 를 학습했지만 이 {len(query_ids)} 행과는 "
+                       f"겹치지 않는다")
+    if seen["splits"] is not None:
+        if split in seen["splits"]:
+            return (True, f"{dataset} {'+'.join(seen['splits'])} 를 학습했고 "
+                          f"{split} 를 채점한다")
+        return (False, f"{dataset} {'+'.join(seen['splits'])} 를 학습했고 "
+                       f"{split} 는 보지 않았다")
+    return (True, f"{dataset} 를 학습했고 어느 fold 인지 선언되지 않았다 "
+                  f"-- 데이터셋 전체를 본 것으로 본다")
+
+
 def cache_stamp(dataset: str, kind: str = "rerank") -> str:
     """The `stamp` field of a cache's sidecar, or "" when there is none.
 
@@ -841,15 +1122,128 @@ def cache_stamp(dataset: str, kind: str = "rerank") -> str:
         return ""
 
 
+# ── Expansion lever: (expand, bm25, in-place) ─────────────────────────────
+# The registry's VACANT cell, filled. Terms come from `cache/expand/<ds>.json`
+# (registry.EXPAND_RULES, one LLM call per query at cache-build time, zero at
+# retrieval time -- the `cache/rewrite` arrangement).
+#
+# IN-PLACE, not a separate view, and that is a measurement rather than a
+# convenience. The cell was DECLARED `view`; measured as a view -- the terms
+# alone as their own BM25 candidate list, RRF-fused -- every non-leaking arm
+# on all three datasets came out significantly NEGATIVE (JOURNAL 66). A list
+# built from 20 terms has no anchor to the case, so it promotes whatever
+# document uses that vocabulary most, and RRF gives its rank-1 the same
+# 1/(60+1) as the real rank-1. Appending to the query keeps the original as
+# the anchor and lets the terms act as a tf reweighting, which is what works.
+#
+# Appending here reaches BM25 ONLY: the semantic view reads the row text
+# (SEMANTIC_USES_ROW_TEXT), so no query transform touches it. That is what
+# makes `scorer=bm25` true of this lever rather than merely likely.
+EXPAND_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "cache", "expand")
+_EXPAND: dict[str, dict] = {}
+_EXPAND_TOK: dict[tuple, list] = {}
+
+
+def load_expansions(dataset: str) -> dict:
+    """Cached term lists, by query id. Missing file -> the lever is inert."""
+    if dataset not in _EXPAND:
+        p = os.path.join(EXPAND_CACHE, f"{dataset}.json")
+        try:
+            _EXPAND[dataset] = json.load(open(p, encoding="utf-8"))
+        except OSError:
+            _EXPAND[dataset] = {}
+    return _EXPAND[dataset]
+
+
+def parse_expansion(raw: str) -> list[str]:
+    """The model is asked for a JSON array; accept less without inventing.
+
+    Prose or a fence around the array still contains the array. No array at
+    all contributes NOTHING -- it is not turned into one long term, which
+    would score a sentence as if the rule had asked for one.
+    """
+    s = (raw or "").strip()
+    if not s:
+        return []
+    i, j = s.find("["), s.rfind("]")
+    if i < 0 or j <= i:
+        return []
+    try:
+        arr = json.loads(s[i:j + 1])
+    except Exception:                    # noqa: BLE001 -- malformed JSON
+        return []
+    return [str(x).strip() for x in arr
+            if isinstance(x, (str, int, float)) and str(x).strip()]
+
+
+def expansion_tokens(query_row: dict, cfg_terms: int, dataset: str,
+                     index=None) -> list[str]:
+    """The corpus tokens this query's expansion contributes.
+
+    Two filters, both load-bearing and both measured:
+
+      not in the query   a piece the query already has adds tf to a term
+                         BM25 is already scoring; on COLIEE 48.7% of the
+                         model's terms are wholly redundant this way
+                         (JOURNAL 67), and counting them would make the
+                         lever look like it fired when it did not.
+      in the corpus      a token no document contains cannot be matched.
+
+    The model's OWN order is kept. Re-ranking its terms by IDF was measured
+    and is worse on the one dataset where the lever works (-0.0059 at m5,
+    JOURNAL 67): rare is not the same as useful.
+    """
+    if cfg_terms <= 0 or index is None:
+        return []
+    key = (dataset, str(query_row.get("query_id", "")), int(cfg_terms))
+    if key in _EXPAND_TOK:
+        return _EXPAND_TOK[key]
+    terms = parse_expansion(
+        load_expansions(dataset).get(str(query_row.get("query_id", ""))))
+    qterms = set(index.tokenize(query_row.get("text", "")))
+    vocab = index.bm25_vocab()
+    out: list[str] = []
+    for term in terms[:cfg_terms]:
+        out += [p for p in index.tokenize(term)
+                if p in vocab and p not in qterms]
+    _EXPAND_TOK[key] = out
+    return out
+
+
+def expansion_coverage(dataset: str, qids) -> tuple[int, int, float]:
+    """(covered, asked, fraction) of these ids with at least one term.
+
+    Same shape and same reason as `rewrite_coverage`: `qids` is the ids
+    being evaluated, not the cache's own keys, because a cache may hold ids
+    from another fold and those cover nothing here. The predicate is the
+    cache's CONTENT -- a row whose JSON array parsed empty covers nothing,
+    and a file-existence proxy would pass it.
+    """
+    cache = load_expansions(dataset)
+    asked = [str(q) for q in qids]
+    covered = sum(1 for q in asked if parse_expansion(cache.get(q, "")))
+    return covered, len(asked), (covered / len(asked) if asked else 0.0)
+
+
 def expand_query(text: str, query_row: dict, cfg: RetrievalConfig,
-                 dataset: str) -> str:
-    """Append this query's rewrite when the dimension is on and one exists."""
-    if not getattr(cfg, "enable_query_rewrite", False):
-        return text
-    rw = load_rewrites(dataset).get(str(query_row.get("query_id", "")))
-    if not rw:
-        return text
-    return text + (" " + rw) * max(1, int(getattr(cfg, "query_rewrite_repeat", 1)))
+                 dataset: str, index=None) -> str:
+    """Append this query's rewrite and/or expansion terms.
+
+    Order matters only for readability: both are appended, and BM25 sums
+    over the token list, so concatenation is commutative here.
+    """
+    if getattr(cfg, "enable_query_rewrite", False):
+        rw = load_rewrites(dataset).get(str(query_row.get("query_id", "")))
+        if rw:
+            text = text + (" " + rw) * max(
+                1, int(getattr(cfg, "query_rewrite_repeat", 1)))
+    n = int(getattr(cfg, "expand_top_terms", 0) or 0)
+    if n > 0:
+        toks = expansion_tokens(query_row, n, dataset, index)
+        if toks:
+            text = text + " " + " ".join(toks)
+    return text
 
 
 _DATE_FMTS = ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y/%m/%d", "%Y/%m/%d (%a) %H:%M",
@@ -870,7 +1264,135 @@ def _parse_date(s):
     return None
 
 
-def apply_recency(hits, cfg: RetrievalConfig, query_row: dict):
+
+# ── Eq. 1 structured prior ────────────────────────────────────────────────
+# WHICH `legal_refs` the prior is allowed to read. A query's stored
+# `legal_refs` include whatever `query_crime_metadata` derives from the
+# annotated `Crime` field (build.build_queries), which is an annotation, not
+# something extracted from the question text. G0 measured what that is
+# worth: on LeCaRDv2 it is the WHOLE signal (AUC 0.626 full vs 0.519
+# text-only), on COLIEE and LEGAR it contributes nothing (0.000 / 0.003),
+# because `Crime` there is an area-of-law label and a charge name rather
+# than article numbers (JOURNAL 61).
+#
+# So the default reads the question only. `full` exists to measure the
+# annotation's contribution, not to be tuned: it is a leakage arm, and a
+# number taken under it is a number about the benchmark's annotation.
+PRIOR_REF_SCOPE = os.environ.get("PRIOR_REF_SCOPE", "text_only")
+_PRIOR_SCOPES = ("text_only", "full")
+if PRIOR_REF_SCOPE not in _PRIOR_SCOPES:
+    raise ValueError(f"PRIOR_REF_SCOPE={PRIOR_REF_SCOPE!r} not in {_PRIOR_SCOPES}")
+
+_DOC_REFS: dict = {}
+_QUERY_REFS: dict = {}
+
+
+def doc_prior_refs(dataset: str) -> dict:
+    """doc_id -> frozenset(legal_refs), read once per dataset."""
+    if dataset not in _DOC_REFS:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "corpus", f"{dataset}_cases.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                cases = json.load(f)
+        except (OSError, ValueError):
+            cases = []
+        _DOC_REFS[dataset] = {c["doc_id"]: frozenset(c.get("legal_refs") or [])
+                              for c in cases if c.get("doc_id")}
+    return _DOC_REFS[dataset]
+
+
+def query_prior_refs(row: dict, dataset: str) -> frozenset:
+    """The query-side ref set, under PRIOR_REF_SCOPE, cached per query.
+
+    Computed here rather than at fold load because five loaders build rows
+    and a sixth would have to be remembered; cached because evolution
+    re-searches the same queries every round and this is a regex pass.
+    """
+    key = (dataset, row.get("query_id"), PRIOR_REF_SCOPE)
+    if key not in _QUERY_REFS:
+        full = set(row.get("legal_refs") or [])
+        if PRIOR_REF_SCOPE == "text_only":
+            cm = LM.query_crime_metadata(row.get("crime") or [],
+                                         LM.LANG_OF.get(dataset, "zh"),
+                                         dataset) or {}
+            full -= set(cm.get("legal_refs") or [])
+        _QUERY_REFS[key] = frozenset(full)
+    return _QUERY_REFS[key]
+
+
+def prior_overlap(doc_id: str, row: dict, dataset: str) -> int:
+    """|query refs  doc refs|. The quantity g() transforms."""
+    return len(query_prior_refs(row, dataset)
+               & doc_prior_refs(dataset).get(doc_id, frozenset()))
+
+
+_REF_IDF: dict = {}
+
+
+def ref_idf(dataset: str) -> dict:
+    """ref -> log(N / df), over the document corpus. Built once.
+
+    Refs the corpus never uses are ABSENT from this map rather than carrying
+    a maximal weight. They cannot be matched by any document, so including
+    them would only add a per-query handicap to the denominator of g_idf --
+    a term that varies by query for no modelled reason. `dict.get(r, 0.0)`
+    below therefore drops them from numerator and denominator alike.
+    """
+    if dataset not in _REF_IDF:
+        docs = doc_prior_refs(dataset)
+        n = len(docs) or 1
+        df: dict = {}
+        for refs in docs.values():
+            for r in refs:
+                df[r] = df.get(r, 0) + 1
+        _REF_IDF[dataset] = {r: _math.log(n / c) for r, c in df.items() if c}
+    return _REF_IDF[dataset]
+
+
+def _prior_g_sets(qref: frozenset, dref: frozenset, idf: dict,
+                  den: float, shape: str) -> float:
+    """g in `score += w * top * g`, from the two ref sets.
+
+    Both shapes land in [0, 1] on purpose: one value of `prior_ref_weight`
+    then means the same size of bonus whichever shape is in use, so the
+    sweep's lambda axis is comparable across the two.
+
+      bin  -- 1 if the query and the document share any ref.
+      idf  -- the share of the query's ref MASS that the document covers.
+              This is the thing `bin` cannot say: a match on 형법 제30조
+              (in most judgments) and a match on a rare provision are the
+              same event to `bin` and are not the same evidence.
+    """
+    inter = qref & dref
+    if not inter:
+        return 0.0
+    if shape == "bin":
+        return 1.0
+    if shape == "idf":
+        if den <= 0:
+            return 0.0
+        return sum(idf.get(r, 0.0) for r in inter) / den
+    raise ValueError(f"prior_ref_shape={shape!r} not in (bin, idf)")
+
+
+def prior_signal(row: dict, doc_id: str, dataset: str,
+                 shape: str = "bin") -> float:
+    """g for one (query, document). The slow, self-contained path.
+
+    `apply_priors` does not call this -- it hoists the per-query work out of
+    the document loop -- but the G1 monotonicity check does, and both must
+    compute the same number or the check is checking something else.
+    """
+    qref = query_prior_refs(row, dataset)
+    idf = ref_idf(dataset) if shape == "idf" else {}
+    den = sum(idf.get(r, 0.0) for r in qref) if shape == "idf" else 0.0
+    return _prior_g_sets(qref, doc_prior_refs(dataset).get(doc_id, frozenset()),
+                         idf, den, shape)
+
+
+def apply_priors(hits, cfg: RetrievalConfig, query_row: dict,
+                 dataset: str = ""):
     """Paper Eq. 1's `+ λ_r · rec(m)` term, applied AFTER fusion.
 
     The engine never had it. Its only recency path multiplies per-view
@@ -915,19 +1437,44 @@ def apply_recency(hits, cfg: RetrievalConfig, query_row: dict):
     is ever adopted the lever is here and its scale is documented.
     """
     hl = cfg.time_decay_half_life_days
-    if not hl or hl <= 0 or not getattr(cfg, "recency_weight", 0.0):
+    w_rec = getattr(cfg, "recency_weight", 0.0) or 0.0
+    w_ref = getattr(cfg, "prior_ref_weight", 0.0) or 0.0
+    rec_on = bool(hl and hl > 0 and w_rec)
+    # LOAD-BEARING. `hits` is not guaranteed to arrive sorted by score (the
+    # rrf branch writes rank contributions, the party-strip union appends),
+    # so falling through to the sort below with every weight at zero would
+    # reorder a configuration that is switched OFF. G1(a) is this line.
+    if not rec_on and not w_ref:
         return hits
-    ref = _parse_date(query_row.get("timestamp")) or _dt.datetime.now()
+    # ONE snapshot, shared by both terms. Taking `top` again after the
+    # recency term would compound the two in whichever order they run.
     top = max((h.score for h in hits), default=0.0)
     if top <= 0:
         return hits
-    scale = cfg.recency_weight * top
-    for h in hits:
-        ts = _parse_date(h.timestamp)
-        if ts is None:
-            continue
-        age = max(0.0, (ref - ts).total_seconds() / 86400.0)
-        h.score += scale * _math.exp(-age / hl)
+    if rec_on:
+        ref = _parse_date(query_row.get("timestamp")) or _dt.datetime.now()
+        scale = w_rec * top
+        for h in hits:
+            ts = _parse_date(h.timestamp)
+            if ts is None:
+                continue
+            age = max(0.0, (ref - ts).total_seconds() / 86400.0)
+            h.score += scale * _math.exp(-age / hl)
+    if w_ref:
+        qref = query_prior_refs(query_row, dataset)
+        if qref:
+            drefs = doc_prior_refs(dataset)
+            shape = getattr(cfg, "prior_ref_shape", "bin")
+            # Per-query work, hoisted out of the document loop: the idf map
+            # is per dataset and the denominator is per query.
+            idf = ref_idf(dataset) if shape == "idf" else {}
+            den = sum(idf.get(r, 0.0) for r in qref) if shape == "idf" else 0.0
+            scale = w_ref * top
+            for h in hits:
+                g = _prior_g_sets(qref, drefs.get(h.doc_id, frozenset()),
+                                  idf, den, shape)
+                if g:
+                    h.score += scale * g
     # Stable sort: hits that tie keep the fused order they arrived in.
     return sorted(hits, key=lambda h: -h.score)
 
@@ -1243,13 +1790,14 @@ def search(index: LegalIndex, query_row: dict, config: RetrievalConfig,
 
     index.set_pool(pool)
     index.set_chapter(query_row.get("legal_class") if cfg.enable_chapter_filter else None)
-    text = expand_query(query_row["text"], query_row, cfg, index.dataset)
+    text = expand_query(query_row["text"], query_row, cfg, index.dataset,
+                        index)
     with query_context(query_row, index.dataset):
         hits = MR.retrieve_multiview(
             index, text, config=cfg, category=cat,
             reference_date=query_row.get("timestamp") or None,
         )
-    hits = apply_recency(hits, cfg, query_row)
+    hits = apply_priors(hits, cfg, query_row, index.dataset)
     # Reranking happens AFTER fusion and BEFORE the top_n slice: the stage
     # exists to pull candidates up from below top_n, so slicing first would
     # remove the only thing it can act on.

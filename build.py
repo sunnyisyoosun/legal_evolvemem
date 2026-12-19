@@ -471,8 +471,135 @@ def _cli_build_embeddings():
 
 
 # ── one entry point ───────────────────────────────────────────────────────
+# ── dedup: make a corpus canonical with one copy per distinct document ──────
+def _cli_dedup() -> None:
+    """Write the deduplicated corpus over the original, archiving the original.
+
+    PAPER 9.6: 505 of COLIEE's 5452 documents are exact text duplicates of
+    another. That is what makes the semantic scores exactly tied, which is what
+    makes the fast path's tie rule promote whichever copy qrels happens to
+    label -- and the paper recorded it only as a limitation ("absolutes are
+    about 0.0073 optimistic"). Re-basing means the corpus itself changes, so it
+    happens HERE and not in a probe: a probe that rebuilds the condition is a
+    second definition of it.
+
+    The grouping rule is imported from probes/coliee_dedup.py, which already
+    owns it, for exactly that reason -- which copy survives (the lowest index,
+    the one qrels labels in 667 of 811 tied groups) and how qrels is remapped
+    rather than filtered IS the experimental condition.
+
+    Nothing is re-encoded: the dedup corpus is a SUBSET, so the document
+    vectors are the original rows sliced. Two embedding files for one corpus
+    would be two corpora the day one of them drifts. The index cache is keyed
+    by (docs, chars), so the dedup corpus gets its own cache entry without
+    being told to.
+
+      python3 build.py dedup --dataset COLIEE            # dry run, prints only
+      python3 build.py dedup --dataset COLIEE --write
+    """
+    import hashlib as _hl, shutil as _sh
+    import numpy as _np
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", default="COLIEE", choices=sorted(LANG_OF))
+    ap.add_argument("--tag", default="m3")
+    ap.add_argument("--archive-suffix", default="orig")
+    ap.add_argument("--write", action="store_true",
+                    help="without it, report what would change and stop")
+    a = ap.parse_args()
+    ds = a.dataset
+
+    import legal_retriever as _L
+    import evaluate as _E
+    cases = json.load(open(f"{CASE_DIR}/{ds}_cases.json", encoding="utf-8"))
+    qs = json.load(open(f"{CASE_DIR}/{ds}_queries.json", encoding="utf-8"))
+    qrels_path = _E.QRELS.format(ds=ds)
+    labels = _L.MBR.load_qrels(qrels_path)
+    index = _L.build_index(ds, cases, qs)
+    assert len(index.contents) == len(cases), (
+        f"{len(index.contents)} indexed vs {len(cases)} rows: the dedup keeps "
+        f"rows BY INDEX, so the two must line up")
+
+    groups: dict[str, list[int]] = {}
+    for i, c in enumerate(index.contents):
+        groups.setdefault(_hl.sha1(c.encode()).hexdigest(), []).append(i)
+    keep = sorted(min(v) for v in groups.values())
+    survivor = {i: min(v) for v in groups.values() for i in v}
+    id_of = index.doc_ids
+    remap = {id_of[i]: id_of[survivor[i]] for i in range(len(id_of))
+             if survivor[i] != i}
+
+    new_labels, collapsed, touched = {}, 0, 0
+    for qid, lab in labels.items():
+        out: dict[str, float] = {}
+        hit = False
+        for d, r in lab.items():
+            nd = remap.get(d, d)
+            hit = hit or nd != d
+            if nd in out:
+                collapsed += 1
+                out[nd] = max(out[nd], r)
+            else:
+                out[nd] = r
+        touched += int(hit)
+        new_labels[qid] = out
+
+    print(f"{ds}: docs {len(cases)} -> {len(keep)} (dropped {len(cases)-len(keep)})")
+    print(f"  doc_ids remapped: {len(remap)}")
+    print(f"  queries whose gold ids were remapped: {touched} of {len(labels)}")
+    print(f"  gold pairs collapsed into one: {collapsed}  "
+          f"(a non-zero count changes the NDCG denominator)")
+    if not a.write:
+        print("dry run -- pass --write to archive the original and replace it")
+        return
+
+    # -- archive first. A re-base that cannot be undone is not a measurement.
+    arc = f"{CASE_DIR}/{ds}_{a.archive_suffix}"
+    emb_c = f"embeddings/{ds}_cases_{a.tag}"
+    moves = [(f"{CASE_DIR}/{ds}_cases.json", f"{arc}_cases.json"),
+             (qrels_path, f"{arc}_qrels.json"),
+             (f"{emb_c}.npy", f"embeddings/{ds}_{a.archive_suffix}_cases_{a.tag}.npy"),
+             (f"{emb_c}.meta.json",
+              f"embeddings/{ds}_{a.archive_suffix}_cases_{a.tag}.meta.json")]
+    for src, dst in moves:
+        if os.path.exists(dst):
+            raise SystemExit(f"{dst} already exists -- this corpus has already "
+                             f"been re-based. Refusing to archive over it, "
+                             f"which would lose the TRUE original.")
+        _sh.copy2(src, dst)
+        print(f"  archived {src} -> {dst}")
+
+    json.dump([cases[i] for i in keep],
+              open(f"{CASE_DIR}/{ds}_cases.json", "w", encoding="utf-8"),
+              ensure_ascii=False)
+    json.dump({q: v for q, v in new_labels.items()},
+              open(qrels_path, "w", encoding="utf-8"), ensure_ascii=False)
+    vec = _np.load(f"{emb_c}.npy")
+    assert len(vec) == len(cases), (
+        f"{len(vec)} vectors vs {len(cases)} rows: slicing by row index needs "
+        f"the two to be the same length and in the same order")
+    _np.save(f"{emb_c}.npy", vec[keep])
+    meta = json.load(open(f"{emb_c}.meta.json", encoding="utf-8"))
+    meta["n"] = len(keep)
+    # `chars` is not decoration: legal_retriever._check_embedding_text compares
+    # it against the corpus and REFUSES to build the semantic view when the two
+    # disagree. Slicing rows without updating it leaves vectors that are
+    # correct and a guard that says they are not.
+    if "chars" in meta:
+        meta["chars"] = sum(len(_L._embed_text_len(cases[i])) for i in keep)
+    meta["dedup"] = {"from": len(cases), "rule": "one row per distinct "
+                     "indexed text, keeping the lowest row index",
+                     "sliced_from_archive": f"embeddings/{ds}_{a.archive_suffix}_cases_{a.tag}.npy"}
+    json.dump(meta, open(f"{emb_c}.meta.json", "w", encoding="utf-8"),
+              ensure_ascii=False, indent=2)
+    print(f"  wrote {len(keep)} cases, {len(keep)} vectors, "
+          f"{len(new_labels)} qrels rows")
+    print("NEXT: re-derive the floor (measure.py floor) before any run -- the "
+          "old floor was measured on the old corpus.")
+
+
 STAGES = {"cases": _cli_build_cases, "classify": _cli_classify_queries,
-          "embed": _cli_build_embeddings}
+          "embed": _cli_build_embeddings,
+          "dedup": _cli_dedup}
 
 
 def main() -> int:

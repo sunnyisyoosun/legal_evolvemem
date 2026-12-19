@@ -1,0 +1,4 @@
+4947 documents (the de-duplicated COLIEE corpus, PAPER 9.6)
+
+보고되는 COLIEE per-category 수치가 이 트리에서 나온다 (PAPER 9.8).
+원본 코퍼스 런은 evolution_percat/COLIEE/ 에 있고 그쪽은 재심사하면 섞인다.

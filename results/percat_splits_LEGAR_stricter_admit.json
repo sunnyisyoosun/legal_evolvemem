@@ -1,0 +1,153 @@
+{
+ "dataset": "LEGAR_stricter",
+ "overrides": {
+  "7": {
+   "semantic_top_k": 100,
+   "keyword_top_k": 200,
+   "structured_top_k": 50,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.5,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 200
+  },
+  "3": {
+   "semantic_top_k": 200,
+   "keyword_top_k": 200,
+   "structured_top_k": 100,
+   "fusion_mode": "weighted_sum",
+   "weight_semantic": 0.6,
+   "weight_structured": 1.0,
+   "enable_entity_swap": true
+  },
+  "1": {
+   "semantic_top_k": 200,
+   "keyword_top_k": 200,
+   "structured_top_k": 200,
+   "fusion_mode": "rrf",
+   "weight_semantic": 0.5,
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 200
+  },
+  "4": {
+   "semantic_top_k": 200,
+   "keyword_top_k": 200,
+   "structured_top_k": 200,
+   "fusion_mode": "rrf",
+   "enable_entity_swap": true,
+   "entity_swap_keyword_k": 200
+  }
+ },
+ "admission_bar": true,
+ "rejected_by_bar": {
+  "8": {
+   "n": 38,
+   "floor": 0.0116,
+   "delta": 0.02427,
+   "ci95": [
+    -0.01153,
+    0.06804
+   ]
+  },
+  "6": {
+   "n": 282,
+   "floor": 0.00426,
+   "delta": 0.00189,
+   "ci95": [
+    -0.00742,
+    0.01143
+   ]
+  },
+  "2": {
+   "n": 576,
+   "floor": 0.00298,
+   "delta": 0.0028,
+   "ci95": [
+    -0.00254,
+    0.00849
+   ]
+  },
+  "5": {
+   "n": 116,
+   "floor": 0.00664,
+   "delta": 0.01756,
+   "ci95": [
+    -0.00885,
+    0.04662
+   ]
+  }
+ },
+ "selected_on": "train",
+ "note": "winners chosen on train, so train is an oracle; val/test are the transfer numbers",
+ "assembly_source": "per-class best_config.json on disk, NOT evolution_percat/LeCaRDv2_assembled.json",
+ "folds": {
+  "train": {
+   "n": 4228,
+   "covered": 3216,
+   "floor": 0.0011,
+   "theta0": 0.0516,
+   "per_cat": 0.0621,
+   "delta": 0.01058,
+   "ci95": [
+    0.00814,
+    0.01289
+   ],
+   "significant": true,
+   "acted_upon": {
+    "n": 3216,
+    "delta": 0.01391,
+    "ci95": [
+     0.01067,
+     0.01715
+    ],
+    "floor": 0.00126,
+    "significant": true
+   }
+  },
+  "val": {
+   "n": 414,
+   "covered": 314,
+   "floor": 0.00352,
+   "theta0": 0.0575,
+   "per_cat": 0.0658,
+   "delta": 0.00824,
+   "ci95": [
+    -0.00096,
+    0.01759
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 314,
+    "delta": 0.01087,
+    "ci95": [
+     0.00021,
+     0.02352
+    ],
+    "floor": 0.00404,
+    "significant": true
+   }
+  },
+  "test": {
+   "n": 1161,
+   "covered": 877,
+   "floor": 0.0021,
+   "theta0": 0.0598,
+   "per_cat": 0.0651,
+   "delta": 0.0053,
+   "ci95": [
+    -0.00018,
+    0.01059
+   ],
+   "significant": false,
+   "acted_upon": {
+    "n": 877,
+    "delta": 0.00702,
+    "ci95": [
+     0.00012,
+     0.01389
+    ],
+    "floor": 0.00242,
+    "significant": true
+   }
+  }
+ }
+}
