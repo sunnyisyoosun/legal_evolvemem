@@ -1,0 +1,14 @@
+{
+ "_produced_by": "probes/coliee_tie_order.py",
+ "_question": "path_equivalence.json._open (2): why is the fast path systematically higher on COLIEE (56:17)?",
+ "duplicate_text_groups": 470,
+ "documents_in_a_duplicate_group": 975,
+ "query_group_pairs_all_members_relevant": 0,
+ "query_group_pairs_only_some_members_relevant": 811,
+ "of_those_single_relevant_is_lowest_index": 667,
+ "of_those_single_relevant_is_highest_index": 90,
+ "of_those_single_relevant_is_middle_index": 54,
+ "tied_pairs_compared": 200,
+ "numpy_argsort_puts_lowest_index_first": 92,
+ "torch_topk_puts_lowest_index_first": 200
+}

@@ -30,9 +30,14 @@ CARD = {"fusion_mode": "rrf", "semantic_top_k": 200, "weight_semantic": 0.4}
 KS = (10.0, 30.0, 60.0, 120.0, 300.0, 1000.0)
 
 
-def plateau_config(ds: str, t0):
-    """cv 가 고른 설정 중 train Δ 가 가장 큰 것. 없으면 theta_0 + 카드."""
-    f = f"evolution_final/{ds}/final-5x/select_cv.json"
+def plateau_config(ds: str, t0, label: str = "final-5x"):
+    """cv 가 고른 설정 중 train Δ 가 가장 큰 것. 없으면 theta_0 + 카드.
+
+    `label` 은 어느 팔의 고원을 쓸지다. COLIEE 는 중복 제거 코퍼스로
+    재기준화했으므로(§9.6) 고원도 `dedup-5x` 쪽이어야 한다 -- `final-5x`
+    를 그대로 읽으면 다른 코퍼스에서 고른 설정을 기준선으로 삼게 된다.
+    """
+    f = f"evolution_final/{ds}/{label}/select_cv.json"
     if os.path.exists(f):
         rows = (json.load(open(f, encoding="utf-8")).get(ds) or {}
                 ).get("replicates") or []
@@ -60,12 +65,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default="LeCaRDv2", choices=sorted(LANG_OF))
     ap.add_argument("--out", default="measurements/rrf_k.json")
+    ap.add_argument("--label", default="final-5x",
+                    help="고원 설정을 읽어올 팔 (COLIEE 중복제거는 dedup-5x)")
     a = ap.parse_args()
 
     folds = E.load_fold(a.dataset, "train")
     index, rows, labels = folds
     t0 = E.weak_config()
-    cfg, src = plateau_config(a.dataset, t0)
+    cfg, src = plateau_config(a.dataset, t0, a.label)
     floor, _ = M.noise_floor(a.dataset, n=len(rows))
 
     RS.set_k(60.0)
@@ -91,7 +98,10 @@ def main() -> None:
                             "delta": round(st.fmean(dq), 6),
                             "ci95": [round(lo, 6), round(hi, 6)],
                             "recall_at_30": round(r30, 6),
-                            "admitted": bool(lo > 0 and st.fmean(dq) > floor)})
+                            "admitted": bool(lo > 0 and st.fmean(dq) > floor),
+                            # 증거: `bootstrap_ci(dq)` 바로 다음에 버려지던
+                            # 벡터다. `adjudicate.py` 가 WY 에 쓴다.
+                            "deltas": M.evidence(dq)})
     RS.set_k(60.0)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     on_disk = {}

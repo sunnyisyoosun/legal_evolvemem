@@ -14,7 +14,11 @@
  "trained_on": {
   "dataset": "LeCaRDv2 (이 캐시의 데이터셋이 아니다)",
   "why": "오염은 채점할 질의의 라벨을 봤는지다. 이 모델은 LeCaRD 의 qrels 를 본 적이 없으므로 LeCaRD train fold 는 홀드아웃이다",
-  "caveat": "LeCaRD 의 Fact 가 중앙값 4132자, LeCaRDv2 는 516자다. h1 이 384 토큰이라 전이 실패가 말뭉치 탓인지 길이 탓인지 이 측정만으로는 못 가린다"
+  "caveat": "LeCaRD 의 Fact 가 중앙값 4132자, LeCaRDv2 는 516자다. h1 이 384 토큰이라 전이 실패가 말뭉치 탓인지 길이 탓인지 이 측정만으로는 못 가린다",
+  "seen_splits": [
+   "train"
+  ],
+  "seen_splits_backfilled": "2026-12-16: 같은 사이드카의 산문(splits / labels_seen)에서 읽어 구조화했다. 모델을 다시 학습하거나 캐시를 다시 쓴 것이 아니라, 이미 기록돼 있던 사실을 코드가 읽을 수 있는 자리로 옮긴 것이다."
  },
  "scoring": {
   "method": "expected grade",

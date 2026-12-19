@@ -1,0 +1,71 @@
+LeCaRDv2: was the query_rewrite_append_once card ever selected?
+======================================================================
+
+==== 20261210_16:49  seed=3
+  R0 NDCG=0.3885 card=lexical_first_light_semantic rw=False sw=False  []
+  R1 NDCG=0.4025 card=None                       rw=False sw=False  ['ELITISM-ACCEPT: delta=+0.0140, new best']
+  R2 NDCG=0.4044 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0019 (below +0.002 threshold, kept as new baseline)']
+  R3 NDCG=0.4050 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0007 (below +0.002 threshold, kept as new baseline)']
+  R4 NDCG=0.4060 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0009 (below +0.002 threshold, kept as new baseline)']
+  R5 NDCG=0.4061 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0001 (below +0.002 threshold, kept as new baseline)']
+  R6 NDCG=0.4073 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0012 (below +0.002 threshold, kept as new baseline)']
+
+==== 20261210_16:49_2  seed=5
+  R0 NDCG=0.3885 card=lexical_first_light_semantic rw=False sw=False  []
+  R1 NDCG=0.4030 card=None                       rw=False sw=False  ['ELITISM-ACCEPT: delta=+0.0145, new best']
+  R2 NDCG=0.4048 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0018 (below +0.002 threshold, kept as new baseline)']
+  R3 NDCG=0.4053 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0005 (below +0.002 threshold, kept as new baseline)']
+  R4 NDCG=0.4083 card=None                       rw=False sw=True  ['ELITISM-ACCEPT: delta=+0.0030, new best']
+  R5 NDCG=0.4095 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0012 (below +0.002 threshold, kept as new baseline)']
+  R6 NDCG=0.4078 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0017 ≤ threshold, revert to round 5 (f1=0.4095)']
+
+==== 20261210_16:49_3  seed=4
+  R0 NDCG=0.3885 card=lexical_first_light_semantic rw=False sw=False  []
+  R1 NDCG=0.3986 card=None                       rw=False sw=False  ['ELITISM-ACCEPT: delta=+0.0101, new best']
+  R2 NDCG=0.4052 card=None                       rw=False sw=True  ['ELITISM-ACCEPT: delta=+0.0066, new best']
+  R3 NDCG=0.4028 card=None                       rw=False sw=False  ['ELITISM-REJECT: delta=-0.0024 ≤ threshold, revert to round 2 (f1=0.4052)']
+  R4 NDCG=0.4037 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0016 ≤ threshold, revert to round 2 (f1=0.4052)']
+  R5 NDCG=0.4034 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0019 ≤ threshold, revert to round 2 (f1=0.4052)']
+  R6 NDCG=0.4074 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0022 (below +0.002 threshold, kept as new baseline)']
+
+==== 20261210_16:49_4  seed=1
+  R0 NDCG=0.3885 card=None                       rw=False sw=False  []
+  R1 NDCG=0.3898 card=None                       rw=False sw=False  ['ELITISM-SOFT-ACCEPT: delta=+0.0013 (below +0.002 threshold, kept as new baseline)']
+  R2 NDCG=0.4010 card=None                       rw=False sw=True  ['ELITISM-ACCEPT: delta=+0.0112, new best']
+  R3 NDCG=0.4027 card=undo_structured_view       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0017 (below +0.002 threshold, kept as new baseline)']
+  R4 NDCG=0.4010 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0017 ≤ threshold, revert to round 3 (f1=0.4027)']
+  R5 NDCG=0.4006 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0021 ≤ threshold, revert to round 3 (f1=0.4027)']
+  R6 NDCG=0.4024 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0003 ≤ threshold, revert to round 3 (f1=0.4027)']
+
+==== 20261210_16:49_5  seed=2
+  R0 NDCG=0.3885 card=lexical_first_light_semantic rw=False sw=False  []
+  R1 NDCG=0.4001 card=None                       rw=False sw=False  ['ELITISM-ACCEPT: delta=+0.0116, new best']
+  R2 NDCG=0.4050 card=undo_structured_view       rw=False sw=True  ['ELITISM-ACCEPT: delta=+0.0049, new best']
+  R3 NDCG=0.4061 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0011 (below +0.002 threshold, kept as new baseline)']
+  R4 NDCG=0.3922 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0138 ≤ threshold, revert to round 3 (f1=0.4061)']
+  R5 NDCG=0.4081 card=None                       rw=False sw=True  ['ELITISM-SOFT-ACCEPT: delta=+0.0020 (below +0.002 threshold, kept as new baseline)']
+  R6 NDCG=0.4037 card=None                       rw=False sw=True  ['ELITISM-REJECT: delta=-0.0044 ≤ threshold, revert to round 5 (f1=0.4081)']
+
+======================================================================
+dropped-field lines from the logs (why the lever is or is not offered):
+
+-- seed1.log
+     dropped for this dataset: enable_query_rewrite (every measured rule was refused on this dataset: strip_normalize -- ci (delta +0.0051, CI95 [-0.00056, 0.01057]))
+   recipes: dropped 1 card(s) that cannot act on LeCaRDv2: query_rewrite_append_once
+
+-- seed2.log
+     dropped for this dataset: enable_query_rewrite (every measured rule was refused on this dataset: strip_normalize -- ci (delta +0.0051, CI95 [-0.00056, 0.01057]))
+   recipes: dropped 1 card(s) that cannot act on LeCaRDv2: query_rewrite_append_once
+
+-- seed3.log
+     dropped for this dataset: enable_query_rewrite (every measured rule was refused on this dataset: strip_normalize -- ci (delta +0.0051, CI95 [-0.00056, 0.01057]))
+   recipes: dropped 1 card(s) that cannot act on LeCaRDv2: query_rewrite_append_once
+
+-- seed4.log
+     dropped for this dataset: enable_query_rewrite (every measured rule was refused on this dataset: strip_normalize -- ci (delta +0.0051, CI95 [-0.00056, 0.01057]))
+   recipes: dropped 1 card(s) that cannot act on LeCaRDv2: query_rewrite_append_once
+
+-- seed5.log
+     dropped for this dataset: enable_query_rewrite (every measured rule was refused on this dataset: strip_normalize -- ci (delta +0.0051, CI95 [-0.00056, 0.01057]))
+   recipes: dropped 1 card(s) that cannot act on LeCaRDv2: query_rewrite_append_once
+FINISHED 2026-12-10 16:52:32

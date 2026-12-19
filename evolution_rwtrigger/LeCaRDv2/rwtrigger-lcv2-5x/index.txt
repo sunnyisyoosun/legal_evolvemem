@@ -1,0 +1,9 @@
+# runs under evolution_rwtrigger/LeCaRDv2/rwtrigger-lcv2-5x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261210_16:49     rwtrigger-lcv2-5x         7 hand         3 elitist    0.0023   0.4073   0.4050   0.0023
+20261210_16:49_2   rwtrigger-lcv2-5x         7 hand         5 elitist    0.0023   0.4095   0.4083   0.0012
+20261210_16:49_3   rwtrigger-lcv2-5x         7 hand         4 elitist    0.0023   0.4074   0.4052   0.0022
+20261210_16:49_4   rwtrigger-lcv2-5x         7 hand         1 elitist    0.0023   0.4027   0.4010   0.0017
+20261210_16:49_5   rwtrigger-lcv2-5x         7 hand         2 elitist    0.0023   0.4081   0.4081   0.0000

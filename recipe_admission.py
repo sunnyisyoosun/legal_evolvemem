@@ -52,8 +52,16 @@ def main() -> int:
         ns = sorted({r["measured"].get("n") for r in meas})
         folds = sorted({str(r["measured"].get("fold")) for r in meas})
         if len(ns) != 1:
+            # 경고만 찍고 행을 쓰던 자리다. 그러면 표에는 ns[0] 로 계산된
+            # floor 가 들어가고 나머지 후보는 **다른 fold 에서 잰 Δ** 인
+            # 채로 같은 칸에 섞인다 -- 2026-12-15 에 실제로 그렇게 됐다
+            # (dev n=236 짜리 8 개와 cv n=1148 짜리 8 개가 한 스토어에
+            # 쌓였고, 표는 236 의 floor 로 1148 의 Δ 를 판정했다).
+            # 섞인 스토어는 행을 만들 수 없다: 쓰지 않고 넘어간다.
             print(f"  !! {ds}: 후보들이 서로 다른 n 에서 측정됐다 {ns} -- "
-                  f"한 표에 넣을 수 없다")
+                  f"한 표에 넣을 수 없다. 이 데이터셋은 건너뛴다 "
+                  f"(조건이 다른 런이 한 스토어에 쌓였다면 분리하라)")
+            continue
         n_dev = ns[0]
         floor, floor_src = M.noise_floor(ds, n=n_dev)
         best = max(meas, key=lambda r: r["measured"]["delta"])

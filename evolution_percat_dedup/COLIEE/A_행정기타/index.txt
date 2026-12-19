@@ -1,0 +1,5 @@
+# runs under evolution_percat_dedup/A_행정기타/COLIEE
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261215_14:11     -                         7 hand         0 elitist    0.0028   0.2822   0.2822   0.0000

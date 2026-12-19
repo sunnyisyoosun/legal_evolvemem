@@ -1,462 +1,485 @@
 {
-  "COLIEE": {
-    "n": 1148,
-    "split": "train",
-    "cards": {
-      "lexical_first_light_semantic": {
-        "delta": -0.0055,
-        "ci95": [
-          -0.0136,
-          0.0034
-        ],
-        "base": 0.2413,
-        "after": 0.2358,
-        "theta0": 0.2413,
-        "vs_theta0": -0.0055,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {},
-        "per_field": {
-          "fusion_mode": {
-            "delta": 0.0,
-            "ci95": [
-              0.0,
-              0.0
-            ]
-          },
-          "semantic_top_k": {
-            "delta": 0.0,
-            "ci95": [
-              0.0,
-              0.0
-            ]
-          }
-        }
-      },
-      "entity_swap_shallow": {
-        "delta": 0.0027,
-        "ci95": [
-          0.0007,
-          0.0047
-        ],
-        "base": 0.2358,
-        "after": 0.2385,
-        "theta0": 0.2413,
-        "vs_theta0": -0.0028,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100
-        }
-      },
-      "query_rewrite_append_once": {
-        "delta": 0.0,
-        "ci95": [
-          0.0,
-          0.0
-        ],
-        "base": 0.2358,
-        "after": 0.2358,
-        "theta0": 0.2413,
-        "vs_theta0": -0.0055,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100
-        }
-      },
-      "undo_structured_view": {
-        "delta": -0.0015,
-        "ci95": [
-          -0.0053,
-          0.0023
-        ],
-        "base": 0.2374,
-        "after": 0.2358,
-        "theta0": 0.2413,
-        "vs_theta0": -0.0055,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "structured_top_k": 10,
-          "weight_structured": 0.5
-        }
-      },
-      "undo_chapter_filter": {
-        "delta": 0.0619,
-        "ci95": [
-          0.0513,
-          0.0731
-        ],
-        "base": 0.1739,
-        "after": 0.2358,
-        "theta0": 0.2413,
-        "vs_theta0": -0.0055,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "enable_chapter_filter": true
-        }
-      }
+ "_status": "SUPERSEDED -- do not read a card's delta from this file",
+ "_measured": "2026-11-12",
+ "_why_stale": "Two independent reasons, and the numbers below predate both. (1) The rewrite caches were EMPTY on this date; cache/rewrite/*.json was generated 2026-12-01..04. Every row for query_rewrite_append_once is therefore a measurement of a lever that could not act -- delta exactly 0.0 with CI95 [0.0, 0.0], which reads as 'measured and inert' and is really 'never exercised' (METHODOLOGY 13). (2) The generator that wrote this file no longer exists: the 2026-11-16 type split sent a Rule's lift to rule_lifts.json (measure.py rules) and a Bundle's to bundle_lifts.json, and three of the eight cards behind these numbers had already been removed from the pool.",
+ "_still_read_for": "ONE thing: measurement.noise_floor() falls back to the median CI95 half-width over these rows when measurements/noise_floor.json is missing, so an old checkout keeps running. verify.py gate 4 FAILS a run whose floor came from here, so the fallback cannot reach a result. The numeric fields below are left byte-identical for that reason -- annotating them must not change what an old checkout computes.",
+ "_live_numbers_are_in": {
+  "a Rule's lift (the rewrite)": "measurements/rule_lifts.json (measure.py rules) -- strip_normalize on the regenerated caches: COLIEE +0.79 pp CI95 [+0.50, +1.11], LEGAR_stricter +0.59 pp CI95 [+0.44, +0.75], LeCaRDv2 +0.51 pp CI95 [-0.06, +1.06], LeCaRD -2.05 pp (n=79, unresolvable)",
+  "a Bundle's interaction": "measurements/bundle_lifts.json",
+  "two levers' interaction": "measurements/lever_interactions.json",
+  "the acceptance threshold": "measurements/noise_floor.json (measure.py floor) -- config pairs, independent of the pool"
+ },
+ "_annotated": "2026-12-10",
+ "COLIEE": {
+  "n": 1148,
+  "split": "train",
+  "cards": {
+   "lexical_first_light_semantic": {
+    "delta": -0.0055,
+    "ci95": [
+     -0.0136,
+     0.0034
+    ],
+    "base": 0.2413,
+    "after": 0.2358,
+    "theta0": 0.2413,
+    "vs_theta0": -0.0055,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {},
+    "per_field": {
+     "fusion_mode": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "semantic_top_k": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     }
     }
+   },
+   "entity_swap_shallow": {
+    "delta": 0.0027,
+    "ci95": [
+     0.0007,
+     0.0047
+    ],
+    "base": 0.2358,
+    "after": 0.2385,
+    "theta0": 0.2413,
+    "vs_theta0": -0.0028,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100
+    },
+    "_caution": "RESOLVED 2026-12-10. Two changes since, each insufficient alone and exact together: STRIP_SCOPE was `parties` (org+place were added to the party-strip deletion list later) AND entity_swap_keyword_k was the ENGINE's default 10 (weak_config pins it to 100 now, precisely so an `enable_entity_swap: True` proposal that says nothing about depth does not land on 10). Re-run under both: LeCaRD 0.5881 and LeCaRDv2 0.3917 -- the recorded `after`, to 4 dp, on two corpora in two languages. Tested and REFUTED as causes on their own: STRIP_SCOPE alone (0.6416 / 0.4012), depth 10 alone (0.5964 / 0.3902), SEMANTIC_USES_ROW_TEXT either way (identical), the swap view's semantic half unpinned at k=15 (0.5131 / 0.3657, further from target). Still note what `measured_from` does NOT say: weight_semantic is theta_0's 1.0 here, where this view is worth +8.57 / +1.55 pp; at 0.3 it measures inert (lever_interactions.json). The lift is a property of that operating point, not of the view. COLIEE could NOT be checked this way: its recorded base 0.2358 does not reproduce either (the same config scores 0.2378 now), so COLIEE carries a separate +0.0020 base drift that the two datasets above do not. UNEXPLAINED."
+   },
+   "query_rewrite_append_once": {
+    "delta": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "base": 0.2358,
+    "after": 0.2358,
+    "theta0": 0.2413,
+    "vs_theta0": -0.0055,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100
+    },
+    "_void": "The rewrite cache was empty when this ran, so this is not a measurement of the lever. See rule_lifts.json."
+   },
+   "undo_structured_view": {
+    "delta": -0.0015,
+    "ci95": [
+     -0.0053,
+     0.0023
+    ],
+    "base": 0.2374,
+    "after": 0.2358,
+    "theta0": 0.2413,
+    "vs_theta0": -0.0055,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 10,
+     "weight_structured": 0.5
+    }
+   },
+   "undo_chapter_filter": {
+    "delta": 0.0619,
+    "ci95": [
+     0.0513,
+     0.0731
+    ],
+    "base": 0.1739,
+    "after": 0.2358,
+    "theta0": 0.2413,
+    "vs_theta0": -0.0055,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "enable_chapter_filter": true
+    }
+   }
   },
-  "LEGAR_stricter": {
-    "n": 4228,
-    "split": "train",
-    "cards": {
-      "lexical_first_light_semantic": {
-        "delta": 0.0059,
-        "ci95": [
-          0.0035,
-          0.0082
-        ],
-        "base": 0.0516,
-        "after": 0.0574,
-        "claim_pp": 0.59,
-        "old_pp": 0.1,
-        "measured_from": {}
-      },
-      "entity_swap_shallow": {
-        "delta": 0.0006,
-        "ci95": [
-          -0.0011,
-          0.0023
-        ],
-        "base": 0.0574,
-        "after": 0.0581,
-        "claim_pp": 0.0,
-        "old_pp": 1.4,
-        "measured_from": {
-          "fusion_mode": "weighted_sum",
-          "semantic_top_k": 100,
-          "weight_semantic": 0.3
-        }
-      },
-      "query_rewrite_append_once": {
-        "delta": 0.0,
-        "ci95": [
-          0.0,
-          0.0
-        ],
-        "base": 0.0574,
-        "after": 0.0574,
-        "claim_pp": 0.0,
-        "old_pp": 1.3,
-        "measured_from": {
-          "fusion_mode": "weighted_sum",
-          "semantic_top_k": 100,
-          "weight_semantic": 0.3
-        }
-      },
-      "undo_auxiliary_overweight": {
-        "delta": -0.0033,
-        "ci95": [
-          -0.0048,
-          -0.0019
-        ],
-        "base": 0.0605,
-        "after": 0.0572,
-        "claim_pp": 0.0,
-        "old_pp": 2.4,
-        "measured_from": {
-          "fusion_mode": "weighted_sum",
-          "semantic_top_k": 100,
-          "weight_semantic": 1.0,
-          "structured_top_k": 10,
-          "weight_structured": 0.5
-        }
-      },
-      "undo_structured_view": {
-        "delta": 0.0028,
-        "ci95": [
-          0.0006,
-          0.005
-        ],
-        "base": 0.0546,
-        "after": 0.0574,
-        "claim_pp": 0.28,
-        "old_pp": 9.0,
-        "measured_from": {
-          "fusion_mode": "weighted_sum",
-          "semantic_top_k": 100,
-          "weight_semantic": 0.3,
-          "structured_top_k": 10,
-          "weight_structured": 0.5
-        }
-      },
-      "undo_query_decomposition": {
-        "delta": 0.0,
-        "ci95": [
-          0.0,
-          0.0
-        ],
-        "base": 0.0574,
-        "after": 0.0574,
-        "claim_pp": 0.0,
-        "old_pp": 8.8,
-        "measured_from": {
-          "fusion_mode": "weighted_sum",
-          "semantic_top_k": 100,
-          "weight_semantic": 0.3,
-          "enable_intent_planning": true
-        }
-      },
-      "undo_chapter_filter": {
-        "delta": -0.0001,
-        "ci95": [
-          -0.0019,
-          0.0017
-        ],
-        "base": 0.0575,
-        "after": 0.0574,
-        "claim_pp": 0.0,
-        "old_pp": 8.3,
-        "measured_from": {
-          "fusion_mode": "weighted_sum",
-          "semantic_top_k": 100,
-          "weight_semantic": 0.3,
-          "enable_chapter_filter": true
-        }
-      },
-      "escape_plateau_shallower_swap": {
-        "delta": -0.0016,
-        "ci95": [
-          -0.0026,
-          -0.0006
-        ],
-        "base": 0.0581,
-        "after": 0.0565,
-        "claim_pp": 0.0,
-        "old_pp": 0.3,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "weight_semantic": 0.3,
-          "enable_entity_swap": true,
-          "entity_swap_keyword_k": 30,
-          "entity_swap_semantic_k": 30
-        }
-      }
+  "_rescore_path": "slow",
+  "_canonical_fast_base": 0.237801
+ },
+ "LEGAR_stricter": {
+  "n": 4228,
+  "split": "train",
+  "cards": {
+   "lexical_first_light_semantic": {
+    "delta": 0.0059,
+    "ci95": [
+     0.0035,
+     0.0082
+    ],
+    "base": 0.0516,
+    "after": 0.0574,
+    "claim_pp": 0.59,
+    "old_pp": 0.1,
+    "measured_from": {}
+   },
+   "entity_swap_shallow": {
+    "delta": 0.0006,
+    "ci95": [
+     -0.0011,
+     0.0023
+    ],
+    "base": 0.0574,
+    "after": 0.0581,
+    "claim_pp": 0.0,
+    "old_pp": 1.4,
+    "measured_from": {
+     "fusion_mode": "weighted_sum",
+     "semantic_top_k": 100,
+     "weight_semantic": 0.3
+    },
+    "_caution": "RESOLVED 2026-12-10. Two changes since, each insufficient alone and exact together: STRIP_SCOPE was `parties` (org+place were added to the party-strip deletion list later) AND entity_swap_keyword_k was the ENGINE's default 10 (weak_config pins it to 100 now, precisely so an `enable_entity_swap: True` proposal that says nothing about depth does not land on 10). Re-run under both: LeCaRD 0.5881 and LeCaRDv2 0.3917 -- the recorded `after`, to 4 dp, on two corpora in two languages. Tested and REFUTED as causes on their own: STRIP_SCOPE alone (0.6416 / 0.4012), depth 10 alone (0.5964 / 0.3902), SEMANTIC_USES_ROW_TEXT either way (identical), the swap view's semantic half unpinned at k=15 (0.5131 / 0.3657, further from target). Still note what `measured_from` does NOT say: weight_semantic is theta_0's 1.0 here, where this view is worth +8.57 / +1.55 pp; at 0.3 it measures inert (lever_interactions.json). The lift is a property of that operating point, not of the view."
+   },
+   "query_rewrite_append_once": {
+    "delta": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "base": 0.0574,
+    "after": 0.0574,
+    "claim_pp": 0.0,
+    "old_pp": 1.3,
+    "measured_from": {
+     "fusion_mode": "weighted_sum",
+     "semantic_top_k": 100,
+     "weight_semantic": 0.3
+    },
+    "_void": "The rewrite cache was empty when this ran, so this is not a measurement of the lever. See rule_lifts.json."
+   },
+   "undo_auxiliary_overweight": {
+    "delta": -0.0033,
+    "ci95": [
+     -0.0048,
+     -0.0019
+    ],
+    "base": 0.0605,
+    "after": 0.0572,
+    "claim_pp": 0.0,
+    "old_pp": 2.4,
+    "measured_from": {
+     "fusion_mode": "weighted_sum",
+     "semantic_top_k": 100,
+     "weight_semantic": 1.0,
+     "structured_top_k": 10,
+     "weight_structured": 0.5
     }
-  },
-  "LeCaRD": {
-    "n": 79,
-    "split": "train",
-    "cards": {
-      "lexical_first_light_semantic": {
-        "delta": -0.1068,
-        "ci95": [
-          -0.1374,
-          -0.0758
-        ],
-        "base": 0.6637,
-        "after": 0.557,
-        "theta0": 0.6637,
-        "vs_theta0": -0.1068,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {},
-        "per_field": {
-          "fusion_mode": {
-            "delta": 0.0,
-            "ci95": [
-              0.0,
-              0.0
-            ]
-          },
-          "semantic_top_k": {
-            "delta": 0.0,
-            "ci95": [
-              0.0,
-              0.0
-            ]
-          }
-        }
-      },
-      "entity_swap_shallow": {
-        "delta": 0.0312,
-        "ci95": [
-          0.0162,
-          0.046
-        ],
-        "base": 0.557,
-        "after": 0.5881,
-        "theta0": 0.6637,
-        "vs_theta0": -0.0756,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100
-        }
-      },
-      "query_rewrite_append_once": {
-        "delta": 0.0,
-        "ci95": [
-          0.0,
-          0.0
-        ],
-        "base": 0.557,
-        "after": 0.557,
-        "theta0": 0.6637,
-        "vs_theta0": -0.1068,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100
-        }
-      },
-      "undo_structured_view": {
-        "delta": 0.0037,
-        "ci95": [
-          -0.0017,
-          0.0088
-        ],
-        "base": 0.5533,
-        "after": 0.557,
-        "theta0": 0.6637,
-        "vs_theta0": -0.1068,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "structured_top_k": 10,
-          "weight_structured": 0.5
-        }
-      },
-      "undo_chapter_filter": {
-        "delta": 0.1356,
-        "ci95": [
-          0.0886,
-          0.1847
-        ],
-        "base": 0.4213,
-        "after": 0.557,
-        "theta0": 0.6637,
-        "vs_theta0": -0.1068,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "enable_chapter_filter": true
-        }
-      }
+   },
+   "undo_structured_view": {
+    "delta": 0.0028,
+    "ci95": [
+     0.0006,
+     0.005
+    ],
+    "base": 0.0546,
+    "after": 0.0574,
+    "claim_pp": 0.28,
+    "old_pp": 9.0,
+    "measured_from": {
+     "fusion_mode": "weighted_sum",
+     "semantic_top_k": 100,
+     "weight_semantic": 0.3,
+     "structured_top_k": 10,
+     "weight_structured": 0.5
     }
-  },
-  "LeCaRDv2": {
-    "n": 576,
-    "split": "train",
-    "cards": {
-      "lexical_first_light_semantic": {
-        "delta": -0.0059,
-        "ci95": [
-          -0.0147,
-          0.0026
-        ],
-        "base": 0.3885,
-        "after": 0.3826,
-        "theta0": 0.3885,
-        "vs_theta0": -0.0059,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {},
-        "per_field": {
-          "fusion_mode": {
-            "delta": 0.0,
-            "ci95": [
-              0.0,
-              0.0
-            ]
-          },
-          "semantic_top_k": {
-            "delta": 0.0,
-            "ci95": [
-              0.0,
-              0.0
-            ]
-          }
-        }
-      },
-      "entity_swap_shallow": {
-        "delta": 0.0091,
-        "ci95": [
-          0.0053,
-          0.0127
-        ],
-        "base": 0.3826,
-        "after": 0.3917,
-        "theta0": 0.3885,
-        "vs_theta0": 0.0032,
-        "claim_pp": 0.91,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100
-        }
-      },
-      "query_rewrite_append_once": {
-        "delta": 0.0009,
-        "ci95": [
-          -0.0021,
-          0.0037
-        ],
-        "base": 0.3826,
-        "after": 0.3835,
-        "theta0": 0.3885,
-        "vs_theta0": -0.005,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100
-        }
-      },
-      "undo_structured_view": {
-        "delta": 0.0003,
-        "ci95": [
-          -0.001,
-          0.0019
-        ],
-        "base": 0.3822,
-        "after": 0.3826,
-        "theta0": 0.3885,
-        "vs_theta0": -0.0059,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "structured_top_k": 10,
-          "weight_structured": 0.5
-        }
-      },
-      "undo_chapter_filter": {
-        "delta": 0.045,
-        "ci95": [
-          0.0354,
-          0.0552
-        ],
-        "base": 0.3376,
-        "after": 0.3826,
-        "theta0": 0.3885,
-        "vs_theta0": -0.0059,
-        "claim_pp": 0.0,
-        "old_pp": 0.0,
-        "measured_from": {
-          "fusion_mode": "rrf",
-          "semantic_top_k": 100,
-          "enable_chapter_filter": true
-        }
-      }
+   },
+   "undo_query_decomposition": {
+    "delta": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "base": 0.0574,
+    "after": 0.0574,
+    "claim_pp": 0.0,
+    "old_pp": 8.8,
+    "measured_from": {
+     "fusion_mode": "weighted_sum",
+     "semantic_top_k": 100,
+     "weight_semantic": 0.3,
+     "enable_intent_planning": true
     }
+   },
+   "undo_chapter_filter": {
+    "delta": -0.0001,
+    "ci95": [
+     -0.0019,
+     0.0017
+    ],
+    "base": 0.0575,
+    "after": 0.0574,
+    "claim_pp": 0.0,
+    "old_pp": 8.3,
+    "measured_from": {
+     "fusion_mode": "weighted_sum",
+     "semantic_top_k": 100,
+     "weight_semantic": 0.3,
+     "enable_chapter_filter": true
+    }
+   },
+   "escape_plateau_shallower_swap": {
+    "delta": -0.0016,
+    "ci95": [
+     -0.0026,
+     -0.0006
+    ],
+    "base": 0.0581,
+    "after": 0.0565,
+    "claim_pp": 0.0,
+    "old_pp": 0.3,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "weight_semantic": 0.3,
+     "enable_entity_swap": true,
+     "entity_swap_keyword_k": 30,
+     "entity_swap_semantic_k": 30
+    }
+   }
   }
+ },
+ "LeCaRD": {
+  "n": 79,
+  "split": "train",
+  "cards": {
+   "lexical_first_light_semantic": {
+    "delta": -0.1068,
+    "ci95": [
+     -0.1374,
+     -0.0758
+    ],
+    "base": 0.6637,
+    "after": 0.557,
+    "theta0": 0.6637,
+    "vs_theta0": -0.1068,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {},
+    "per_field": {
+     "fusion_mode": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "semantic_top_k": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     }
+    }
+   },
+   "entity_swap_shallow": {
+    "delta": 0.0312,
+    "ci95": [
+     0.0162,
+     0.046
+    ],
+    "base": 0.557,
+    "after": 0.5881,
+    "theta0": 0.6637,
+    "vs_theta0": -0.0756,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100
+    },
+    "_caution": "RESOLVED 2026-12-10. Two changes since, each insufficient alone and exact together: STRIP_SCOPE was `parties` (org+place were added to the party-strip deletion list later) AND entity_swap_keyword_k was the ENGINE's default 10 (weak_config pins it to 100 now, precisely so an `enable_entity_swap: True` proposal that says nothing about depth does not land on 10). Re-run under both: LeCaRD 0.5881 and LeCaRDv2 0.3917 -- the recorded `after`, to 4 dp, on two corpora in two languages. Tested and REFUTED as causes on their own: STRIP_SCOPE alone (0.6416 / 0.4012), depth 10 alone (0.5964 / 0.3902), SEMANTIC_USES_ROW_TEXT either way (identical), the swap view's semantic half unpinned at k=15 (0.5131 / 0.3657, further from target). Still note what `measured_from` does NOT say: weight_semantic is theta_0's 1.0 here, where this view is worth +8.57 / +1.55 pp; at 0.3 it measures inert (lever_interactions.json). The lift is a property of that operating point, not of the view."
+   },
+   "query_rewrite_append_once": {
+    "delta": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "base": 0.557,
+    "after": 0.557,
+    "theta0": 0.6637,
+    "vs_theta0": -0.1068,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100
+    },
+    "_void": "The rewrite cache was empty when this ran, so this is not a measurement of the lever. See rule_lifts.json."
+   },
+   "undo_structured_view": {
+    "delta": 0.0037,
+    "ci95": [
+     -0.0017,
+     0.0088
+    ],
+    "base": 0.5533,
+    "after": 0.557,
+    "theta0": 0.6637,
+    "vs_theta0": -0.1068,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 10,
+     "weight_structured": 0.5
+    }
+   },
+   "undo_chapter_filter": {
+    "delta": 0.1356,
+    "ci95": [
+     0.0886,
+     0.1847
+    ],
+    "base": 0.4213,
+    "after": 0.557,
+    "theta0": 0.6637,
+    "vs_theta0": -0.1068,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "enable_chapter_filter": true
+    }
+   }
+  }
+ },
+ "LeCaRDv2": {
+  "n": 576,
+  "split": "train",
+  "cards": {
+   "lexical_first_light_semantic": {
+    "delta": -0.0059,
+    "ci95": [
+     -0.0147,
+     0.0026
+    ],
+    "base": 0.3885,
+    "after": 0.3826,
+    "theta0": 0.3885,
+    "vs_theta0": -0.0059,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {},
+    "per_field": {
+     "fusion_mode": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "semantic_top_k": {
+      "delta": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     }
+    }
+   },
+   "entity_swap_shallow": {
+    "delta": 0.0091,
+    "ci95": [
+     0.0053,
+     0.0127
+    ],
+    "base": 0.3826,
+    "after": 0.3917,
+    "theta0": 0.3885,
+    "vs_theta0": 0.0032,
+    "claim_pp": 0.91,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100
+    },
+    "_caution": "RESOLVED 2026-12-10. Two changes since, each insufficient alone and exact together: STRIP_SCOPE was `parties` (org+place were added to the party-strip deletion list later) AND entity_swap_keyword_k was the ENGINE's default 10 (weak_config pins it to 100 now, precisely so an `enable_entity_swap: True` proposal that says nothing about depth does not land on 10). Re-run under both: LeCaRD 0.5881 and LeCaRDv2 0.3917 -- the recorded `after`, to 4 dp, on two corpora in two languages. Tested and REFUTED as causes on their own: STRIP_SCOPE alone (0.6416 / 0.4012), depth 10 alone (0.5964 / 0.3902), SEMANTIC_USES_ROW_TEXT either way (identical), the swap view's semantic half unpinned at k=15 (0.5131 / 0.3657, further from target). Still note what `measured_from` does NOT say: weight_semantic is theta_0's 1.0 here, where this view is worth +8.57 / +1.55 pp; at 0.3 it measures inert (lever_interactions.json). The lift is a property of that operating point, not of the view."
+   },
+   "query_rewrite_append_once": {
+    "delta": 0.0009,
+    "ci95": [
+     -0.0021,
+     0.0037
+    ],
+    "base": 0.3826,
+    "after": 0.3835,
+    "theta0": 0.3885,
+    "vs_theta0": -0.005,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100
+    },
+    "_void": "The rewrite cache was empty when this ran, so this is not a measurement of the lever. See rule_lifts.json."
+   },
+   "undo_structured_view": {
+    "delta": 0.0003,
+    "ci95": [
+     -0.001,
+     0.0019
+    ],
+    "base": 0.3822,
+    "after": 0.3826,
+    "theta0": 0.3885,
+    "vs_theta0": -0.0059,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "structured_top_k": 10,
+     "weight_structured": 0.5
+    }
+   },
+   "undo_chapter_filter": {
+    "delta": 0.045,
+    "ci95": [
+     0.0354,
+     0.0552
+    ],
+    "base": 0.3376,
+    "after": 0.3826,
+    "theta0": 0.3885,
+    "vs_theta0": -0.0059,
+    "claim_pp": 0.0,
+    "old_pp": 0.0,
+    "measured_from": {
+     "fusion_mode": "rrf",
+     "semantic_top_k": 100,
+     "enable_chapter_filter": true
+    }
+   }
+  }
+ },
+ "_rescore_path": "slow",
+ "_rescore_path_note": "Measured 2026-11-12, BEFORE FAST_RESCORE defaulted on (2026-12-04), so every number in this file is a SLOW-path number and the file did not say so -- measure.py did not write the field until 2026-12-14. On COLIEE the two paths differ: this file's base 0.2358 is the slow value; the canonical fast value for the same config is 0.237801. See measurements/path_equivalence.json. The other three datasets agree between paths to 6 dp, so only COLIEE's rows are affected. Numbers are left untouched: the file is SUPERSEDED and kept as the record of what was measured then, on the path it was measured on."
 }

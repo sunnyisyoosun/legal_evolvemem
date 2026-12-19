@@ -45,8 +45,8 @@
   "COLIEE": {
    "dev_n": 236,
    "fold": "train-dev",
-   "dev_floor": 0.00631,
-   "floor_src": "median CI95 half-width over 11 config pairs on COLIEE train (n=1148, measure.py (floor)), scaled by sqrt(1148/236)=2.206 for n=236",
+   "dev_floor": 0.00611,
+   "floor_src": "median CI95 half-width over 12 config pairs on COLIEE train (n=1148, measure.py (floor)), scaled by sqrt(1148/236)=2.206 for n=236",
    "n_proposals": 8,
    "n_measured": 8,
    "n_invalid": 0,

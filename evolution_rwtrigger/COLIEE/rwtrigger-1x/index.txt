@@ -1,0 +1,5 @@
+# runs under evolution_rwtrigger/COLIEE/rwtrigger-1x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261210_15:17     rwtrigger-1x              7 hand         1 elitist    0.0029   0.2545   0.2545   0.0000

@@ -56,7 +56,7 @@ def sample_value(field: str, rng: random.Random, align: bool = True):
         if isinstance(lo, int) and isinstance(hi, int):
             return rng.randint(lo, hi)
         return round(rng.uniform(lo, hi), 3)
-    if RL._FIELD_TYPE.get(field) is bool:
+    if RL.is_bool_field(field):
         return rng.random() < 0.5
     return None
 

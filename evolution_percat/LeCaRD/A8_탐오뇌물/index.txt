@@ -1,0 +1,6 @@
+# runs under evolution_percat/A8_탐오뇌물/LeCaRD
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261214_16:34     -                         5 hand         0 elitist    0.0103   0.7535   0.7535   0.0000
+20261214_16:52     -                         7 hand         0 elitist    0.0103   0.8464   0.8464   0.0000

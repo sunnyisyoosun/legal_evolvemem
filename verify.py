@@ -362,6 +362,9 @@ def check_prompt(dataset: str) -> list[str]:
     # rather than a preference: a range that cannot express the baseline is
     # wrong whatever we believe about the optimum.
     _KNEE = 100  # measured view depth, JOURNAL 47 (k in {30, 100, 200})
+    _DEPTH_FIELDS = ("semantic_top_k", "keyword_top_k", "structured_top_k",
+                     "entity_swap_keyword_k", "entity_swap_semantic_k",
+                     "rerank_top_k", "max_context")
     _w0 = weak_config()
     for f in sorted(fields):
         _rng = (DIAG.MemoryDiagnostics.INT_RANGES.get(f)
@@ -373,7 +376,16 @@ def check_prompt(dataset: str) -> list[str]:
         if _t0 is not None and not (_lo <= _t0 <= _hi):
             fail(f"{f}: range {_rng} cannot express theta_0's own value "
                  f"{_t0} -- a proposal can only move away from the baseline")
-        if f in DIAG.MemoryDiagnostics.INT_RANGES and _hi < _KNEE:
+        # The knee is a VIEW DEPTH -- how far down a candidate list the
+        # fusion may look (JOURNAL 47 swept k in {30, 100, 200}). Applying
+        # it to every int field is a category error, and `expand_top_terms`
+        # is the field that exposed it: it counts TERMS appended to a query,
+        # its measured ceiling is 10 because m20 was refused, and demanding
+        # that it reach 100 would demand a range the measurement rejected.
+        # Named explicitly rather than matched on `_top_k`, so adding a
+        # depth field cannot opt out of the check by being spelled
+        # differently.
+        if f in _DEPTH_FIELDS and _hi < _KNEE:
             fail(f"{f}: range {_rng} cannot reach the measured knee "
                  f"{_KNEE} (JOURNAL 47)")
 
@@ -450,6 +462,10 @@ def check_levers() -> list[str]:
             fail(f"{l.name}: status {l.status!r} not in {REG.STATUSES}")
         if l.status == "vacant" and (l.fields or l.shares):
             fail(f"{l.name}: a vacant cell cannot own or read fields")
+        if l.status == "pending" and (l.fields or l.shares):
+            fail(f"{l.name}: a pending cell declares its field in "
+                 f"PENDING_FIELDS, not in `fields` -- `fields` means owned "
+                 f"AND proposable everywhere else in the gate")
 
     # R2 -- coordinate uniqueness among ACTIVE levers. A waiver on either side
     # downgrades the collision to a reported known duplicate: the resolution
@@ -458,7 +474,13 @@ def check_levers() -> list[str]:
     # disabled. A collision with NO waiver is a hard failure.
     seen: dict[tuple, REG.Lever] = {}
     waived: list[str] = []
-    for l in REG.active():
+    # ACTIVE + PENDING. A pending lever is implemented and running whenever
+    # its field is non-zero, so it occupies its cell as surely as an active
+    # one; leaving it out of R2 would have let a second expansion lever be
+    # added without the gate noticing, which is the whole point of the rule.
+    # Retired and vacant stay out, as before: they occupy a coordinate but
+    # run no code.
+    for l in REG.active() + REG.PENDING:
         c = REG.coordinate(l)
         if c in seen:
             other = seen[c]
@@ -502,6 +524,27 @@ def check_levers() -> list[str]:
         for f in l.fields + l.shares:
             if f not in real:
                 fail(f"{l.name}: {f} is not a RetrievalConfig field")
+
+    # A PENDING field is the state the registry was blindest to: it exists
+    # in the vendor dataclass, it changes rankings, and before 2026-12-17 no
+    # tuple named it, so neither the drift check nor the action-space check
+    # could see it. Both halves are asserted here -- it must BE a field, and
+    # it must NOT be proposable, because the whole point of the tuple is that
+    # the loop cannot reach it yet.
+    for f, owner in sorted(REG.PENDING_FIELDS.items()):
+        if f not in real:
+            fail(f"pending {owner}: {f} is not a RetrievalConfig field")
+        if f in proposable:
+            fail(f"pending {owner}: {f} IS proposable -- it was promoted "
+                 f"into the action space without leaving PENDING, so the "
+                 f"loop can move a knob no lever owns")
+        if f in owned:
+            fail(f"{f} is owned by {owned[f]} and also listed as pending")
+    _pnames = {l.name for l in REG.PENDING}
+    for f, owner in sorted(REG.PENDING_FIELDS.items()):
+        if owner not in _pnames:
+            fail(f"PENDING_FIELDS[{f}] names {owner!r}, which is not in "
+                 f"PENDING")
 
     # ── the three recipe types (METHODOLOGY 3) ────────────────────────────
     # Bundle: `__post_init__` makes a single-field bundle unconstructible, so
@@ -592,6 +635,11 @@ def check_levers() -> list[str]:
     for l in REG.VACANT:
         print(f"    vacant cell: {l.name} "
               f"({l.input}, {l.scorer}, {l.combine})")
+    for l in REG.PENDING:
+        own = sorted(f for f, n in REG.PENDING_FIELDS.items() if n == l.name)
+        print(f"    pending cell: {l.name} "
+              f"({l.input}, {l.scorer}, {l.combine}) -- implemented, "
+              f"not proposable: {', '.join(own) or 'no field'}")
     for l in REG.RETIRED:
         print(f"    retired cell: {l.name} "
               f"({l.input}, {l.scorer}, {l.combine}) -- kept so R2 guards it")
@@ -2035,18 +2083,90 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
                    "TPE (cap)": "tpecapalign-5x",
                    "TPE (uncapped)": "tpealign-5x",
                    "TPE (cap 없음)": "tpealign-5x"}
-    ALIGNED = {"loop": "final-5x", "random": "randalign-5x",
-               "TPE (capped)": "tpecapalign-5x",
-               "TPE (uncapped)": "tpealign-5x"}
+    # Per DATASET, not global. COLIEE's corpus was replaced by the
+    # deduplicated one on 2026-12-15 (PAPER 9.6), so its §4.2 rows come from
+    # the `*dedup-5x` labels -- the original-corpus arms are still in
+    # control_arms.json and still true, but they describe a corpus the paper
+    # no longer reports. Pointing the check at the old labels would demand
+    # that §4.2 print numbers from a corpus the table's own floor and θ₀ do
+    # not belong to, which is the mismatch this whole check exists to catch.
+    _ALIGNED = {"loop": "final-5x", "random": "randalign-5x",
+                "TPE (capped)": "tpecapalign-5x",
+                "TPE (uncapped)": "tpealign-5x"}
+    _DEDUP = {"loop": "dedup-5x", "random": "randdedup-5x",
+              "TPE (capped)": "tpecapdedup-5x",
+              "TPE (uncapped)": "tpededup-5x"}
+    ALIGNED_OF = {"LeCaRDv2": _ALIGNED, "LEGAR_stricter": _ALIGNED,
+                  "COLIEE": _DEDUP}
     ARMS = "measurements/control_arms.json"
     PLAT = "measurements/doc_field_plateau_full.json"
 
-    def _need(val: str, where: str, why: str):
-        """`val` must appear in EVERY edition; name the ones it does not."""
-        miss = [f for f in norm if val not in norm[f]]
+    def _section(text: str, num: str) -> str | None:
+        """The body of section `num` ("4.1", "9.2", "3"), or None if absent.
+
+        Headings are `## 3. ...` / `### 4.1 ...` in both editions. The body
+        runs to the next heading of the SAME OR SHALLOWER depth, so §4.1's
+        body stops at §4.2 and §4's body contains both.
+        """
+        depth = 2 + num.count(".")
+        head = _re.compile(rf"^#{{2,}} {_re.escape(num)}[. ]")
+        out, on, lvl = [], False, 0
+        for ln in text.split("\n"):
+            if ln.startswith("#"):
+                h = len(ln) - len(ln.lstrip("#"))
+                if head.match(ln):
+                    on, lvl = True, h
+                    continue
+                if on and h <= lvl:
+                    break
+            if on:
+                out.append(ln)
+        return "\n".join(out) if on else None
+
+    def _need(val: str, where: str, why: str, line_must: str = ""):
+        """`val` must appear in EVERY edition, IN THE SECTION `where` names.
+
+        This used to ask only whether `val` occurred somewhere in the
+        document, which any other cell printing the same number satisfies.
+        On 2026-12-15 COLIEE's §4.1 gap went stale (+0.0114 while the
+        generator said +0.0111) and the check PASSED, because "+0.0111"
+        happened to appear in §4.2's LEGAR row, in §3's seed list and in
+        §8's CI. The §4.2 grid check was already fixed this way once -- "a
+        table is a grid; check the grid" -- and this is the same repair for
+        the scalar claims: scope the search to the section that owns them,
+        and optionally to a line naming the subject.
+
+        `where` begins with the section ("§4.1 COLIEE gap"); if it does not,
+        the search falls back to the whole document and SAYS SO, because a
+        silent fallback is how the hole got here.
+        """
+        m = _re.match(r"§(\d+(?:\.\d+)?)", where)
+        src = ARMS if "plateau" not in where else PLAT
+        miss, nosec = [], []
+        for f in norm:
+            body = _section(norm[f], m.group(1)) if m else None
+            if m and body is None:
+                nosec.append(f)
+                continue
+            hay = body if body is not None else norm[f]
+            if line_must:
+                ok = any(val in ln and line_must in ln
+                         for ln in hay.split("\n"))
+            else:
+                ok = val in hay
+            if not ok:
+                miss.append(f)
+        if nosec:
+            fail(f"{where}: {', '.join(nosec)} has no section "
+                 f"{m.group(1)} -- the check cannot be scoped, and an "
+                 f"unscoped check is satisfied by any cell printing {val}")
         if miss:
-            fail(f"{where}: {val} is in {ARMS if 'plateau' not in where else PLAT} "
-                 f"but not in {', '.join(miss)} -- {why}")
+            where_txt = (f"in section {m.group(1)}" if m else
+                         "anywhere (UNSCOPED: `where` names no section)")
+            if line_must:
+                where_txt += f", on a line naming {line_must!r}"
+            fail(f"{where}: {val} is in {src} but not {where_txt} of "
+                 f"{', '.join(miss)} -- {why}")
 
     if not _os.path.isfile(ARMS):
         fail(f"{ARMS} is missing: run `python3 arm_table.py`. The §4 tables "
@@ -2086,7 +2206,21 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
                     continue
                 cells = [c.strip() for c in s.strip("|").split("|")]
                 arm = _re.sub(r"[*`]", "", cells[0]).strip()
-                key = ARM_ALIASES.get(arm)
+                # The row name is the same in every block ("루프"), but the
+                # label behind it is per dataset once one corpus has been
+                # re-based. File the row under the label its OWN block uses.
+                _names = {"loop": ("loop", "루프"),
+                          "random": ("random", "무작위"),
+                          "TPE (capped)": ("TPE (capped)", "TPE (cap)"),
+                          "TPE (uncapped)": ("TPE (uncapped)", "TPE (cap 없음)")}
+                key = None
+                for _a, _spellings in _names.items():
+                    if arm in _spellings:
+                        key = ALIGNED_OF.get(ds_, ARM_ALIASES).get(_a) \
+                            if ds_ in ALIGNED_OF else ARM_ALIASES.get(arm)
+                        break
+                if key is None:
+                    key = ARM_ALIASES.get(arm)
                 if key:
                     out[(ds_, key)] = [_re.sub(r"[*`]", "", c).strip()
                                        for c in cells[1:]]
@@ -2097,7 +2231,7 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
             for ds in ("LeCaRDv2", "COLIEE", "LEGAR_stricter"):
                 if ds not in ca:
                     continue
-                for arm, label in ALIGNED.items():
+                for arm, label in ALIGNED_OF[ds].items():
                     row = ca[ds].get(label)
                     if not row:
                         fail(f"{ARMS}/{ds} has no `{label}`: §4.2's "
@@ -2128,24 +2262,26 @@ def check_manuscripts(_text: dict | None = None) -> list[str]:
                 fail(f"{ARMS} has no {ds}: §4.2 reports a matched table for "
                      f"it, so the table is quoting something else")
                 continue
-            for arm, label in ALIGNED.items():
+            for arm, label in ALIGNED_OF[ds].items():
                 row = ca[ds].get(label)
                 if not row:
                     continue
                 _need(f"{row['floor']['test']:.5f}".rstrip("0"),
                       f"§4.2 {ds} test floor",
-                      "the floor is what makes a Δ a result")
+                      "the floor is what makes a Δ a result",
+                      line_must="LEGAR" if ds == "LEGAR_stricter" else ds)
             # the gap §4.1 and the abstract both quote
-            loop = ca[ds][ALIGNED["loop"]]["test"]["mean"]
+            loop = ca[ds][ALIGNED_OF[ds]["loop"]]["test"]["mean"]
             best = max(ca[ds][l]["test"]["mean"]
-                       for a_, l in ALIGNED.items()
+                       for a_, l in ALIGNED_OF[ds].items()
                        if a_ != "loop" and ca[ds].get(l))
             _need(f"{round(loop - best, 4):+.4f}", f"§4.1 {ds} gap",
                   "the loop-minus-best-control gap is the paper's headline "
-                  "number and must come from the generator")
+                  "number and must come from the generator",
+                  line_must="LEGAR" if ds == "LEGAR_stricter" else ds)
             # the correction is its own evidence: after alignment no
             # selected config may lie outside the loop's cage
-            for arm, label in ALIGNED.items():
+            for arm, label in ALIGNED_OF[ds].items():
                 row = ca[ds].get(label) or {}
                 if row.get("outside_loop_cage"):
                     fail(f"§4.1 {ds} {arm}: outside_loop_cage="

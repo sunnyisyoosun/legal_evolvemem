@@ -1,0 +1,166 @@
+INFO BM25 index built
+INFO Index ready: 55192 docs, 135009 persons, 9130 locations, 16555 entities, 3180 topics, 3165 topic_tokens
+index: 55192 docs, 16.7s
+576 queries, split=train
+acceptance threshold: 0.00230 -- median CI95 half-width over 12 config pairs on LeCaRDv2 train (n=576, measure.py (floor))
+  a round must beat the incumbent best by more than 0.23 pp to be accepted
+rules: REFUSED strip_normalize: ci (delta +0.0051, CI95 [-0.00056, 0.01057])
+action space: 11 measured-effective field(s) + per_category_overrides (of 49 in RetrievalConfig)
+  dropped for this dataset: enable_query_rewrite (every measured rule was refused on this dataset: strip_normalize -- ci (delta +0.0051, CI95 [-0.00056, 0.01057]))
+  dropped for this dataset: enable_rerank, rerank_top_k, rerank_alpha (rerank cache covers 640/800 = 80.0% of LeCaRDv2, under 95%; /home/yoosun/legal/evolve_legal/cache/rerank)
+diagnosis prompt: zh (LeCaRDv2)
+run folder: evolution_rwtrigger/LeCaRDv2/rwtrigger-lcv2-5x/20261210_16:49_3
+run config -> evolution_rwtrigger/LeCaRDv2/rwtrigger-lcv2-5x/20261210_16:49_3/config.yaml
+recipes: dropped 1 card(s) that cannot act on LeCaRDv2: query_rewrite_append_once
+recipe text: zh for 4/4 cards
+step cap: 2 field(s)/round  |  update rule: elitist
+meta-analyzer: LLM call disabled (elitist discards its plan); 1 diagnosis call per round
+INFO ============================================================
+INFO Evolution Round 0 | 55192 memories | config={'semantic_top_k': 0, 'keyword_top_k': 100, 'structured_top_k': 0, 'max_context': 100, 'enable_entity_swap': False, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 100, 'fusion_mode': 'keyword_only', 'weight_semantic': 1.0, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.4904
+INFO   [100/576] primary=0.4235
+INFO   [150/576] primary=0.4332
+INFO   [200/576] primary=0.4153
+INFO   [250/576] primary=0.4089
+INFO   [300/576] primary=0.3976
+INFO   [350/576] primary=0.3984
+INFO   [400/576] primary=0.3926
+INFO   [450/576] primary=0.3909
+INFO   [500/576] primary=0.3917
+INFO   [550/576] primary=0.3847
+INFO Round 0: F1=0.3885, Zero=14/576
+INFO Round 0 complete: F1=0.3885, improvements=['semantic_top_k: 0 -> 100', 'fusion_mode: keyword_only -> rrf', 'weight_semantic: 1.0 -> 0.6']
+INFO ============================================================
+INFO Evolution Round 1 | 55192 memories | config={'semantic_top_k': 100, 'keyword_top_k': 100, 'structured_top_k': 0, 'max_context': 100, 'enable_entity_swap': False, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 100, 'fusion_mode': 'rrf', 'weight_semantic': 0.6, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.4940
+INFO   [100/576] primary=0.4403
+INFO   [150/576] primary=0.4395
+INFO   [200/576] primary=0.4220
+INFO   [250/576] primary=0.4157
+INFO   [300/576] primary=0.4017
+INFO   [350/576] primary=0.4030
+INFO   [400/576] primary=0.3995
+INFO   [450/576] primary=0.3988
+INFO   [500/576] primary=0.4008
+INFO   [550/576] primary=0.3948
+INFO Round 1: F1=0.3986, Zero=15/576
+INFO Round 1 complete: F1=0.3986, improvements=['ELITISM-ACCEPT: delta=+0.0101, new best', 'enable_entity_swap: False -> True', 'structured_top_k: 0 -> 100']
+INFO ============================================================
+INFO Evolution Round 2 | 55192 memories | config={'semantic_top_k': 100, 'keyword_top_k': 100, 'structured_top_k': 100, 'max_context': 100, 'enable_entity_swap': True, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 100, 'fusion_mode': 'rrf', 'weight_semantic': 0.6, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.5049
+INFO   [100/576] primary=0.4441
+INFO   [150/576] primary=0.4476
+INFO   [200/576] primary=0.4310
+INFO   [250/576] primary=0.4253
+INFO   [300/576] primary=0.4120
+INFO   [350/576] primary=0.4130
+INFO   [400/576] primary=0.4077
+INFO   [450/576] primary=0.4065
+INFO   [500/576] primary=0.4086
+INFO   [550/576] primary=0.4019
+INFO Round 2: F1=0.4052, Zero=12/576
+INFO Round 2 complete: F1=0.4052, improvements=['ELITISM-ACCEPT: delta=+0.0066, new best', 'semantic_top_k: 100 -> 200', 'enable_entity_swap: True -> False']
+INFO ============================================================
+INFO Evolution Round 3 | 55192 memories | config={'semantic_top_k': 200, 'keyword_top_k': 100, 'structured_top_k': 100, 'max_context': 100, 'enable_entity_swap': False, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 100, 'fusion_mode': 'rrf', 'weight_semantic': 0.6, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.5038
+INFO   [100/576] primary=0.4468
+INFO   [150/576] primary=0.4416
+INFO   [200/576] primary=0.4268
+INFO   [250/576] primary=0.4216
+INFO   [300/576] primary=0.4074
+INFO   [350/576] primary=0.4085
+INFO   [400/576] primary=0.4051
+INFO   [450/576] primary=0.4042
+INFO   [500/576] primary=0.4057
+INFO   [550/576] primary=0.3993
+INFO Round 3: F1=0.4028, Zero=14/576
+INFO Round 3 complete: F1=0.4028, improvements=['ELITISM-REJECT: delta=-0.0024 ≤ threshold, revert to round 2 (f1=0.4052)', 'structured_top_k: 100 -> 0', 'entity_swap_keyword_k: 100 -> 200']
+INFO ============================================================
+INFO Evolution Round 4 | 55192 memories | config={'semantic_top_k': 100, 'keyword_top_k': 100, 'structured_top_k': 0, 'max_context': 100, 'enable_entity_swap': True, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 200, 'fusion_mode': 'rrf', 'weight_semantic': 0.6, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.5047
+INFO   [100/576] primary=0.4435
+INFO   [150/576] primary=0.4476
+INFO   [200/576] primary=0.4303
+INFO   [250/576] primary=0.4239
+INFO   [300/576] primary=0.4108
+INFO   [350/576] primary=0.4116
+INFO   [400/576] primary=0.4065
+INFO   [450/576] primary=0.4048
+INFO   [500/576] primary=0.4068
+INFO   [550/576] primary=0.4001
+INFO Round 4: F1=0.4037, Zero=12/576
+INFO Round 4 complete: F1=0.4037, improvements=['ELITISM-REJECT: delta=-0.0016 ≤ threshold, revert to round 2 (f1=0.4052)', 'structured_top_k: 100 -> 0', 'keyword_top_k: 100 -> 200']
+INFO ============================================================
+INFO Evolution Round 5 | 55192 memories | config={'semantic_top_k': 100, 'keyword_top_k': 200, 'structured_top_k': 0, 'max_context': 100, 'enable_entity_swap': True, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 100, 'fusion_mode': 'rrf', 'weight_semantic': 0.6, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.5044
+INFO   [100/576] primary=0.4457
+INFO   [150/576] primary=0.4486
+INFO   [200/576] primary=0.4305
+INFO   [250/576] primary=0.4239
+INFO   [300/576] primary=0.4108
+INFO   [350/576] primary=0.4115
+INFO   [400/576] primary=0.4060
+INFO   [450/576] primary=0.4044
+INFO   [500/576] primary=0.4065
+INFO   [550/576] primary=0.3997
+INFO Round 5: F1=0.4034, Zero=11/576
+INFO Round 5 complete: F1=0.4034, improvements=['ELITISM-REJECT: delta=-0.0019 ≤ threshold, revert to round 2 (f1=0.4052)', 'semantic_top_k: 100 -> 200', 'entity_swap_keyword_k: 100 -> 200']
+INFO ============================================================
+INFO Evolution Round 6 | 55192 memories | config={'semantic_top_k': 200, 'keyword_top_k': 100, 'structured_top_k': 100, 'max_context': 100, 'enable_entity_swap': True, 'entity_swap_semantic_k': 15, 'entity_swap_keyword_k': 200, 'fusion_mode': 'rrf', 'weight_semantic': 0.6, 'weight_keyword': 1.0, 'weight_structured': 0.5, 'enable_rerank': False, 'rerank_top_k': 0, 'rerank_alpha': 1.0, 'enable_query_rewrite': False, 'query_rewrite_repeat': 1, 'enable_chapter_filter': False, 'time_decay_half_life_days': None, 'recency_weight': 0.0, 'reference_date': None, 'reflection_rounds': 0, 'answer_style': 'concise', 'per_category_overrides': {}, 'enable_query_decomposition': False, 'decomposition_max_subqs': 3, 'decomposition_merge_top_k': 10, 'enable_intent_planning': False, 'intent_max_subqs': 4, 'intent_merge_top_k': 15, 'intent_final_context': 25, 'enable_coverage_reflection': False, 'coverage_max_rounds': 2, 'coverage_gap_max_queries': 3, 'enable_kg_expansion': False, 'kg_expand_top_k': 10, 'kg_seed_top_k': 10, 'kg_min_score': 2.0, 'kg_keep_strategy': 'replace_tail', 'enable_answer_verification': False, 'verification_style': 'strict', 'locomo_cat5_mcq': False, 'locomo_cat1_single_fact': False, 'locomo_cat2_temporal_format': False, 'locomo_cat3_inferential_nuanced': False, 'locomo_cat4_verbatim_copy': False, 'answer_model': None, 'answer_model_ensemble': None, 'mmr_diversity_weight': 0.0, 'mmr_candidate_pool': 40}
+INFO ============================================================
+INFO   [50/576] primary=0.5093
+INFO   [100/576] primary=0.4480
+INFO   [150/576] primary=0.4495
+INFO   [200/576] primary=0.4330
+INFO   [250/576] primary=0.4277
+INFO   [300/576] primary=0.4143
+INFO   [350/576] primary=0.4152
+INFO   [400/576] primary=0.4103
+INFO   [450/576] primary=0.4093
+INFO   [500/576] primary=0.4105
+INFO   [550/576] primary=0.4040
+INFO Round 6: F1=0.4074, Zero=13/576
+  clamp semantic_top_k=400: unreachable -> 200 (range 0..200) == current, change dropped
+INFO Round 6 complete: F1=0.4074, improvements=['ELITISM-SOFT-ACCEPT: delta=+0.0022 (below +0.002 threshold, kept as new baseline)']
+INFO 
+Evolution Trajectory:
+  Round 0: F1=0.3885 (zero=14/576, mems=55192)
+  Round 1: F1=0.3986 (zero=15/576, mems=55192)
+  Round 2: F1=0.4052 (zero=12/576, mems=55192)
+  Round 3: F1=0.4028 (zero=14/576, mems=55192)
+  Round 4: F1=0.4037 (zero=12/576, mems=55192)
+  Round 5: F1=0.4034 (zero=11/576, mems=55192)
+  Round 6: F1=0.4074 (zero=13/576, mems=55192) <-- BEST
+
+Best: Round 6 F1=0.4074
+
+Evolution Trajectory:
+  Round 0: F1=0.3885 (zero=14/576, mems=55192)
+  Round 1: F1=0.3986 (zero=15/576, mems=55192)
+  Round 2: F1=0.4052 (zero=12/576, mems=55192)
+  Round 3: F1=0.4028 (zero=14/576, mems=55192)
+  Round 4: F1=0.4037 (zero=12/576, mems=55192)
+  Round 5: F1=0.4034 (zero=11/576, mems=55192)
+  Round 6: F1=0.4074 (zero=13/576, mems=55192) <-- BEST
+
+Best: Round 6 F1=0.4074
+Evolution integrity: all 7 diagnosis calls OK
+best config -> evolution_rwtrigger/LeCaRDv2/rwtrigger-lcv2-5x/20261210_16:49_3/best_config.json
+run files: renamed the engine's `f1` keys to NDCG@30 in 8 file(s)
+
+# runs under evolution_rwtrigger/LeCaRDv2/rwtrigger-lcv2-5x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261210_16:49     rwtrigger-lcv2-5x         6 hand         3 elitist    0.0023        -   0.4050        -
+20261210_16:49_2   rwtrigger-lcv2-5x         6 hand         5 elitist    0.0023        -   0.4083        -
+20261210_16:49_3   rwtrigger-lcv2-5x         7 hand         4 elitist    0.0023   0.4074   0.4052   0.0022
+20261210_16:49_4   rwtrigger-lcv2-5x         7 hand         1 elitist    0.0023   0.4027   0.4010   0.0017
+20261210_16:49_5   rwtrigger-lcv2-5x         6 hand         2 elitist    0.0023        -   0.4081        -
+

@@ -1,0 +1,4 @@
+mode=slow  FAST_RESCORE=False  device=cuda:2
+[tokenizer] English: spaCy 로드 성공
+COLIEE train n=1148  base=0.235829  recorded=0.2358  diff=+0.000029
+per-query scores -> results/coliee_base_slow.json

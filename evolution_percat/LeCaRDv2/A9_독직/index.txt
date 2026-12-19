@@ -1,0 +1,5 @@
+# runs under evolution_percat/A9_독직/LeCaRDv2
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261214_16:25     -                         7 hand         0 elitist    0.0023   0.5260   0.5260   0.0000

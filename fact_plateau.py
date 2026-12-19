@@ -72,7 +72,14 @@ for ds in ("LeCaRD", "LeCaRDv2", "COLIEE", "LEGAR_stricter"):
                "gap_change_ci95": [round(lo, 6), round(hi, 6)],
                "floor": round(floor, 5), "plateau_src": src, "n": len(ta)}
 os.makedirs("measurements", exist_ok=True)
-p = "measurements/doc_field_plateau.json"
+# The name the GATE reads and every document names (verify.py 4c21, PAPER
+# §12, AUDIT.md, RESULTS.md). It used to be `doc_field_plateau.json`, with
+# `scripts/resume_all.sh` copying that to `_full.json` afterwards -- and the
+# copy was guarded by `[ ! -f ..._full.json ]`, so a RE-RUN of this script
+# updated the plain file and the gate kept reading the stale `_full` one. The
+# documented reproduction command (`python3 fact_plateau.py`) therefore could
+# not refresh the file it is documented as producing. One name instead.
+p = "measurements/doc_field_plateau_full.json"
 on = {}
 if os.path.exists(p):
     try:

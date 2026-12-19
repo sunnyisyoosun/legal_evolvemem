@@ -1,0 +1,159 @@
+{
+ "LeCaRDv2": {
+  "split": "train",
+  "depth": 100,
+  "probe_weight": 0.5,
+  "extreme_weight": 1000.0,
+  "ref_scope": "text_only",
+  "bases": {
+   "rrf": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 76,
+    "order_movable": 96,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 576,
+    "PASS": true
+   },
+   "weighted_sum": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 76,
+    "order_movable": 96,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 576,
+    "PASS": true
+   }
+  }
+ },
+ "_rescore_path": "fast",
+ "COLIEE": {
+  "split": "train",
+  "depth": 100,
+  "probe_weight": 0.5,
+  "extreme_weight": 1000.0,
+  "ref_scope": "text_only",
+  "bases": {
+   "rrf": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 650,
+    "order_movable": 700,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 1148,
+    "PASS": true
+   },
+   "weighted_sum": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 649,
+    "order_movable": 700,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 1148,
+    "PASS": true
+   }
+  }
+ },
+ "LeCaRD": {
+  "split": "train",
+  "depth": 100,
+  "probe_weight": 0.5,
+  "extreme_weight": 1000.0,
+  "ref_scope": "text_only",
+  "bases": {
+   "rrf": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 3,
+    "order_movable": 3,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 79,
+    "PASS": true
+   },
+   "weighted_sum": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 3,
+    "order_movable": 3,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 79,
+    "PASS": true
+   }
+  }
+ },
+ "LEGAR_stricter": {
+  "split": "train",
+  "depth": 100,
+  "probe_weight": 0.5,
+  "extreme_weight": 1000.0,
+  "ref_scope": "text_only",
+  "bases": {
+   "rrf": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 3580,
+    "order_movable": 4224,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 4228,
+    "PASS": true
+   },
+   "weighted_sum": {
+    "identity_ok": true,
+    "identity_mismatches": [],
+    "identity_n_mismatch": 0,
+    "set_invariant_ok": true,
+    "set_mismatches": [],
+    "order_moved": 3580,
+    "order_movable": 4224,
+    "order_changed_ok": true,
+    "inversions": 0,
+    "monotone_ok": true,
+    "inversions_measured_on": "g(c), shape=bin",
+    "queries_checked": 4228,
+    "PASS": true
+   }
+  }
+ }
+}

@@ -68,9 +68,11 @@ if [ "$(ls embeddings/*_cases_m3fact.npy 2>/dev/null | wc -l)" -eq 4 ] \
   # 2026-12-05: 이 줄은 스크래치패드 경로를 가리켰다. 그 디렉터리는 재부팅이나
   # 정리로 비워질 수 있으므로, 세션이 죽어도 이어지는 것을 목표로 한 스크립트가
   # 세션 임시 파일에 의존하고 있었다. 저장소로 옮겼다.
-  ALLOW_TEST=1 FAST_RESCORE=1 PYTHONPATH=. python3 -u fact_plateau.py \
-    >> $L 2>&1 && cp measurements/doc_field_plateau.json \
-    measurements/doc_field_plateau_full.json
+  # 2026-12-14: `cp doc_field_plateau.json doc_field_plateau_full.json` 이
+  # 여기 있었다. 스크립트가 직접 `_full` 에 쓰도록 바꿨으므로 복사는 없앴다 --
+  # 복사본이 있으면 `python3 fact_plateau.py` 를 손으로 돌렸을 때 게이트가
+  # 읽는 파일이 갱신되지 않는다.
+  ALLOW_TEST=1 FAST_RESCORE=1 PYTHONPATH=. python3 -u fact_plateau.py >> $L 2>&1
 fi
 
 # 측정이 끝나면 표를 **자동으로** 쓴다. 손으로 옮겨 적으면 숫자 하나가

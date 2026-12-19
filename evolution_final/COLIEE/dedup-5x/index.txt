@@ -1,0 +1,9 @@
+# runs under evolution_final/COLIEE/dedup-5x
+# engine: the engine's own best. replay: re-decided with the threshold applied to the incumbent too.
+folder             label                  rnds recipes   seed rule          thr   engine   replay    drift
+----------------------------------------------------------------------------------------------------------
+20261215_11:42     dedup-5x                  7 bundles      1 elitist    0.0028   0.2635   0.2635   0.0000
+20261215_12:02     dedup-5x                  7 bundles      2 elitist    0.0028   0.2658   0.2651   0.0007
+20261215_12:24     dedup-5x                  7 bundles      3 elitist    0.0028   0.2574   0.2568   0.0007
+20261215_12:45     dedup-5x                  7 bundles      4 elitist    0.0028   0.2643   0.2643   0.0000
+20261215_13:02     dedup-5x                  7 bundles      5 elitist    0.0028   0.2618   0.2618   0.0000

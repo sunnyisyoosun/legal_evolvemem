@@ -1,0 +1,443 @@
+{
+ "_generator": "adjudicate.py",
+ "_method": "wy",
+ "families": {
+  "prior-ref-sweep": {
+   "family": "prior-ref-sweep",
+   "kind": "search",
+   "measured": 52,
+   "declared": 52,
+   "declared_unit": "cell",
+   "declared_from": "데이터셋별 (base 2 × shape 수 × len(measure.PRIOR_G2_LAMBDAS)) + base 2 × len(measure.PRIOR_G2_VIEW_W)",
+   "status": "adjudicated",
+   "method": "wy",
+   "with_evidence": 52,
+   "excluded_contaminated": 0,
+   "contamination_reasons": [],
+   "groups": {
+    "576": 14,
+    "1148": 14,
+    "4228": 24
+   },
+   "significant": 9,
+   "rows": {
+    "LeCaRDv2/cells/rrf|view|w1.0": {
+     "t": -17.5729,
+     "p_adj": 0.0005,
+     "significant": true,
+     "direction": "down",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|view|w1.0": {
+     "t": -15.7762,
+     "p_adj": 0.0005,
+     "significant": true,
+     "direction": "down",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/rrf|bin|0.1": {
+     "t": 3.4,
+     "p_adj": 0.03248,
+     "significant": true,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/rrf|bin|0.05": {
+     "t": 3.3594,
+     "p_adj": 0.03448,
+     "significant": true,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/rrf|view|w0.25": {
+     "t": 2.9113,
+     "p_adj": 0.04948,
+     "significant": true,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|bin|0.05": {
+     "t": 2.8778,
+     "p_adj": 0.04948,
+     "significant": true,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|bin|0.1": {
+     "t": 2.6111,
+     "p_adj": 0.06547,
+     "significant": false,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/rrf|bin|0.25": {
+     "t": 2.5589,
+     "p_adj": 0.06547,
+     "significant": false,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|bin|0.25": {
+     "t": 1.5626,
+     "p_adj": 0.31134,
+     "significant": false,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|view|w0.25": {
+     "t": -1.5138,
+     "p_adj": 0.31134,
+     "significant": false,
+     "direction": "down",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|bin|1.0": {
+     "t": -0.9926,
+     "p_adj": 0.45777,
+     "significant": false,
+     "direction": "down",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/rrf|bin|1.0": {
+     "t": -0.6552,
+     "p_adj": 0.65717,
+     "significant": false,
+     "direction": "down",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/weighted_sum|bin|0.5": {
+     "t": -0.653,
+     "p_adj": 0.65717,
+     "significant": false,
+     "direction": "down",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "LeCaRDv2/cells/rrf|bin|0.5": {
+     "t": 0.1922,
+     "p_adj": 0.85907,
+     "significant": false,
+     "direction": "up",
+     "n": 576,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|bin|0.05": {
+     "t": 3.147,
+     "p_adj": 0.01549,
+     "significant": true,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|bin|0.1": {
+     "t": 2.2508,
+     "p_adj": 0.12194,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|bin|1.0": {
+     "t": -2.1799,
+     "p_adj": 0.13443,
+     "significant": false,
+     "direction": "down",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|view|w0.25": {
+     "t": 1.7502,
+     "p_adj": 0.31034,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|bin|0.05": {
+     "t": 1.6723,
+     "p_adj": 0.33383,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|bin|0.5": {
+     "t": -1.3928,
+     "p_adj": 0.47576,
+     "significant": false,
+     "direction": "down",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|bin|1.0": {
+     "t": -1.3705,
+     "p_adj": 0.47576,
+     "significant": false,
+     "direction": "down",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|bin|0.1": {
+     "t": 1.3093,
+     "p_adj": 0.51974,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|view|w1.0": {
+     "t": -1.2246,
+     "p_adj": 0.54673,
+     "significant": false,
+     "direction": "down",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|bin|0.5": {
+     "t": -1.1594,
+     "p_adj": 0.55372,
+     "significant": false,
+     "direction": "down",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|bin|0.25": {
+     "t": 1.1243,
+     "p_adj": 0.55672,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|bin|0.25": {
+     "t": 0.6484,
+     "p_adj": 0.82059,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/weighted_sum|view|w0.25": {
+     "t": 0.4733,
+     "p_adj": 0.83108,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "COLIEE/cells/rrf|view|w1.0": {
+     "t": 0.2102,
+     "p_adj": 0.83258,
+     "significant": false,
+     "direction": "up",
+     "n": 1148,
+     "k_in_group": 14
+    },
+    "LEGAR_stricter/cells/rrf|idf|0.25": {
+     "t": 3.4655,
+     "p_adj": 0.009,
+     "significant": true,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|idf|0.5": {
+     "t": 3.4577,
+     "p_adj": 0.009,
+     "significant": true,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|idf|0.1": {
+     "t": 2.8111,
+     "p_adj": 0.05547,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|view|w1.0": {
+     "t": -2.7204,
+     "p_adj": 0.06697,
+     "significant": false,
+     "direction": "down",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|idf|0.25": {
+     "t": 2.3098,
+     "p_adj": 0.17741,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|bin|0.1": {
+     "t": 2.2197,
+     "p_adj": 0.21239,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|view|w0.25": {
+     "t": 2.2032,
+     "p_adj": 0.21789,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|view|w1.0": {
+     "t": -2.1966,
+     "p_adj": 0.21789,
+     "significant": false,
+     "direction": "down",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|idf|1.0": {
+     "t": 1.9607,
+     "p_adj": 0.31334,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|bin|0.25": {
+     "t": 1.926,
+     "p_adj": 0.32384,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|idf|0.05": {
+     "t": 1.7736,
+     "p_adj": 0.42179,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|bin|0.05": {
+     "t": 1.7207,
+     "p_adj": 0.42529,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|idf|0.05": {
+     "t": 1.6879,
+     "p_adj": 0.42529,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|idf|0.5": {
+     "t": 1.393,
+     "p_adj": 0.57721,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|bin|0.05": {
+     "t": 1.3232,
+     "p_adj": 0.6062,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|bin|0.1": {
+     "t": 1.1706,
+     "p_adj": 0.68966,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|idf|0.1": {
+     "t": 0.9901,
+     "p_adj": 0.78861,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|bin|0.25": {
+     "t": 0.9298,
+     "p_adj": 0.78861,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|view|w0.25": {
+     "t": 0.7196,
+     "p_adj": 0.84658,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|bin|0.5": {
+     "t": 0.5307,
+     "p_adj": 0.88856,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|idf|1.0": {
+     "t": -0.4007,
+     "p_adj": 0.93803,
+     "significant": false,
+     "direction": "down",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/rrf|bin|1.0": {
+     "t": 0.3397,
+     "p_adj": 0.93803,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|bin|1.0": {
+     "t": 0.2226,
+     "p_adj": 0.93803,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    },
+    "LEGAR_stricter/cells/weighted_sum|bin|0.5": {
+     "t": 0.2216,
+     "p_adj": 0.93803,
+     "significant": false,
+     "direction": "up",
+     "n": 4228,
+     "k_in_group": 24
+    }
+   }
+  }
+ }
+}

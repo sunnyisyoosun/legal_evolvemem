@@ -1,0 +1,7 @@
+LeCaRD           n=   79  mean=0.556962
+LeCaRDv2         n=  576  mean=0.382569
+[tokenizer] English: spaCy 로드 성공
+COLIEE           n= 1148  mean=0.235829
+[tokenizer] Korean: python-mecab-ko 로드 성공
+LEGAR_stricter   n= 4228  mean=0.061640
+-> results/path_equivalence_slow.json

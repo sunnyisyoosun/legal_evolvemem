@@ -1,0 +1,78 @@
+{
+ "LeCaRDv2": {
+  "split": "train",
+  "depth": 100,
+  "n": 120,
+  "probe_terms": 20,
+  "identity_pass": true,
+  "identity_bad": [],
+  "order_moved": 120,
+  "acts_pass": true,
+  "monotonic_pass": true,
+  "equivalence_mismatch": 0,
+  "equivalence_pass": true,
+  "equivalence_bad": [],
+  "equivalence_note": "token set only; the offline G0(d) arm fused base with a SEPARATE expanded bm25 list, so its score does not transfer -- G2 re-measures",
+  "sign_read": {
+   "off": 0.44609,
+   "m5": 0.46608,
+   "m20": 0.45549,
+   "d_m20": 0.0094,
+   "d_m5": 0.02,
+   "note": "no CI, n=120, NOT an admission"
+  },
+  "secs": 11,
+  "pass": true
+ },
+ "_rescore_path": "fast",
+ "COLIEE": {
+  "split": "train",
+  "depth": 100,
+  "n": 120,
+  "probe_terms": 20,
+  "identity_pass": true,
+  "identity_bad": [],
+  "order_moved": 119,
+  "acts_pass": true,
+  "monotonic_pass": true,
+  "equivalence_mismatch": 0,
+  "equivalence_pass": true,
+  "equivalence_bad": [],
+  "equivalence_note": "token set only; the offline G0(d) arm fused base with a SEPARATE expanded bm25 list, so its score does not transfer -- G2 re-measures",
+  "sign_read": {
+   "off": 0.28642,
+   "m5": 0.28807,
+   "m20": 0.28703,
+   "d_m20": 0.00061,
+   "d_m5": 0.00165,
+   "note": "no CI, n=120, NOT an admission"
+  },
+  "secs": 28,
+  "pass": true
+ },
+ "LEGAR_stricter": {
+  "split": "train",
+  "depth": 100,
+  "n": 120,
+  "probe_terms": 20,
+  "identity_pass": true,
+  "identity_bad": [],
+  "order_moved": 99,
+  "acts_pass": true,
+  "monotonic_pass": true,
+  "equivalence_mismatch": 0,
+  "equivalence_pass": true,
+  "equivalence_bad": [],
+  "equivalence_note": "token set only; the offline G0(d) arm fused base with a SEPARATE expanded bm25 list, so its score does not transfer -- G2 re-measures",
+  "sign_read": {
+   "off": 0.06768,
+   "m5": 0.06768,
+   "m20": 0.06821,
+   "d_m20": 0.00053,
+   "d_m5": -0.0,
+   "note": "no CI, n=120, NOT an admission"
+  },
+  "secs": 10,
+  "pass": true
+ }
+}

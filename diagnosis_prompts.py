@@ -1080,6 +1080,7 @@ FIELD_DOCS = {
         "0.25, so replacement and blending disagree in sign. You may only "
         "choose inside the interval the measurement admitted."),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9): post-fusion MMR rerank. 0 = off. Use when the top ranks are near-duplicate documents of the same case.",
+        "expand_top_terms": "- expand_top_terms (int): how many pre-computed legal-element terms to append to each query before BM25 scores it. 0 = off. The terms are generated offline, so there is no LLM call at query time. They are appended to the query rather than searched as a list of their own: measured as a separate view it is strongly negative, because a list built from terms alone has nothing anchoring it to this case. More is not better -- 20 terms was refused and the admitted values are small. You may only choose inside the interval the measurement admitted.",
         "per_category_overrides": "- per_category_overrides (dict): {{category: {{field: value}}}} applies a different config to one category only. Use it when ONE category lags and a global change would cost the others.",
     },
     "zh": {
@@ -1106,6 +1107,7 @@ FIELD_DOCS = {
         "作为一个额外意见。LeCaRDv2 深度 100 实测：1.0 时 -0.0475，0.25 时 "
         "+0.0152，即替换与混合的符号相反。只能在测量所准许的区间内取值。"),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9)：融合后的 MMR 重排。0 表示关闭。当排名前列是同一案件的近重复文书时使用。",
+        "expand_top_terms": "- expand_top_terms (int)：在 BM25 打分前，向查询追加多少个预先生成的法律要件检索词。0 表示关闭。检索词是离线生成的，查询时不调用 LLM。它们被**追加到查询里**，而不是单独作为一个候选列表检索：实测把它们作为独立视图会显著变差，因为只由检索词构成的列表与本案没有任何锚定。并非越多越好——20 个词已被拒绝，获准的取值都很小。只能在实测获准的区间内取值。",
         "per_category_overrides": "- per_category_overrides (dict)：{{category: {{field: value}}}}，只对某一个类别应用不同的配置。当**某一个**类别明显落后、而全局改动会损害其他类别时使用。",
     },
     "ko": {
@@ -1134,6 +1136,7 @@ FIELD_DOCS = {
         "에서 -0.0475, 0.25 에서 +0.0152 -- 교체와 혼합은 부호가 반대다. "
         "측정이 수용한 구간 안에서만 고를 수 있다."),
         "mmr_diversity_weight": "- mmr_diversity_weight (float, 0.0-0.9): 융합 후 MMR 재순위. 0이면 끈다. 상위 순위가 같은 사건의 거의 중복인 문서들로 차 있을 때 쓴다.",
+        "expand_top_terms": "- expand_top_terms (int): BM25 가 점수를 매기기 전에 질의에 덧붙일, 미리 생성해 둔 법적 요건 검색어의 개수. 0 이면 끈다. 검색어는 오프라인에서 만들어 두므로 질의 시점에 LLM 호출이 없다. 별도의 후보 목록으로 검색하지 않고 **질의에 덧붙인다**: 별도 뷰로 재 보면 크게 나빠지는데, 검색어만으로 만든 목록은 이 사건에 묶어 두는 닻이 없기 때문이다. 많을수록 좋지 않다 — 20 개는 거절됐고 허용된 값은 작다. 실측이 허용한 구간 안에서만 고를 수 있다.",
         "per_category_overrides": "- per_category_overrides (dict): {{category: {{field: value}}}} 형태로 한 카테고리에만 다른 설정을 적용한다. **한** 카테고리가 뒤처지고 전역 변경이 다른 카테고리를 희생시킬 때 쓴다.",
     },
 }
@@ -1291,10 +1294,13 @@ ZH = {
         "需要分数融合；在 first_found 下实测恰好 +0.0000。本卡只负责打开这个视图——"
         "融合方式和 swap 深度现在是独立的卡，所以如果这个视图需要与默认不同的深度，你自己提出来。"),
     "query_rewrite_append_once": (
-        "把事实描述的 LLM 改写追加到原查询之后。追加一次实测 +1.3 pp；"
+        "把事实描述的 LLM 改写追加到原查询之后。追加一次实测：LeCaRDv2（n=576）+1.07 pp、"
+        "COLIEE（n=1148）+0.73 pp、LEGAR_stricter（n=4228）+0.58 pp——三者的 CI95 都在零以上，"
+        "且高于该折的噪声下限。在 LeCaRD（n=79）实测 -1.41 pp，但 CI95 跨零，该折无法分辨。"
         "追加两次掉到 +0.0，四次掉到 -3.4，而用改写\"替换\"原查询则损失 -17.0——"
-        "法律术语本身不携带特异性，原始叙述才携带。与 entity-swap 重叠（逐查询相关系数 +0.52）："
-        "两者同时打开实测比单独打开任何一个都差。"),
+        "法律术语本身不携带特异性，原始叙述才携带。在 LeCaRDv2 上 party-strip 吃掉约一半增益"
+        "（交互作用 -0.56 pp，CI95 [-0.83, -0.29]）；但在 COLIEE 和 LEGAR_stricter 上两个开关"
+        "实测相互独立（交互作用 +0.04 / +0.01 pp，低于下限），所以在那里同时打开并不是错误。"),
     "undo_structured_view": (
         "关掉 structured 视图。法条与罪名匹配被用五种方式测量过"
         "（分数加成、硬性章节过滤、查询扩展、抽取修复 36% -> 99.8%、属性学习），"
@@ -1343,11 +1349,16 @@ KO = {
         "+0.0000이 측정되었다. 이 카드는 뷰를 켜는 일만 한다 — 융합 방식과 swap 깊이는 "
         "이제 별도의 카드이므로, 이 뷰가 기본값과 다른 깊이를 필요로 한다면 당신이 직접 말하라."),
     "query_rewrite_append_once": (
-        "사실관계의 LLM 재작성본을 원래 질의 뒤에 덧붙인다. 한 번 덧붙이면 +1.3 pp가 "
-        "측정되었다. 두 번 덧붙이면 +0.0으로, 네 번이면 -3.4로 떨어지고, 원문을 재작성본으로 "
-        "'대체'하면 -17.0을 잃었다 — 법률 용어는 그 자체로 특정성을 갖지 않고, 원래의 서술이 "
-        "갖는다. entity-swap과 겹친다(질의별 상관 +0.52): 둘을 같이 켜면 어느 하나만 켠 것보다 "
-        "나쁘게 측정되었다."),
+        "사실관계의 LLM 재작성본을 원래 질의 뒤에 덧붙인다. 한 번 덧붙이면 LeCaRDv2(n=576) "
+        "+1.07 pp, COLIEE(n=1148) +0.73 pp, LEGAR_stricter(n=4228) +0.58 pp가 측정되었다 — "
+        "셋 모두 CI95가 0 위에 있고 해당 fold의 noise floor를 넘는다. LeCaRD(n=79)에서는 "
+        "-1.41 pp가 측정되었으나 CI95가 0을 지나며, 그 fold는 이것을 분간하지 못한다. "
+        "두 번 덧붙이면 +0.0으로, 네 번이면 -3.4로 떨어지고, 원문을 재작성본으로 '대체'하면 "
+        "-17.0을 잃었다 — 법률 용어는 그 자체로 특정성을 갖지 않고, 원래의 서술이 갖는다. "
+        "LeCaRDv2에서는 party-strip이 이득의 절반 정도를 가져간다(교호작용 -0.56 pp, "
+        "CI95 [-0.83, -0.29]). 그러나 COLIEE와 LEGAR_stricter에서는 두 레버가 서로 "
+        "독립으로 측정되었다(교호작용 +0.04 / +0.01 pp, floor 아래). 거기서는 둘을 같이 "
+        "켜는 것이 잘못이 아니다."),
     "undo_structured_view": (
         "structured 뷰를 끈다. 법조문과 죄명 매칭은 다섯 가지 방식으로 "
         "측정되었고(점수 가산, 강성 장 필터, 질의 확장, 추출 보정 36% -> 99.8%, 속성 학습), "
