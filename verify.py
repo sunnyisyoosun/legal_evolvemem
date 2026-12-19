@@ -346,6 +346,38 @@ def check_prompt(dataset: str) -> list[str]:
           f"({'enough' if _cov >= L.MIN_REWRITE_COVERAGE else 'short'})  |  "
           f"lever {'live' if _live else 'inert'}{_why}", flush=True)
 
+    # Same two facts for the expansion lever, and for the same reason: the
+    # gate is where "is this lever actually live" has to be visible, because
+    # a registry that lists it and a run that never offers it look identical
+    # from the registry alone. On 2026-12-19 this was the difference between
+    # "registered" and "running" -- the cache covered train only, every
+    # dataset fell at the coverage gate, and nothing said so.
+    _xn, _xt, _xc = L.expansion_coverage(dataset, labeled_qids(dataset))
+    _xok, _ = RL.admitted_expansion(dataset)
+    _xlive = "expand_top_terms" in fields
+    if _xlive and _xc < L.MIN_REWRITE_COVERAGE:
+        fail(f"expand_top_terms is proposable but the expansion cache covers "
+             f"only {_xn}/{_xt} = {_xc:.1%} of {dataset} "
+             f"(floor {L.MIN_REWRITE_COVERAGE:.0%})")
+    if _xlive and not _xok:
+        fail(f"expand_top_terms is proposable but no m was admitted on "
+             f"{dataset} -- the refusal gate did not fire")
+    # A live lever must carry the measured interval, or the vendor's own
+    # clamp decides the range and does it silently.
+    if _xlive:
+        _xr = DIAG.MemoryDiagnostics.INT_RANGES.get("expand_top_terms")
+        if _xr != RL.expand_term_range(dataset):
+            fail(f"expand_top_terms is proposable with range {_xr}, but the "
+                 f"measurement admits {RL.expand_term_range(dataset)}")
+    _xwhy = ("" if _xlive else
+             "; every measured m refused" if _xc >= L.MIN_REWRITE_COVERAGE
+             else "; under the coverage floor")
+    print(f"  {dataset:16s} expansion coverage {_xn}/{_xt} = {_xc:.1%} "
+          f"({'enough' if _xc >= L.MIN_REWRITE_COVERAGE else 'short'})  |  "
+          f"lever {'live' if _xlive else 'inert'}{_xwhy}"
+          + (f", m in {RL.expand_term_range(dataset)}" if _xlive else ""),
+          flush=True)
+
     # 4e. every proposable numeric field must be able to reach theta_0's own
     #     value and the measured knee
     #

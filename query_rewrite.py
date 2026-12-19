@@ -246,6 +246,21 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
         # exactly that).
         import statistics as _st
         import legal_retriever as _L
+        # A re-run that CALLS NOTHING must not erase what the calls recorded.
+        # `llm.served` is filled by the transport, so a run whose `todo` is
+        # empty leaves it blank and the endpoint identity would be
+        # overwritten with "(unrecorded)" -- which is how fixing the `rule`
+        # block on 2026-12-19 nearly cost the served model and provider of
+        # three caches. Carry the previous values forward when this run
+        # learned nothing new, and say that it did.
+        _prev = {}
+        _mp = os.path.splitext(cache_path)[0] + ".meta.json"
+        if os.path.exists(_mp):
+            try:
+                _prev = (json.load(open(_mp, encoding="utf-8"))
+                         .get("produced_by") or {})
+            except (OSError, ValueError):
+                _prev = {}
         vals = [str(v) for v in cache.values()]
         full = [v for v in vals if v.strip()]
         _L.write_cache_meta(
@@ -263,20 +278,45 @@ def rewrite_all(llm, dataset: str, rows: list[dict], lang: str,
                          # Requested above; SERVED below. The two can differ
                          # on a hosted router and nothing else in this
                          # project would notice.
-                         "served_model": (getattr(llm, "served", {}) or {}
-                                          ).get("model") or "(unrecorded)",
-                         "served_provider": (getattr(llm, "served", {}) or {}
-                                             ).get("provider") or "",
+                         "served_model": (
+                             (getattr(llm, "served", {}) or {}).get("model")
+                             or _prev.get("served_model")
+                             or "(unrecorded)"),
+                         "served_provider": (
+                             (getattr(llm, "served", {}) or {}).get("provider")
+                             or _prev.get("served_provider") or ""),
+                         # True when this run generated nothing: the values
+                         # above are inherited, not observed now.
+                         "served_carried_forward": bool(
+                             not (getattr(llm, "served", {}) or {}).get("model")
+                             and _prev.get("served_model")),
                          "note": "temperature 0 does not make a hosted "
                                  "endpoint reproducible; see sigma_run"},
-            rule={"names": [r.name for r in REG.RULES],
+            # POOL-AWARE, and it was not until 2026-12-19. Both of these
+            # read the rewrite pool unconditionally, so every
+            # cache/expand/*.meta.json was written claiming
+            # `strip_normalize` and that rule's prompt digest -- while the
+            # `.stamp` beside it correctly said `legal_element_expand`. The
+            # two disagreed, and the meta is the ONLY record of what a
+            # measurement rests on (.gitignore keeps it for exactly that
+            # reason while dropping the 5 MB body). A provenance file that
+            # names the wrong rule is worse than none: it reads as checked.
+            rule={"names": [r.name for r in POOLS[pool]["rules"]],
+                  "pool": pool,
                   "lang": lang,
-                  "prompt_sha256_12": cache_stamp(lang).split("|")[2],
+                  "prompt_sha256_12": cache_stamp(
+                      lang, model=model, max_chars=max_chars,
+                      pool=pool).split("|")[2],
                   "max_chars_of_query": max_chars},
             content=content_fingerprint(cache),
-            how_used="legal_retriever.expand_query appends the value to the "
-                     "BM25 query text; the semantic view is pinned to the "
-                     "row text and never sees it")
+            how_used=(
+                "legal_retriever.expand_query appends the value to the BM25 "
+                "query text; the semantic view is pinned to the row text and "
+                "never sees it"
+                + ("; the expansion pool's value is a JSON array of terms, "
+                   "tokenised and filtered to corpus tokens not already in "
+                   "the query (legal_retriever.expansion_tokens)"
+                   if pool == "expand" else "")))
     return cache
 
 

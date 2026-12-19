@@ -1,6 +1,6 @@
 {
  "kind": "query_expand",
- "written": "2026-12-17 14:49:26",
+ "written": "2026-12-19 22:12:35",
  "stamp": "legal_element_expand|ko|09887a5255ca|anthropic/claude-haiku-5.5|chars8000",
  "produced_by": {
   "model": "anthropic/claude-haiku-5.5",
@@ -11,22 +11,24 @@
   "failed_after_retries": 0,
   "served_model": "anthropic/claude-haiku-5.5",
   "served_provider": "Claude Platform on AWS",
+  "served_carried_forward": true,
   "note": "temperature 0 does not make a hosted endpoint reproducible; see sigma_run"
  },
  "rule": {
   "names": [
-   "strip_normalize"
+   "legal_element_expand"
   ],
+  "pool": "expand",
   "lang": "ko",
-  "prompt_sha256_12": "251f3b8a9c8e",
+  "prompt_sha256_12": "09887a5255ca",
   "max_chars_of_query": 8000
  },
  "content": {
-  "entries": 4175,
+  "entries": 5803,
   "empty": 0,
-  "median_chars": 277,
+  "median_chars": 278,
   "min_chars": 133,
   "max_chars": 491
  },
- "how_used": "legal_retriever.expand_query appends the value to the BM25 query text; the semantic view is pinned to the row text and never sees it"
+ "how_used": "legal_retriever.expand_query appends the value to the BM25 query text; the semantic view is pinned to the row text and never sees it; the expansion pool's value is a JSON array of terms, tokenised and filtered to corpus tokens not already in the query (legal_retriever.expansion_tokens)"
 }
